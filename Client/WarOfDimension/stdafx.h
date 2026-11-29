@@ -123,7 +123,7 @@ constexpr int DIRECTIONAL_LIGHT = 3;
 constexpr int FRAME_BUFFER_WIDTH = 1920;
 constexpr int FRAME_BUFFER_HEIGHT = 1080;
 constexpr int FRAME_BUFFER_RESIZE = 1458;
-constexpr int DEFERREDNUM = 6;
+constexpr int DEFERREDNUM = 5;
 
 constexpr UINT NOT_HDR = 0;
 constexpr UINT DURAND = 1;

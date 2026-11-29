@@ -25,6 +25,32 @@ struct ObjectConstantArena::Page
     }
     ~Page() { if (mapped) { resource->Unmap(0, nullptr); --livePages; } }
 };
+ObjectConstantArena::StaticPages::StaticPages(ID3D12Device* device) : m_device(device)
+{
+    if (!device)
+        throw std::invalid_argument("정적 상수 페이지 device 없음");
+}
+
+ObjectConstantArena::StaticPages::~StaticPages() = default;
+
+D3D12_GPU_VIRTUAL_ADDRESS ObjectConstantArena::StaticPages::Store(const void* data, size_t size)
+{
+    if (!data || !size || size > Stride)
+        throw std::invalid_argument("정적 상수 크기 오류");
+
+    constexpr size_t slotsPerPage = PageBytes / Stride;
+    const size_t offset = (m_slots % slotsPerPage) * Stride;
+    if (offset == 0)
+        m_pages.push_back(std::make_unique<Page>(m_device.Get()));
+
+    auto& page = m_pages.back();
+    std::memset(page->mapped + offset, 0, Stride);
+    std::memcpy(page->mapped + offset, data, size);
+    ++m_slots;
+
+    return page->resource->GetGPUVirtualAddress() + offset;
+}
+
 ObjectConstantArena::ObjectConstantArena(ID3D12Device* value) : device(value)
 {
     if (!value) throw std::invalid_argument("arena device 없음");

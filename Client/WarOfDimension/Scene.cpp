@@ -296,27 +296,29 @@ void CScene::Render(ID3D12GraphicsCommandList *pd3dCommandList, CCamera *pCamera
 	{
 		if (m_ppHierarchicalGameObjects[i])
 		{
-			if(bIsAnimated)m_ppHierarchicalGameObjects[i]->Animate(m_fElapsedTime);
-			if (!m_ppHierarchicalGameObjects[i]->m_pSkinnedAnimationController) m_ppHierarchicalGameObjects[i]->UpdateTransform(NULL);
 			m_ppHierarchicalGameObjects[i]->Render(pd3dCommandList, pCamera);
 		}
 	}
 	if (m_pPlayer) {
-		if(bIsAnimated)m_pPlayer->Animate(m_fElapsedTime);
-		m_pPlayer->UpdateTransform(NULL);
-		m_pPlayer->Update(m_fElapsedTime);
-		m_pPlayer->SetDissolveState(m_pPlayer->m_nObjectDissolveState);
-		if (NetworkManager::GetInstance()->myInfo->dissolve)
+		if (bIsAnimated)
 		{
-			m_pPlayer->SetAddDissolveState(m_fElapsedTime * 2);
-			m_pPlayer->m_fDissolveTime += m_fElapsedTime;
-			if (m_pPlayer->m_fDissolveTime > 3.5f)
+			m_pPlayer->Animate(m_fElapsedTime);
+			m_pPlayer->UpdateTransform(NULL);
+			m_pPlayer->Update(m_fElapsedTime);
+			m_pPlayer->SetDissolveState(m_pPlayer->m_nObjectDissolveState);
+			if (NetworkManager::GetInstance()->myInfo->dissolve)
 			{
-				NetworkManager::GetInstance()->myInfo->show = false;
-				m_pPlayer->m_fDissolveTime = 0.f;
-				m_pPlayer->m_nObjectDissolveState = 0;
+				m_pPlayer->SetAddDissolveState(m_fElapsedTime * 2);
+				m_pPlayer->m_fDissolveTime += m_fElapsedTime;
+				if (m_pPlayer->m_fDissolveTime > 3.5f)
+				{
+					NetworkManager::GetInstance()->myInfo->show = false;
+					m_pPlayer->m_fDissolveTime = 0.f;
+					m_pPlayer->m_nObjectDissolveState = 0;
+				}
 			}
 		}
+
 		m_pPlayer->Render(pd3dCommandList, pCamera, m_pPlayer->iMyShareNum);
 	}
 }
@@ -324,7 +326,7 @@ void CScene::Render(ID3D12GraphicsCommandList *pd3dCommandList, CCamera *pCamera
 void CScene::RenderParticle(ID3D12GraphicsCommandList* pd3dCommandList, CCamera* pCamera)
 {
 	//Particle update
-	for (auto pMap : m_ParticleObjects)
+	for (const auto& pMap : m_ParticleObjects)
 	{
 		for (int skillNum = 0; skillNum < pMap.second.size(); ++skillNum)
 		{
@@ -371,7 +373,7 @@ void CScene::RenderParticle(ID3D12GraphicsCommandList* pd3dCommandList, CCamera*
     for (auto& entry : m_SkillTypeParticle)
         for (auto effect : entry.second) if (effect && !effect->GetShow()) effect->ReleaseInactiveBuffers();
 
-	for (auto p : m_ParticleObjects)
+	for (const auto& p : m_ParticleObjects)
 	{
 		for (int i = 0; i < p.second.size(); ++i)
 		{
@@ -390,7 +392,7 @@ void CScene::RenderParticle(ID3D12GraphicsCommandList* pd3dCommandList, CCamera*
 		}
 	}
 
-	for (auto Map : m_SkillTypeParticle)
+	for (const auto& Map : m_SkillTypeParticle)
 	{
 		for (auto Particle : Map.second)
 		{
@@ -408,7 +410,7 @@ void CScene::OnPostRenderParticle()
     // 공용 풀의 단조 증가 fence로 출력 통계 readback 완료를 직접 보장한다.
     if (m_particleBufferPool) m_particleBufferPool->WaitForIdle();
 
-	for (auto p : m_ParticleObjects)
+	for (const auto& p : m_ParticleObjects)
 	{
 		for (int i = 0; i < p.second.size(); ++i)
 		{
@@ -424,7 +426,7 @@ void CScene::OnPostRenderParticle()
 		}
 	}
 
-	for (auto Map : m_SkillTypeParticle)
+	for (const auto& Map : m_SkillTypeParticle)
 	{
 		for (auto Particle : Map.second)
 		{
@@ -884,7 +886,7 @@ void CLobbyScene::BuildObjects(ID3D12Device* pd3dDevice, ID3D12GraphicsCommandLi
 	m_ppHierarchicalGameObjects[0]->SetScale(1.f, 1.f, 1.f);
 	m_ppHierarchicalGameObjects[0]->SetObjectID(1);
 	m_ppHierarchicalGameObjects[0]->SetObjectType(OBJ_TYPE::TEXTURE); //Temporary
-	m_ppHierarchicalGameObjects[0]->CreateShaderVariables(pd3dDevice, pd3dCommandList);
+	static_cast<CMap*>(m_ppHierarchicalGameObjects[0])->FinalizeConstants(pd3dDevice);
 	if (pMap) delete pMap;
 
 	SceneManager::GetInstance()->m_fLoadingProgressPercent = SceneManager::GetInstance()->ToLobbyPercent[LOADING_TEXT::MAP];
@@ -1494,7 +1496,7 @@ void CReadyScene::BuildObjects(ID3D12Device* pd3dDevice, ID3D12GraphicsCommandLi
 	m_ppHierarchicalGameObjects[0]->SetPosition(0.0f, 0.0f, 0.0f);
 	m_ppHierarchicalGameObjects[0]->SetScale(1.f, 1.f, 1.f);
 	m_ppHierarchicalGameObjects[0]->SetObjectID(1);
-	m_ppHierarchicalGameObjects[0]->CreateShaderVariables(pd3dDevice, pd3dCommandList);
+	static_cast<CMap*>(m_ppHierarchicalGameObjects[0])->FinalizeConstants(pd3dDevice);
 	if (pMap) delete pMap;
 
 	SceneManager::GetInstance()->m_fLoadingProgressPercent = SceneManager::GetInstance()->ToReadyPercent[LOADING_TEXT::MAP];
@@ -1932,7 +1934,7 @@ void CIngameScene::BuildObjects(ID3D12Device* pd3dDevice, ID3D12GraphicsCommandL
 	m_ppHierarchicalGameObjects[0] = new CMap(pd3dDevice, pd3dCommandList, m_pd3dGraphicsRootSignature, pMap, 0);
 	m_ppHierarchicalGameObjects[0]->SetPosition(0.0f, 0.0f, 0.0f);
 	m_ppHierarchicalGameObjects[0]->SetScale(1.f, 1.f, 1.f);
-	m_ppHierarchicalGameObjects[0]->CreateShaderVariables(pd3dDevice, pd3dCommandList);
+	static_cast<CMap*>(m_ppHierarchicalGameObjects[0])->FinalizeConstants(pd3dDevice);
 
 	if (m_ppHierarchicalGameObjects[0]->FindFrame("SM_platform_moba")) m_ppHierarchicalGameObjects[0]->FindFrame("SM_platform_moba")->m_fMaxRadius *= 1.5f;
 	if (m_ppHierarchicalGameObjects[0]->FindFrame("SM_platform_moba_(1)")) m_ppHierarchicalGameObjects[0]->FindFrame("SM_platform_moba_(1)")->m_fMaxRadius *= 1.5f;
@@ -2172,10 +2174,13 @@ void CIngameScene::BuildObjects(ID3D12Device* pd3dDevice, ID3D12GraphicsCommandL
 
 
 	profile("particle_selected_skills_ready");
+
+	// 환경 효과는 단일 emitter가 생성한 입자만 유지한다. GS 한 번의 출력 상한은 128개다.
+	constexpr UINT environmentParticleCapacity = 129;
 	//jump particle
 	for (int i = 0; i < 6; ++i)
 	{
-		pObj = new CParticleObject(pd3dDevice, pd3dCommandList, m_pd3dGraphicsRootSignature, m_pParticleTexture[PARTICLE_ADDRESS::SPRITEJUMP], pRandowmValueTexture, pRandowmValueOnSphereTexture, pShader, XMFLOAT3(0.0f, 0.0f, 0.0f), XMFLOAT3(0.0f, 0.0f, 0.0f), 0.0f, XMFLOAT3(0.0f, 0.0f, 0.0f), XMFLOAT3(1.0f, 0.0f, 0.0f), XMFLOAT2(1.0f, 1.0f), MAX_PARTICLES, PARTICLE_TYPE::JUMPEFEECT, m_particleBufferPool, ClientMemoryProfileDedicatedParticleBuffers());
+		pObj = new CParticleObject(pd3dDevice, pd3dCommandList, m_pd3dGraphicsRootSignature, m_pParticleTexture[PARTICLE_ADDRESS::SPRITEJUMP], pRandowmValueTexture, pRandowmValueOnSphereTexture, pShader, XMFLOAT3(0.0f, 0.0f, 0.0f), XMFLOAT3(0.0f, 0.0f, 0.0f), 0.0f, XMFLOAT3(0.0f, 0.0f, 0.0f), XMFLOAT3(1.0f, 0.0f, 0.0f), XMFLOAT2(1.0f, 1.0f), environmentParticleCapacity, PARTICLE_TYPE::JUMPEFEECT, m_particleBufferPool, ClientMemoryProfileDedicatedParticleBuffers());
 		//Particle detail setting
 		XMFLOAT3 JUMP_START_POS[6] = { XMFLOAT3(-7.46f, 0.f, -79.55f), XMFLOAT3(-40.3f, 0.f, -48.82f), XMFLOAT3(-66.6f, 0.f, -9.7f), XMFLOAT3(-113.7f, 0.f, -52.6f), XMFLOAT3(-79.69f, 0.f, -80.74f), XMFLOAT3(-46.88f, 0.f, -118.05f) };
 		pInfo = new ParticleInfo();
@@ -2193,7 +2198,7 @@ void CIngameScene::BuildObjects(ID3D12Device* pd3dDevice, ID3D12GraphicsCommandL
 	//jump particle
 	for (int i = 0; i < MONSTER_NUM; ++i)
 	{
-		pObj = new CParticleObject(pd3dDevice, pd3dCommandList, m_pd3dGraphicsRootSignature, m_pParticleTexture[PARTICLE_ADDRESS::COIN], pRandowmValueTexture, pRandowmValueOnSphereTexture, pShader, XMFLOAT3(0.0f, 0.0f, 0.0f), XMFLOAT3(0.0f, 0.0f, 0.0f), 0.0f, XMFLOAT3(0.0f, 0.0f, 0.0f), XMFLOAT3(1.0f, 0.0f, 0.0f), XMFLOAT2(1.0f, 1.0f), MAX_PARTICLES, PARTICLE_TYPE::COINBOMB, m_particleBufferPool, ClientMemoryProfileDedicatedParticleBuffers());
+		pObj = new CParticleObject(pd3dDevice, pd3dCommandList, m_pd3dGraphicsRootSignature, m_pParticleTexture[PARTICLE_ADDRESS::COIN], pRandowmValueTexture, pRandowmValueOnSphereTexture, pShader, XMFLOAT3(0.0f, 0.0f, 0.0f), XMFLOAT3(0.0f, 0.0f, 0.0f), 0.0f, XMFLOAT3(0.0f, 0.0f, 0.0f), XMFLOAT3(1.0f, 0.0f, 0.0f), XMFLOAT2(1.0f, 1.0f), environmentParticleCapacity, PARTICLE_TYPE::COINBOMB, m_particleBufferPool, ClientMemoryProfileDedicatedParticleBuffers());
 		//Particle detail setting
 		pInfo = new ParticleInfo();
 		pObj->SettingDetail(PARTICLE_SITUATION::COINBYDEATH, i);
@@ -2205,7 +2210,7 @@ void CIngameScene::BuildObjects(ID3D12Device* pd3dDevice, ID3D12GraphicsCommandL
 	//Fence particle
 	for (int i = 0; i < 4; ++i)
 	{
-		pObj = new CParticleObject(pd3dDevice, pd3dCommandList, m_pd3dGraphicsRootSignature, m_pParticleTexture[PARTICLE_ADDRESS::ROUND], pRandowmValueTexture, pRandowmValueOnSphereTexture, pShader, XMFLOAT3(0.0f, 0.0f, 0.0f), XMFLOAT3(0.0f, 0.0f, 0.0f), 0.0f, XMFLOAT3(0.0f, 0.0f, 0.0f), XMFLOAT3(1.0f, 0.0f, 0.0f), XMFLOAT2(1.0f, 1.0f), MAX_PARTICLES, PARTICLE_TYPE::FENCE, m_particleBufferPool, ClientMemoryProfileDedicatedParticleBuffers());
+		pObj = new CParticleObject(pd3dDevice, pd3dCommandList, m_pd3dGraphicsRootSignature, m_pParticleTexture[PARTICLE_ADDRESS::ROUND], pRandowmValueTexture, pRandowmValueOnSphereTexture, pShader, XMFLOAT3(0.0f, 0.0f, 0.0f), XMFLOAT3(0.0f, 0.0f, 0.0f), 0.0f, XMFLOAT3(0.0f, 0.0f, 0.0f), XMFLOAT3(1.0f, 0.0f, 0.0f), XMFLOAT2(1.0f, 1.0f), environmentParticleCapacity, PARTICLE_TYPE::FENCE, m_particleBufferPool, ClientMemoryProfileDedicatedParticleBuffers());
 		//Particle detail setting
 		XMFLOAT3 FENCE_START_POS[4] = { XMFLOAT3(-129.95f, 3.71f, -80.5f), XMFLOAT3(-108.3f, 3.71f, -88.f), XMFLOAT3(-86.6f, 3.71f, -108.f), XMFLOAT3(-76.9f, 3.71f, -135.9f)};
 		XMFLOAT3 FENCE_START_DIR[4] = { XMFLOAT3(0.02f, 0.f, 0.99f), XMFLOAT3(0.46f, 0.f, 0.88f), XMFLOAT3(0.84f, 0.f, 0.53f), XMFLOAT3(0.98f, 0.f, 0.15f)};
@@ -2286,143 +2291,138 @@ void CIngameScene::AnimateObjects(float fTimeElapsed)
 void CIngameScene::Render(ID3D12GraphicsCommandList* pd3dCommandList, CCamera* pCamera, bool bIsAnimated)
 {
 	CScene::Render(pd3dCommandList, pCamera, bIsAnimated);
-
-	//Other Client Update && Render
-	for (int i = 0; i < LOBBY_MAX_CLIENT; i++)
+	auto* network = NetworkManager::GetInstance();
+	const auto updateObject = [this](CGameObject& object, auto& info)
 	{
-		if (i == NetworkManager::GetInstance()->GetId())
+		object.Animate(m_fElapsedTime);
+		if (!object.m_pSkinnedAnimationController)
+			object.UpdateTransform(nullptr);
+
+		object.SetDissolveState(object.m_nObjectDissolveState);
+		if (info.dissolve)
+		{
+			object.SetAddDissolveState(m_fElapsedTime * 2);
+			object.m_fDissolveTime += m_fElapsedTime;
+			if (object.m_fDissolveTime > 3.5f)
+			{
+				info.show = false;
+				object.m_fDissolveTime = 0.f;
+				object.m_nObjectDissolveState = 0;
+			}
+		}
+	};
+
+	for (int i = 0; i < INGAME_PLAYER; ++i)
+	{
+		auto* player = static_cast<COtherClientPlayer*>(m_ppOtherClient[i]);
+		auto& info = network->otherClientsInfo[i];
+		if (i == network->GetId() || !player || !info.show)
 			continue;
 
-		if (m_ppOtherClient[i])
+		if (bIsAnimated)
 		{
-			if (NetworkManager::GetInstance()->otherClientsInfo[i].show && bIsAnimated)
-				m_ppOtherClient[i]->Animate(m_fElapsedTime);
-			if (!m_ppOtherClient[i]->m_pSkinnedAnimationController)
-				m_ppOtherClient[i]->UpdateTransform(NULL);
-
-			if (NetworkManager::GetInstance()->otherClientsInfo[i].show) {
-				m_ppOtherClient[i]->SetDissolveState(m_ppOtherClient[i]->m_nObjectDissolveState);
-				if (NetworkManager::GetInstance()->otherClientsInfo[i].dissolve)
+			updateObject(*player, info);
+			player->Update(i);
+			if (i != INGAME_PLAYER - 1)
+			{
+				static_assert(std::has_unique_object_representations_v<ModelCustomize>);
+				const auto frozen = network->GetFrozenIngameAppearance(i);
+				const auto& appearance = frozen ? *frozen : network->m_ArrayInGameClientsCustom[i];
+				const auto job = static_cast<JOB>(network->readySceneInfo->playerJobs[i]);
+				auto& applied = m_renderedAppearances[i];
+				if (!applied || job != applied->second || std::memcmp(&appearance, &applied->first, sizeof(appearance)) != 0)
 				{
-					m_ppOtherClient[i]->SetAddDissolveState(m_fElapsedTime * 2);
-					m_ppOtherClient[i]->m_fDissolveTime += m_fElapsedTime;
-					if (m_ppOtherClient[i]->m_fDissolveTime > 3.5f)
-					{
-						NetworkManager::GetInstance()->otherClientsInfo[i].show = false;
-						m_ppOtherClient[i]->m_fDissolveTime = 0.f;
-						m_ppOtherClient[i]->m_nObjectDissolveState = 0;
-					}
+					player->Customize(appearance);
+					player->SetWeapon(job);
+					applied.emplace(appearance, job);
 				}
-
-				reinterpret_cast<COtherClientPlayer*>(m_ppOtherClient[i])->Update(i);
-				if (i != 3) {
-					const auto appearance = NetworkManager::GetInstance()->GetFrozenIngameAppearance(i);
-					reinterpret_cast<CPlayerObject*>(m_ppOtherClient[i])->Customize(appearance ? *appearance : NetworkManager::GetInstance()->m_ArrayInGameClientsCustom[i]);
-					reinterpret_cast<CPlayerObject*>(m_ppOtherClient[i])->SetWeapon(static_cast<JOB>(NetworkManager::GetInstance()->readySceneInfo->playerJobs[i]));
-				}
-				m_ppOtherClient[i]->Render(pd3dCommandList, pCamera, m_ppOtherClient[i]->iMyShareNum);
 			}
 		}
+
+		player->Render(pd3dCommandList, pCamera, player->iMyShareNum);
 	}
 
-	//Minion Update && Render
-	for (int i = 0; i < MAX_MINION; ++i) {
-		if (m_minions[i]) {
-			if (NetworkManager::GetInstance()->npcInfo[i].show)
-			{
-				if(bIsAnimated)m_minions[i]->Animate(m_fElapsedTime);
-				if (!m_minions[i]->m_pSkinnedAnimationController) {
-					m_minions[i]->UpdateTransform(NULL);
-				}
-				m_minions[i]->SetDissolveState(m_minions[i]->m_nObjectDissolveState);
-				if (NetworkManager::GetInstance()->npcInfo[i].dissolve)
-				{
-					m_minions[i]->SetAddDissolveState(m_fElapsedTime * 2);
-					m_minions[i]->m_fDissolveTime += m_fElapsedTime;
-					if (m_minions[i]->m_fDissolveTime > 3.5f)
-					{
-						NetworkManager::GetInstance()->npcInfo[i].show = false;
-						m_minions[i]->m_fDissolveTime = 0.f;
-						m_minions[i]->m_nObjectDissolveState = 0;
-						//m_minions[i]->SetDissolveState(0);
-					}
-				}
-				reinterpret_cast<CNpc*>(m_minions[i])->Update(i);
-				m_minions[i]->Render(pd3dCommandList, pCamera, m_minions[i]->iMyShareNum);
-			}
-			
+	for (int i = 0; i < MAX_MINION; ++i)
+	{
+		auto* minion = static_cast<CNpc*>(m_minions[i]);
+		auto& info = network->npcInfo[i];
+		if (!minion || !info.show)
+			continue;
+
+		if (bIsAnimated)
+		{
+			updateObject(*minion, info);
+			minion->Update(i);
 		}
-	}
-	
-	//Monster Update && Render
-	for (int i = 0; i < MONSTER_NUM; ++i) {
-		if (m_monsters[i]) {
-			if (NetworkManager::GetInstance()->monsterInfo[i].show)
-			{
-				if(bIsAnimated)m_monsters[i]->Animate(m_fElapsedTime);
-				if (!m_monsters[i]->m_pSkinnedAnimationController) {
-					m_monsters[i]->UpdateTransform(NULL);
-				}
 
-				m_monsters[i]->SetDissolveState(m_monsters[i]->m_nObjectDissolveState);
-				if (NetworkManager::GetInstance()->monsterInfo[i].dissolve)
-				{
-					m_monsters[i]->SetAddDissolveState(m_fElapsedTime * 2);
-					m_monsters[i]->m_fDissolveTime += m_fElapsedTime;
-					if (m_monsters[i]->m_fDissolveTime > 3.5f)
-					{
-						NetworkManager::GetInstance()->monsterInfo[i].show = false;
-						m_monsters[i]->m_fDissolveTime = 0.f;
-						m_monsters[i]->m_nObjectDissolveState = 0;
-						//m_monsters[i]->SetDissolveState(0);
-					}
-				}
-				reinterpret_cast<CMonster*>(m_monsters[i])->Update(i);
-				m_monsters[i]->Render(pd3dCommandList, pCamera, m_monsters[i]->iMyShareNum);
-			}	
+		minion->Render(pd3dCommandList, pCamera, minion->iMyShareNum);
+	}
+
+	for (int i = 0; i < MONSTER_NUM; ++i)
+	{
+		auto* monster = static_cast<CMonster*>(m_monsters[i]);
+		auto& info = network->monsterInfo[i];
+		if (!monster || !info.show)
+			continue;
+
+		if (bIsAnimated)
+		{
+			updateObject(*monster, info);
+			monster->Update(i);
 		}
+
+		monster->Render(pd3dCommandList, pCamera, monster->iMyShareNum);
 	}
 
-	//Tower Object Render
-	for (int i = 0; i < PATH_NUM; ++i) {
-		if (m_towerAttacks[i]) {
-			const auto towerParticles = m_SkillTypeParticle.find(SKILL_TYPE::TOWERATTACK);
-			if (towerParticles != m_SkillTypeParticle.end() && static_cast<size_t>(i) < towerParticles->second.size())
-			{
-				towerParticles->second[i]->SetShow(reinterpret_cast<CTowerAttack*>(m_towerAttacks[i])->GetShow());
-				if (towerParticles->second[i]->GetShow())
-				{
-					towerParticles->second[i]->SetPosition(m_towerAttacks[i]->GetPosition());
-					towerParticles->second[i]->SetForwardVector(m_towerAttacks[i]->GetLook());
-				}
-			}
+	const auto towerParticles = m_SkillTypeParticle.find(SKILL_TYPE::TOWERATTACK);
+	for (int i = 0; i < PATH_NUM; ++i)
+	{
+		auto* attack = static_cast<CTowerAttack*>(m_towerAttacks[i]);
+		if (!attack)
+			continue;
 
-			if (true == reinterpret_cast<CTowerAttack*>(m_towerAttacks[i])->GetShow()) {
-				m_towerAttacks[i]->Render(pd3dCommandList, pCamera, m_towerAttacks[i]->iMyShareNum);
+		const bool visible = attack->GetShow();
+		if (bIsAnimated && towerParticles != m_SkillTypeParticle.end() && static_cast<size_t>(i) < towerParticles->second.size())
+		{
+			auto* particle = towerParticles->second[i];
+			particle->SetShow(visible);
+			if (visible)
+			{
+				particle->SetPosition(attack->GetPosition());
+				particle->SetForwardVector(attack->GetLook());
 			}
 		}
+
+		if (visible)
+			attack->Render(pd3dCommandList, pCamera, attack->iMyShareNum);
 	}
 
-	//Skill Object Update && Render
-	for (auto& skills : m_skillObjects) {
-		for (int i = 0; i < skills.second.size(); ++i) {
-			//Particle Update
-			const auto skillParticles = m_SkillTypeParticle.find(skills.first);
-			if (skillParticles != m_SkillTypeParticle.end() && static_cast<size_t>(i) < skillParticles->second.size())
+	for (auto& [type, objects] : m_skillObjects)
+	{
+		const auto particles = m_SkillTypeParticle.find(type);
+		auto& states = network->skillObjectInfos[type];
+		for (size_t i = 0; i < objects.size(); ++i)
+		{
+			const auto& state = states[i];
+			if (bIsAnimated && particles != m_SkillTypeParticle.end() && i < particles->second.size())
 			{
-				skillParticles->second[i]->SetShow(NetworkManager::GetInstance()->skillObjectInfos[skills.first][i].show);
-				if (skillParticles->second[i]->GetShow())
+				auto* particle = particles->second[i];
+				particle->SetShow(state.show);
+				if (state.show)
 				{
-					skillParticles->second[i]->SetPosition(NetworkManager::GetInstance()->skillObjectInfos[skills.first][i].pos);
-					skillParticles->second[i]->SetForwardVector(NetworkManager::GetInstance()->skillObjectInfos[skills.first][i].look);
+					particle->SetPosition(state.pos);
+					particle->SetForwardVector(state.look);
 				}
 			}
 
-
-			if (!NetworkManager::GetInstance()->skillObjectInfos[skills.first][i].show)
+			if (!state.show)
 				continue;
-			skills.second[i]->Update(NetworkManager::GetInstance()->skillObjectInfos[skills.first][i].pos, NetworkManager::GetInstance()->skillObjectInfos[skills.first][i].look);
-			skills.second[i]->Render(pd3dCommandList, pCamera, skills.second[i]->iMyShareNum);
+
+			auto* object = objects[i];
+			if (bIsAnimated)
+				object->Update(state.pos, state.look);
+
+			object->Render(pd3dCommandList, pCamera, object->iMyShareNum);
 		}
 	}
 }

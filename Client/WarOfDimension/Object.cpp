@@ -351,15 +351,14 @@ void CMaterial::UpdateShaderVariable(ID3D12GraphicsCommandList *pd3dCommandList)
 
 	pd3dCommandList->SetGraphicsRoot32BitConstants(1, 1, &m_nType, 32);*/
 
-	D3D12_GPU_VIRTUAL_ADDRESS d3dcbMaterialGpuVirtualAddress = m_pd3dcbMaterial->GetGPUVirtualAddress();
-	pd3dCommandList->SetGraphicsRootConstantBufferView(24, d3dcbMaterialGpuVirtualAddress); 
-	
+	auto address = m_staticMaterialAddress;
+	if (m_pcbMappedMaterial)
+	{
+		*m_pcbMappedMaterial = { m_xmf4AmbientColor, m_xmf4AlbedoColor, m_xmf4SpecularColor, m_xmf4EmissiveColor, m_nType };
+		address = m_pd3dcbMaterial->GetGPUVirtualAddress();
+	}
 
-	::memcpy(&m_pcbMappedMaterial->m_xmf4AmbientColor, &m_xmf4AmbientColor, sizeof(XMFLOAT4));
-	::memcpy(&m_pcbMappedMaterial->m_xmf4AlbedoColor, &m_xmf4AlbedoColor, sizeof(XMFLOAT4));
-	::memcpy(&m_pcbMappedMaterial->m_xmf4SpecularColor, &m_xmf4SpecularColor, sizeof(XMFLOAT4));
-	::memcpy(&m_pcbMappedMaterial->m_xmf4EmissiveColor, &m_xmf4EmissiveColor, sizeof(XMFLOAT4));
-	::memcpy(&m_pcbMappedMaterial->m_nType, &m_nType, sizeof(UINT));
+	pd3dCommandList->SetGraphicsRootConstantBufferView(24, address);
 
 	for (int i = 0; i < m_nTextures; i++)
 	{
@@ -368,6 +367,15 @@ void CMaterial::UpdateShaderVariable(ID3D12GraphicsCommandList *pd3dCommandList)
 	}
 
 
+}
+
+void CMaterial::SetStaticShaderVariables(ObjectConstantArena::StaticPages& pages)
+{
+	if (m_staticMaterialAddress || m_pd3dcbMaterial)
+		return;
+
+	const MATERIAL_INFO value{ m_xmf4AmbientColor, m_xmf4AlbedoColor, m_xmf4SpecularColor, m_xmf4EmissiveColor, m_nType };
+	m_staticMaterialAddress = pages.Store(&value, sizeof(value));
 }
 
 void CMaterial::CreateShaderVariables(ID3D12Device* pd3dDevice, ID3D12GraphicsCommandList* pd3dCommandList)
@@ -1300,6 +1308,16 @@ void CGameObject::Animate(float fTimeElapsed)
 
 void CGameObject::Render(ID3D12GraphicsCommandList* pd3dCommandList, CCamera* pCamera, int SharedNum, int nPipelineState)
 {
+	RenderMesh(pd3dCommandList, pCamera, SharedNum, nPipelineState);
+	if (m_pSibling)
+		m_pSibling->Render(pd3dCommandList, pCamera, SharedNum, nPipelineState);
+
+	if (m_pChild)
+		m_pChild->Render(pd3dCommandList, pCamera, SharedNum, nPipelineState);
+}
+
+void CGameObject::RenderMesh(ID3D12GraphicsCommandList* pd3dCommandList, CCamera* pCamera, int SharedNum, int nPipelineState)
+{
 	UpdateShaderVariables(pd3dCommandList);
 
 	bool bCurling = true;
@@ -1349,10 +1367,6 @@ void CGameObject::Render(ID3D12GraphicsCommandList* pd3dCommandList, CCamera* pC
 		}
 	}
 
-
-
-	if (m_pSibling) m_pSibling->Render(pd3dCommandList, pCamera, SharedNum, nPipelineState);
-	if (m_pChild) m_pChild->Render(pd3dCommandList, pCamera, SharedNum, nPipelineState);
 }
 
 void CGameObject::PureRender(ID3D12GraphicsCommandList* pd3dCommandList, CCamera* pCamera, int nPipelineState)
@@ -1456,12 +1470,43 @@ void CGameObject::AllCreateShaderVariables(ID3D12Device* pd3dDevice, ID3D12Graph
 	if (m_pChild) m_pChild->AllCreateShaderVariables(pd3dDevice, pd3dCommandList);
 }
 
+void CGameObject::SetStaticShaderVariables(ObjectConstantArena::StaticPages& pages, std::vector<CGameObject*>& drawOrder)
+{
+	if (m_pMesh)
+	{
+		drawOrder.push_back(this);
+		OBJECT_INFO value{};
+		XMStoreFloat4x4(&value.m_xmf4x4World, XMMatrixTranspose(XMLoadFloat4x4(&m_xmf4x4World)));
+		value.m_nObjectID = m_nObjectID;
+		value.m_nObjectDissolveState = m_nObjectDissolveState;
+		m_staticObjectAddress = pages.Store(&value, sizeof(value));
+		if (m_ppMaterials)
+		{
+			for (int i = 0; i < m_nMaterials; ++i)
+				if (m_ppMaterials[i])
+					m_ppMaterials[i]->SetStaticShaderVariables(pages);
+		}
+	}
+
+	if (m_pSibling)
+		m_pSibling->SetStaticShaderVariables(pages, drawOrder);
+
+	if (m_pChild)
+		m_pChild->SetStaticShaderVariables(pages, drawOrder);
+}
+
 void CGameObject::UpdateShaderVariables(ID3D12GraphicsCommandList *pd3dCommandList)
 {
 }
 
 void CGameObject::UpdateShaderVariable(ID3D12GraphicsCommandList *pd3dCommandList, XMFLOAT4X4 *pxmf4x4World, int SharedNum)
 {
+	if (m_staticObjectAddress)
+	{
+		pd3dCommandList->SetGraphicsRootConstantBufferView(1, m_staticObjectAddress);
+		return;
+	}
+
 	if (SharedNum < 0 || static_cast<size_t>(SharedNum) >= m_pd3dcbVecObject.size())
 		throw std::out_of_range("object constant SharedNum 범위 오류");
 	if (auto& arena = m_objectConstantOwners.at(SharedNum)) {
@@ -2211,8 +2256,19 @@ CMap::CMap(ID3D12Device* pd3dDevice, ID3D12GraphicsCommandList* pd3dCommandList,
 	if (!pEagleModel) pEagleModel = CGameObject::LoadGeometryAndAnimationFromFile(pd3dDevice, pd3dCommandList, pd3dGraphicsRootSignature, "Model/Plane1.bin", NULL);
 
 	SetChild(pEagleModel->m_pModelRootObject, true);
-	AllCreateShaderVariables(pd3dDevice, pd3dCommandList);
-	//m_pSkinnedAnimationController = new CAnimationController(pd3dDevice, pd3dCommandList, nAnimationTracks, pEagleModel);
+}
+
+void CMap::FinalizeConstants(ID3D12Device* device)
+{
+	UpdateTransform(nullptr);
+	m_mapConstants = std::make_unique<ObjectConstantArena::StaticPages>(device);
+	SetStaticShaderVariables(*m_mapConstants, m_drawOrder);
+}
+
+void CMap::Render(ID3D12GraphicsCommandList* commands, CCamera* camera, int sharedIndex, int pipelineState)
+{
+	for (auto* object : m_drawOrder)
+		object->RenderMesh(commands, camera, sharedIndex, pipelineState);
 }
 
 CMap::~CMap()

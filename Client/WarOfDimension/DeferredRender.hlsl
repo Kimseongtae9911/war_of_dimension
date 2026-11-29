@@ -144,8 +144,7 @@ struct PS_MULTIPLE_RENDER_TARGETS_OUTPUT
     float4 f4Normal : SV_TARGET2;
     float4 f4Position : SV_TARGET3;
     float4 f4ObjectInfo : SV_TARGET4;
-    float4 f4Ambient : SV_TARGET5;
-    float4 f4Diffuse : SV_TARGET6;
+    float4 f4Diffuse : SV_TARGET5;
 };
 
 PS_MULTIPLE_RENDER_TARGETS_OUTPUT PSTexturedAnimationObjMultipleRTs(VS_STANDARD_OUTPUT input)
@@ -166,8 +165,8 @@ PS_MULTIPLE_RENDER_TARGETS_OUTPUT PSTexturedAnimationObjMultipleRTs(VS_STANDARD_
 
     if (gnObjectState > 0)
     {
-        float4 appearColor = float4(1.0f, 0.0f, 0.0f, 1.0f); // ªˆªÛ¿ª ø¯«œ¥¬ ∞™¿∏∑Œ º≥¡§
-        float appearFactor = smoothstep(0.0, 1.0, gnObjectState); // ø¯«œ¥¬ µÓ¿Â Ω√∞£ π¸¿ß∑Œ º≥¡§
+        float4 appearColor = float4(1.0f, 0.0f, 0.0f, 1.0f); // ÏÉâÏÉÅÏùÑ ÏõêÌïòÎäî Í∞íÏúºÎ°ú ÏÑ§Ï†ï
+        float appearFactor = smoothstep(0.0, 1.0, gnObjectState); // ÏõêÌïòÎäî Îì±Ïû• ÏãúÍ∞Ñ Î≤îÏúÑÎ°ú ÏÑ§Ï†ï
         
 		
         output.f4Texture.a -= gnObjectState * dissolve;
@@ -184,7 +183,6 @@ PS_MULTIPLE_RENDER_TARGETS_OUTPUT PSTexturedAnimationObjMultipleRTs(VS_STANDARD_
 
     float depth = 1.0f - input.position.z;
     output.f4ObjectInfo = float4(gnObjectID / 100.0, depth, 0.0f, 1.0f);
-    output.f4Ambient = float4(0.0f, 0.0f, 0.0f, 1.0f);
 
     output.f4Diffuse = gMaterial.m_cDiffuse;
 	
@@ -209,7 +207,6 @@ PS_MULTIPLE_RENDER_TARGETS_OUTPUT PSTexturedStandardMultipleRTs(VS_STANDARD_OUTP
 
     float depth = 1.0f - input.position.z;
     output.f4ObjectInfo = float4(gnObjectID / 100.0, depth, 0.0f, 1.0f);
-    output.f4Ambient = float4(0.0f, 0.0f, 0.0f, 1.0f);
 
     output.f4Diffuse = gMaterial.m_cDiffuse;
 	
@@ -276,7 +273,7 @@ float4 PSScreenRectSamplingTextured(VS_SCREEN_RECT_TEXTURED_OUTPUT input) : SV_T
     float4 Position = gtxtInputTextures[2].Load(texCoord);
     float4 Specular = float4(0.0f, 0.0f, 0.0f, 1.0f);
     float4 Ambient = float4(0.0f, 0.0f, 0.0f, 1.0f);
-    float4 Diffuse = gtxtInputTextures[5].Load(texCoord);
+    float4 Diffuse = gtxtInputTextures[4].Load(texCoord);
 
     float4 objectInfo = gtxtInputTextures[3].Load(texCoord);
     float oid = objectInfo.r * 100.0;
@@ -284,7 +281,7 @@ float4 PSScreenRectSamplingTextured(VS_SCREEN_RECT_TEXTURED_OUTPUT input) : SV_T
     
 	//Position.x = Position.x * (POSITION_MAX - POSITION_MIN) + POSITION_MIN;
 	//Position.y = Position.y * (POSITION_MAX - POSITION_MIN) + POSITION_MIN;
-	//Position.z = Position.z * (POSITION_MAX - POSITION_MIN) + POSITION_MIN; //πÆ¡¶¡° aliasing
+	//Position.z = Position.z * (POSITION_MAX - POSITION_MIN) + POSITION_MIN; //Î¨∏Ï†úÏ†ê aliasing
     float3 pos = Position.xyz;
 		
     float4 ShadowPosH = mul(float4(gtxtInputTextures[2][int2(input.position.xy)].xyz, 1.0f), gmtxShadowTransform);

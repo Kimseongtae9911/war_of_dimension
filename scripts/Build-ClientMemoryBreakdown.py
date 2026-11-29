@@ -56,7 +56,8 @@ def summarize(summary, historical, mode='shared'):
         final = snapshots['ingame_ready']
         particle_values = {key: final[key] for key in final if key.startswith('particle')}
         count, capacity, stride = (final[key] for key in ['particleCreatedCount', 'particleCapacity', 'particleVertexStride'])
-        if sum(particle_groups.values()) != count or final['particleLargeBufferPayloadBytes'] != count * capacity * stride * 2:
+        capacity_sum = final.get('particleCapacitySum', count * capacity)
+        if sum(particle_groups.values()) != count or final['particleLargeBufferPayloadBytes'] != capacity_sum * stride * 2:
             raise ValueError('Particle counter and actual buffer widths do not match')
         runs.append({'run': item['run'], 'entry': {metric: final[metric] for metric in METRICS},
                      'stages': stage_values, 'particleGroups': particle_groups,

@@ -68,7 +68,7 @@ for ($run = 1; $run -le $Runs; ++$run) {
             'Client/WarOfDimension/GameFramework.h', 'Client/WarOfDimension/HeroSelectionTests.cpp',
             'Client/WarOfDimension/ParticleSelection.cpp', 'Client/WarOfDimension/ParticleSelection.h',
             'Client/WarOfDimension/ParticleSelectionTests.cpp', 'Client/WarOfDimension/Scene.h', 'Server/Game_Server/CMatch.cpp', 'Server/Game_Server/CGameMgr.cpp',
-            'Server/Lobby_Server/Job.h', 'Server/Lobby_Server/JobQueue.h', 'Server/Lobby_Server/Zone.h')) {
+            'Server/Lobby_Server/Zone.h')) {
             $hashes[$path] = (Get-FileHash -LiteralPath (Join-Path $script:RepoRoot $path) -Algorithm SHA256).Hash.ToLowerInvariant()
         }
         $hashes

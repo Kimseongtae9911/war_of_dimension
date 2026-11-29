@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 
 
 struct ChattingInfo
@@ -57,8 +58,7 @@ public:
 	float m_fExposure = 1.1f, m_fSaturation = 1.2f, m_fContrast = 1.2f, m_fVibrance = 1.6f;
 
 	//Loading
-	bool	m_bWorkingThread = true;
-	float   m_fLoadingProgressPercent = 0.f;
+	std::atomic<float> m_fLoadingProgressPercent = 0.f;
 	float ToLobbyPercent[LOADING_TEXT_COUNT] = { 0.3f, 0.8f, 1.0f };
 	float ToReadyPercent[LOADING_TEXT_COUNT] = { 0.25f, 0.85f, 1.0f };
 	float ToIngamePercent[LOADING_TEXT_COUNT] = { 0.35f, 0.95f, 1.0f };

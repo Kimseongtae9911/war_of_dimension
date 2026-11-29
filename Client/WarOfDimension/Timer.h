@@ -10,6 +10,8 @@ class CGameTimer
 public:
 	CGameTimer();
 	virtual ~CGameTimer();
+	CGameTimer(const CGameTimer&) = delete;
+	CGameTimer& operator=(const CGameTimer&) = delete;
 
 	void Tick(float fLockFPS = 0.0f);
 	void Start();
@@ -22,7 +24,7 @@ public:
 
 private:
 	double							m_fTimeScale;						
-	float							m_fTimeElapsed;		
+	float							m_fTimeElapsed = 0.0f;
 
 	__int64							m_nBasePerformanceCounter;
 	__int64							m_nPausedPerformanceCounter;
@@ -39,5 +41,6 @@ private:
 	unsigned long					m_nFramesPerSecond;					
 	float							m_fFPSTimeElapsed;		
 
-	bool							m_bStopped;
+	HANDLE m_frameTimer = nullptr;
+	bool m_bStopped = false;
 };

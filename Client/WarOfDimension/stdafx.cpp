@@ -3,6 +3,7 @@
 // stdafx.obj에는 미리 컴파일된 형식 정보가 포함됩니다.
 
 #include "stdafx.h"
+#include <filesystem>
 
 #include "DDSTextureLoader12.h"
 #include "WICTextureLoader12.h"
@@ -377,22 +378,34 @@ XMFLOAT2 CalculateScreenResolutionPos(float widthPercentage, float heightPercent
 
 D3D12_SHADER_BYTECODE CompileShaderFromFile(const WCHAR* pszFileName, LPCSTR pszShaderName, LPCSTR pszShaderProfile, ID3DBlob** ppd3dShaderBlob)
 {
-	UINT nCompileFlags = 0;
-#if defined(_DEBUG)
-	nCompileFlags = D3DCOMPILE_DEBUG | D3DCOMPILE_SKIP_OPTIMIZATION;
+#if !defined(_DEBUG)
+	wchar_t modulePath[MAX_PATH]{};
+	const DWORD length = ::GetModuleFileNameW(nullptr, modulePath, _countof(modulePath));
+	if (length && length < _countof(modulePath))
+	{
+		auto name = std::filesystem::path(pszFileName).stem();
+		name += std::string(".") + pszShaderName + "." + pszShaderProfile + ".cso";
+		const auto compiled = std::filesystem::path(modulePath).parent_path() / "Shaders" / name;
+		if (SUCCEEDED(::D3DReadFileToBlob(compiled.c_str(), ppd3dShaderBlob)))
+			return {(*ppd3dShaderBlob)->GetBufferPointer(), (*ppd3dShaderBlob)->GetBufferSize()};
+	}
 #endif
 
-	ID3DBlob* pd3dErrorBlob = NULL;
-	HRESULT hResult = ::D3DCompileFromFile(pszFileName, NULL, D3D_COMPILE_STANDARD_FILE_INCLUDE, pszShaderName, pszShaderProfile, nCompileFlags, 0, ppd3dShaderBlob, &pd3dErrorBlob);
+	UINT flags = 0;
+#if defined(_DEBUG)
+	flags = D3DCOMPILE_DEBUG | D3DCOMPILE_SKIP_OPTIMIZATION;
+#endif
 
-	char* pErrorString = NULL;
-	if (pd3dErrorBlob) {
-		pErrorString = (char*)pd3dErrorBlob->GetBufferPointer();
+	Microsoft::WRL::ComPtr<ID3DBlob> errors;
+	const HRESULT result = ::D3DCompileFromFile(pszFileName, nullptr, D3D_COMPILE_STANDARD_FILE_INCLUDE,
+		pszShaderName, pszShaderProfile, flags, 0, ppd3dShaderBlob, &errors);
+	if (FAILED(result))
+	{
+		if (errors)
+			throw std::runtime_error(static_cast<const char*>(errors->GetBufferPointer()));
+
+		throw std::runtime_error(std::string("셰이더 컴파일 실패: ") + pszShaderName);
 	}
 
-	D3D12_SHADER_BYTECODE d3dShaderByteCode;
-	d3dShaderByteCode.BytecodeLength = (*ppd3dShaderBlob)->GetBufferSize();
-	d3dShaderByteCode.pShaderBytecode = (*ppd3dShaderBlob)->GetBufferPointer();
-
-	return(d3dShaderByteCode);
+	return {(*ppd3dShaderBlob)->GetBufferPointer(), (*ppd3dShaderBlob)->GetBufferSize()};
 }

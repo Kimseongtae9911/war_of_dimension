@@ -108,7 +108,7 @@ TextureCube gtxtSkyCubeTexture : register(t13);
 
 // Skill BillboardTexture
 Texture2D<float4> gtxtBillboardTextures[4] : register(t14);
-Texture2D gtxtInputTextures[6] : register(t18); //To Defferd Rendering
+Texture2D gtxtInputTextures[5] : register(t18); //To Defferd Rendering
 Texture2D gtxShadowMap : register(t25);
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

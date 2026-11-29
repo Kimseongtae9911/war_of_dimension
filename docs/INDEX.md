@@ -7,6 +7,7 @@
 | 공통 에이전트 규칙 | [AGENTS.md](../AGENTS.md) |
 | 테스트 편의성 개선·에이전트/메모리 최종 정리 | [최종 보고서](portfolio/FINAL_REFACTORING_REPORT.md), [수치·출처 근거](portfolio/evidence/final-report-20261006.json), [로딩 실측](portfolio/evidence/client-loading-20261007.json) |
 | 작업별 필수 지침 | [작업 지침 인덱스](guides/INDEX.md) |
+| 클라이언트 기동·재진입·CPU·메모리 일괄 비교 | [최적화 보고서](portfolio/CLIENT_TEST_OPTIMIZATION.html), [측정 근거](portfolio/evidence/client-test-optimization-20261129.json), [프레임 제출 순서](diagrams/client-frame/README.md) |
 | 빌드·실행·중지 | [개발 환경](development/SETUP.md) |
 | 시나리오 더미·실시간 로컬 웹 관측·지형/NPC/게임 일정 | [Server Lab 사용·계약](development/SERVER_LAB.md), [구현 구조도](diagrams/server-lab/README.md) |
 | 서버 성능 검사·에이전트 조회·계측/시나리오 확장 | [성능 검사 지침](guides/SERVER_PERFORMANCE.md) |

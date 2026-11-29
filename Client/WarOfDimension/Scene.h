@@ -3,6 +3,8 @@
 //-----------------------------------------------------------------------------
 
 #pragma once
+#include <optional>
+#include <utility>
 
 #include "Shader.h"
 #include "Player.h"
@@ -264,4 +266,7 @@ public:
 	int			m_iParticleTextureNum = 0;
 	CTexture**  m_pParticleTexture = nullptr;
 	static const wchar_t* ParticleTextureAddress[ADDRESS_COUNT];
+
+private:
+	std::array<std::optional<std::pair<ModelCustomize, JOB>>, INGAME_PLAYER> m_renderedAppearances;
 };

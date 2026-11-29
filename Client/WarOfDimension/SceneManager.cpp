@@ -8,7 +8,6 @@ void SceneManager::Reset()
 {
 	myClientOrder = ORDER::PLAYER1;
 	myClinetJob = JOB::ARCHER;
-	m_bWorkingThread = true;
 	m_fLoadingProgressPercent = 0.f;
 }
 
