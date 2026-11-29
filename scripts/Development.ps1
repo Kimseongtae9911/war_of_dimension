@@ -44,13 +44,18 @@ function Get-WodExecutable([string] $Module, [string] $Configuration) {
     return Join-Path $script:RepoRoot ('artifacts/bin/{0}/{1}/{2}.exe' -f $Configuration, $Module, $entry.Project)
 }
 
-function Wait-WodListener([System.Diagnostics.Process] $Process, [int] $Port) {
+function Wait-WodListener([System.Diagnostics.Process] $Process, [int] $Port, [string] $ExpectedAddress = '') {
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     while ([DateTime]::UtcNow -lt $deadline) {
         $Process.Refresh()
         if ($Process.HasExited) { throw ('프로세스 {0}가 종료되었습니다. artifacts/logs의 실행 로그를 확인하세요.' -f $Process.Id) }
         $listener = Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -eq $Process.Id }
-        if ($listener) { return }
+        if ($listener) {
+            if ($ExpectedAddress -and ($listener | Where-Object { $_.LocalAddress -ne $ExpectedAddress })) {
+                throw "포트 $Port 의 listener가 $ExpectedAddress 에 바인딩되지 않았습니다. 현재 서버 소스를 다시 빌드하세요."
+            }
+            return
+        }
         Start-Sleep -Milliseconds 200
     }
     throw ('포트 {0} 대기 시간이 초과되었습니다.' -f $Port)

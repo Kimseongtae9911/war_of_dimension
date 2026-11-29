@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "sequence",
   "meta": {
-    "title": "IOCP 송신 배치 완료와 객체 회수",
+    "title": "IOCP 소켓별 송신과 배치 회수",
     "viewBox": [
       1040,
       670
@@ -21,7 +21,7 @@
       "id": "core",
       "type": "backend",
       "label": "IocpService",
-      "sublabel": "배치와 pending 관리"
+      "sublabel": "소켓별 배치 관리"
     },
     {
       "id": "worker",
@@ -40,7 +40,7 @@
     {
       "from": 150,
       "to": 284,
-      "label": "송신 발행과 native 완료"
+      "label": "소켓별 송신과 native 완료"
     },
     {
       "from": 320,
@@ -119,8 +119,8 @@
       "dot": "emerald",
       "title": "소유권",
       "items": [
-        "코어 잠금에서 pending 정리",
-        "연결 실행권을 유지한 채 worker가 풀에 반환"
+        "등록 락을 놓은 뒤 해당 소켓에서만 발행·완료",
+        "callback 실행권을 유지한 채 풀에 반환"
       ]
     }
   ]

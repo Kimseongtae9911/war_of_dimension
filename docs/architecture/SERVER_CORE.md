@@ -259,13 +259,13 @@ packing과 wire 필드 배치는 유지했다.
 같은 소켓의 송신은 큐에서 순서대로 제출한다.
 부분 송신은 offset을 늘려 나머지를 다시 제출한다.
 
-2026-10-22 로비 주변 이동은 `BasicSession::SendMany`로 여러 수신자의 frame을 준비하고 `IocpService::SendMany`의 제출 잠금 한 번을 공유한다. 수신자별 시각 보정과 각 연결의 순서를 유지하며 기존 WSASend native 배치와 구분한다. 선택 `latestKey`는 일반 송신 사이에 있는 같은 연결·객체의 미제출 상태만 대체한다. 본인 입력 응답·방향0·ADD/REMOVE는 일반 송신 경계이며 이미 native batch에 포함된 context/buffer는 변경하지 않는다. 제출된 context는 완료 worker가, 거부/병합 후보는 호출자가 반환한다. 일반 Send만 사용하는 게임 서버는 상태 병합을 사용하지 않는다. [구현 선택 이유와 수명 경계](../diagrams/lobby-movement-load/README.md), [실측 보고서](../development/LOBBY_MOVEMENT_LOAD.md)를 참조한다.
+로비 주변 이동은 `BasicSession::SendMany`로 여러 수신자의 frame을 준비한다. `IocpService::SendMany`는 같은 소켓의 연속 요청마다 상태 락을 한 번 획득한다. 수신자별 시각 보정과 각 연결의 순서를 유지하며 기존 WSASend native 배치와 구분한다. 선택 `latestKey`는 일반 송신 사이에 있는 같은 연결·객체의 미제출 상태만 대체한다. 본인 입력 응답·방향0·ADD/REMOVE는 일반 송신 경계이며 이미 native batch에 포함된 context/buffer는 변경하지 않는다. 제출된 context는 완료 worker가, 거부/병합 후보는 호출자가 반환한다. 일반 Send만 사용하는 게임 서버는 상태 병합을 사용하지 않는다. [이전 일괄 등록의 성능 기록](../development/LOBBY_MOVEMENT_LOAD.md)
 
-`send_queue.submissions/submit_locks/coalesced`는 프로세스 누적 논리 시도/제출 잠금 획득/미제출 상태 대체 수다. 기존 frames는 native 배치에 포함된 context 수이며 coalesced 후보는 제외한다. 전체 송신 큐의 bytes 상한이나 느린 수신자 정책을 추가한 것은 아니다.
+`send_queue.submissions/submit_locks/coalesced`는 프로세스 누적 논리 시도/소켓 상태의 제출 락 획득/미제출 상태 대체 수다. 기존 frames는 native 배치에 포함된 context 수이며 coalesced 후보는 제외한다. `PendingSendBytes`는 소켓별로 발행 및 대기 중인 frame의 누적 바이트를 읽는다.
 즉시 오류도 추적 가능한 완료로 돌려줘 풀 반환 경로를 통일한다.
 
-완료 callback은 연결별 mutex로 직렬화한다.
-IOCP 상태 mutex를 해제한 뒤 callback mutex를 기다린다.
+소켓 등록 테이블에서 상태의 공유 참조를 획득하고 등록 락을 놓는다. 일반 송수신·완료·종료는 해당 소켓의 상태 락에서 처리한다. Accept는 수락 소켓을 완료까지 참조하고, 두 소켓의 상태 락을 함께 획득한다.
+완료는 연결별 callback 실행권을 얻은 뒤 상태 락을 얻는다. 상태 락은 `Poll`이 결과를 반환할 때 해제된다.
 `Completion::Clear()`는 guard를 먼저 풀고 mutex 소유권을 반환한다.
 
 `IocpService::Poll`은 완료 대기·callback 실행권 확보·공통 최종 완료를 담당한다.

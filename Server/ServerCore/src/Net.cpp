@@ -9,6 +9,31 @@
 
 namespace wod::core
 {
+namespace detail
+{
+struct IocpSocketState
+{
+    std::mutex m_mutex;
+    SOCKET m_socket = INVALID_SOCKET;
+    ULONG_PTR m_key = 0;
+    // 등록 테이블은 핸들 재사용 전에 이전 상태의 완료 수를 조회한다.
+    std::atomic_size_t m_pending = 0;
+    bool m_disconnecting = false;
+    // DisconnectEx 뒤에도 핸들은 남는다. 재연결/수락 성공 전에는 I/O를 받지 않는다.
+    bool m_connectionEnded = false;
+    bool m_attached = false;
+    const std::shared_ptr<std::recursive_mutex> m_dispatch = std::make_shared<std::recursive_mutex>();
+    IoContext* m_disconnected = nullptr;
+    std::deque<IoContext*> m_sends;
+    std::unordered_map<uint64_t, IoContext*> m_latestSends;
+    std::vector<IoContext*> m_sendBatch;
+    std::vector<char> m_sendBytes;
+    size_t m_sendOffset = 0;
+    // 조회 경로는 송신 발행 중인 소켓을 기다리지 않는다. 변경은 m_mutex 안에서만 한다.
+    std::atomic_uint64_t m_sendPendingBytes = 0;
+};
+}
+
 namespace
 {
 std::unique_ptr<WinsockRuntime> runtimeWinsock;
@@ -118,7 +143,7 @@ void IoContext::Reset()
     m_deferred = false;
     m_latestKey.reset();
     m_sendEnqueuedUs = 0;
-    m_listener = INVALID_SOCKET;
+    m_acceptTarget.reset();
 }
 
 void IoContext::CopyPacket(std::span<const char> _packet)
@@ -179,7 +204,8 @@ IocpService::~IocpService()
 
 SOCKET IocpService::CreateSocket()
 {
-    std::lock_guard lock(m_mutex);
+    auto state = std::make_shared<SocketState>();
+    std::unique_lock lock(m_registryMutex);
     if (m_stopping)
         throw std::logic_error("socket after stop");
 
@@ -187,36 +213,48 @@ SOCKET IocpService::CreateSocket()
     if (socket == INVALID_SOCKET)
         throw SocketError("WSASocket", WSAGetLastError());
 
-    if (auto old = m_sockets.find(socket); old != m_sockets.end())
+    state->m_socket = socket;
+    auto [entry, inserted] = m_sockets.try_emplace(socket, state);
+    if (!inserted)
     {
-        if (old->second.m_pending)
+        if (entry->second->m_pending)
         {
             closesocket(socket);
             throw std::logic_error("socket handle reused before drain");
         }
 
-        m_sockets.erase(old);
+        entry->second.swap(state);
     }
-
-    m_sockets.try_emplace(socket);
-    m_sockets.at(socket).m_socket = socket;
 
     return socket;
 }
 
-IocpService::SocketState& IocpService::State(SOCKET _socket)
+std::shared_ptr<IocpService::SocketState> IocpService::State(SOCKET _socket) const
 {
-    auto found = m_sockets.find(_socket);
+    std::shared_lock lock(m_registryMutex);
+    const auto found = m_sockets.find(_socket);
     if (found == m_sockets.end())
         throw std::logic_error("unowned socket");
 
     return found->second;
 }
 
+std::vector<std::shared_ptr<IocpService::SocketState>> IocpService::SocketSnapshot() const
+{
+    std::shared_lock lock(m_registryMutex);
+    std::vector<std::shared_ptr<SocketState>> states;
+    states.reserve(m_sockets.size());
+    for (const auto& [socket, state] : m_sockets)
+        states.push_back(state);
+
+    return states;
+}
+
 void IocpService::Attach(SOCKET _socket, ULONG_PTR _key)
 {
-    std::lock_guard lock(m_mutex);
-    auto& state = State(_socket);
+    auto owner = State(_socket);
+    auto& state = *owner;
+    std::lock_guard lock(state.m_mutex);
     if (state.m_attached)
     {
         if (state.m_key != _key)
@@ -225,7 +263,7 @@ void IocpService::Attach(SOCKET _socket, ULONG_PTR _key)
         return;
     }
 
-    if (!CreateIoCompletionPort(reinterpret_cast<HANDLE>(_socket), m_handle, _key, 0))
+    if (!CreateIoCompletionPort(reinterpret_cast<HANDLE>(state.m_socket), m_handle, _key, 0))
         throw SocketError("attach IOCP", GetLastError());
 
     state.m_key = _key;
@@ -240,40 +278,50 @@ void IocpService::Connect(SOCKET _socket, const std::string& _ip, unsigned short
     if (inet_pton(AF_INET, _ip.c_str(), &address.sin_addr) != 1)
         throw SocketError("IPv4 address", WSAEINVAL);
 
-    if (WSAConnect(_socket, reinterpret_cast<sockaddr *>(&address), sizeof(address), nullptr, nullptr, nullptr, nullptr) == SOCKET_ERROR)
+    auto state = State(_socket);
+    std::lock_guard lock(state->m_mutex);
+    if (WSAConnect(state->m_socket, reinterpret_cast<sockaddr *>(&address), sizeof(address), nullptr, nullptr, nullptr, nullptr) == SOCKET_ERROR)
         throw SocketError("WSAConnect", WSAGetLastError());
 
-    std::lock_guard lock(m_mutex);
-    State(_socket).m_connectionEnded = false;
+    state->m_connectionEnded = false;
 }
 
 void IocpService::Bind(SOCKET _socket, const SockAddr& _address)
 {
-    if (bind(_socket, _address.Native(), sizeof(sockaddr_in)) == SOCKET_ERROR)
+    sockaddr_in address{};
+    std::memcpy(&address, _address.Native(), sizeof(address));
+    char loopbackOnly[2]{};
+    if (address.sin_addr.s_addr == htonl(INADDR_ANY) && GetEnvironmentVariableA("WOD_LOOPBACK_ONLY", loopbackOnly, sizeof(loopbackOnly)) == 1 && loopbackOnly[0] == '1')
+        address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+    auto state = State(_socket);
+    std::lock_guard lock(state->m_mutex);
+    if (bind(state->m_socket, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == SOCKET_ERROR)
         throw SocketError("bind", WSAGetLastError());
 }
 
 void IocpService::Listen(SOCKET _socket, int _backlog)
 {
-    if (listen(_socket, _backlog) == SOCKET_ERROR)
+    auto state = State(_socket);
+    std::lock_guard lock(state->m_mutex);
+    if (listen(state->m_socket, _backlog) == SOCKET_ERROR)
         throw SocketError("listen", WSAGetLastError());
 }
 
-bool IocpService::Begin(SOCKET _socket, IoContext& _context, IoOperation _op)
+bool IocpService::Begin(SocketState& _state, IoContext& _context, IoOperation _op)
 {
-    auto& state = State(_socket);
-    if (m_stopping || state.m_socket == INVALID_SOCKET || _context.m_pending.exchange(true))
+    if (m_stopping || _state.m_socket == INVALID_SOCKET || _context.m_pending.exchange(true))
         return false;
 
     _context.m_operation = _op;
-    _context.m_socket = _socket;
-    _context.m_key = state.m_key;
+    _context.m_socket = _state.m_socket;
+    _context.m_key = _state.m_key;
     _context.m_error = 0;
     _context.m_errorOrigin = IoErrorOrigin::Native;
     _context.m_offset = 0;
     _context.m_deferred = false;
     _context.GetOver() = {};
-    ++state.m_pending;
+    ++_state.m_pending;
     ++m_pending;
 
     return true;
@@ -291,9 +339,9 @@ void IocpService::Fail(IoContext& _context, DWORD _error)
 
 bool IocpService::Receive(SOCKET _socket, IoContext& _context)
 {
-    std::lock_guard lock(m_mutex);
-    auto& state = State(_socket);
-    if (state.m_disconnecting || state.m_connectionEnded || !Begin(_socket, _context, IoOperation::Receive))
+    auto state = State(_socket);
+    std::lock_guard lock(state->m_mutex);
+    if (state->m_disconnecting || state->m_connectionEnded || !Begin(*state, _context, IoOperation::Receive))
         return false;
 
     DWORD flags = 0;
@@ -333,14 +381,14 @@ void IocpService::IssueSend(SocketState& _state, IoContext& _context)
                 break;
         }
 
-        ++m_sendBatches;
-        m_batchedFrames += _state.m_sendBatch.size();
+        m_sendBatches.fetch_add(1, std::memory_order_relaxed);
+        m_batchedFrames.fetch_add(_state.m_sendBatch.size(), std::memory_order_relaxed);
     }
 
     _context.GetOver() = {};
     _context.GetWSA().buf = _state.m_sendBytes.data() + _state.m_sendOffset;
     _context.GetWSA().len = static_cast<ULONG>(_state.m_sendBytes.size() - _state.m_sendOffset);
-    ++m_sendCalls;
+    m_sendCalls.fetch_add(1, std::memory_order_relaxed);
     if (m_sendCall(_state.m_socket, &_context.GetWSA(), &_context.GetOver()) == SOCKET_ERROR)
     {
         const int error = WSAGetLastError();
@@ -351,60 +399,72 @@ void IocpService::IssueSend(SocketState& _state, IoContext& _context)
 
 bool IocpService::Send(SOCKET _socket, IoContext& _context)
 {
-    std::unique_lock lock(m_mutex, std::defer_lock);
+    std::shared_ptr<SocketState> state;
+    std::unique_lock<std::mutex> lock;
     {
         TickProfile::Scope waiting(TickProfile::Stage::SendLock);
-        lock.lock();
+        state = State(_socket);
+        lock = std::unique_lock(state->m_mutex);
     }
     TickProfile::Scope body(TickProfile::Stage::SendBody);
-    ++m_sendLocks;
+    m_sendLocks.fetch_add(1, std::memory_order_relaxed);
 
-    return QueueSend(_socket, _context, std::nullopt);
+    return QueueSend(*state, _context, std::nullopt);
 }
 
 void IocpService::SendMany(std::span<SendRequest> _requests)
 {
-    if (_requests.empty())
-        return;
-
-    std::unique_lock lock(m_mutex, std::defer_lock);
+    while (!_requests.empty())
     {
-        TickProfile::Scope waiting(TickProfile::Stage::SendLock);
-        lock.lock();
+        const auto socket = _requests.front().m_socket;
+        size_t count = 1;
+        while (count < _requests.size() && _requests[count].m_socket == socket)
+            ++count;
+
+        std::shared_ptr<SocketState> state;
+        std::unique_lock<std::mutex> lock;
+        {
+            TickProfile::Scope waiting(TickProfile::Stage::SendLock);
+            state = State(socket);
+            lock = std::unique_lock(state->m_mutex);
+        }
+        TickProfile::Scope body(TickProfile::Stage::SendBody);
+        body.Work(count);
+        m_sendLocks.fetch_add(1, std::memory_order_relaxed);
+        for (auto& request : _requests.first(count))
+            request.m_submitted = QueueSend(*state, *request.m_context, request.m_latestKey);
+
+        _requests = _requests.subspan(count);
     }
-    TickProfile::Scope body(TickProfile::Stage::SendBody);
-    body.Work(_requests.size());
-    ++m_sendLocks;
-    for (auto& request : _requests)
-        request.m_submitted = QueueSend(request.m_socket, *request.m_context, request.m_latestKey);
 }
 
-bool IocpService::QueueSend(SOCKET _socket, IoContext& _context, std::optional<uint64_t> _latestKey)
+bool IocpService::QueueSend(SocketState& _state, IoContext& _context, std::optional<uint64_t> _latestKey)
 {
     if (_latestKey && (_context.m_length < 2 || _context.m_length > 255 || static_cast<unsigned char>(_context.GetSendBuf()[0]) != _context.m_length))
         throw std::invalid_argument("latest send requires a single frame");
 
-    auto& state = State(_socket);
-    if (m_stopping || state.m_disconnecting || state.m_socket == INVALID_SOCKET || _context.m_pending.load())
+    if (m_stopping || _state.m_disconnecting || _state.m_socket == INVALID_SOCKET || _context.m_pending.load())
         return false;
 
-    if (state.m_connectionEnded)
+    if (_state.m_connectionEnded)
     {
-        ++m_endedSendRejects;
+        m_endedSendRejects.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
 
-    ++m_sendSubmissions;
+    m_sendSubmissions.fetch_add(1, std::memory_order_relaxed);
     if (_latestKey)
     {
-        const auto entry = state.m_latestSends.find(*_latestKey);
-        if (entry != state.m_latestSends.end())
+        const auto entry = _state.m_latestSends.find(*_latestKey);
+        if (entry != _state.m_latestSends.end())
         {
             // 이 context는 아직 native batch에 포함되지 않았다. OVERLAPPED와 소유권은 보존한다.
             auto* queued = entry->second;
+            const auto bytes = _state.m_sendPendingBytes.load(std::memory_order_relaxed) - queued->m_length + _context.m_length;
             queued->m_length = _context.m_length;
             std::memcpy(queued->GetSendBuf(), _context.GetSendBuf(), _context.m_length);
-            ++m_coalescedSends;
+            _state.m_sendPendingBytes.store(bytes, std::memory_order_relaxed);
+            m_coalescedSends.fetch_add(1, std::memory_order_relaxed);
 
             return false;
         }
@@ -412,22 +472,24 @@ bool IocpService::QueueSend(SOCKET _socket, IoContext& _context, std::optional<u
     else
     {
         // add/remove·최종 정지·본인 입력 응답 등 일반 패킷을 가로질러 병합하지 않는다.
-        state.m_latestSends.clear();
+        _state.m_latestSends.clear();
     }
 
-    if (!Begin(_socket, _context, IoOperation::Send))
+    if (!Begin(_state, _context, IoOperation::Send))
         return false;
 
     _context.m_sendEnqueuedUs = JobMetrics::Enabled() ? JobMetrics::NowUs() : 0;
     _context.m_latestKey = _latestKey;
-    state.m_sends.push_back(&_context);
-    if (state.m_sends.size() == 1)
+    _state.m_sends.push_back(&_context);
+    const auto bytes = _state.m_sendPendingBytes.load(std::memory_order_relaxed) + _context.m_length;
+    _state.m_sendPendingBytes.store(bytes, std::memory_order_relaxed);
+    if (_state.m_sends.size() == 1)
     {
-        IssueSend(state, _context);
+        IssueSend(_state, _context);
     }
     else if (_latestKey)
     {
-        state.m_latestSends[*_latestKey] = &_context;
+        _state.m_latestSends[*_latestKey] = &_context;
     }
 
     return true;
@@ -435,12 +497,17 @@ bool IocpService::QueueSend(SOCKET _socket, IoContext& _context, std::optional<u
 
 bool IocpService::Accept(SOCKET _listener, SOCKET _socket, IoContext& _context)
 {
-    std::lock_guard lock(m_mutex);
+    if (_listener == _socket)
+        throw std::invalid_argument("accept target is listener");
+
+    auto listener = State(_listener);
+    auto target = State(_socket);
+    std::scoped_lock lock(listener->m_mutex, target->m_mutex);
     // AcceptEx 완료 key는 listener의 key다. 피연결 socket은 별도로 소유한다.
-    if (!Begin(_listener, _context, IoOperation::Accept))
+    if (target->m_socket == INVALID_SOCKET || !Begin(*listener, _context, IoOperation::Accept))
         return false;
 
-    _context.m_listener = _socket;
+    _context.m_acceptTarget = target;
     const DWORD size = sizeof(sockaddr_in) + 16;
     if (!AcceptEx(_listener, _socket, _context.GetSendBuf(), 0, size, size, nullptr, &_context.GetOver()))
     {
@@ -454,23 +521,16 @@ bool IocpService::Accept(SOCKET _listener, SOCKET _socket, IoContext& _context)
 
 bool IocpService::Disconnect(SOCKET _socket, IoContext& _context)
 {
-    std::lock_guard lock(m_mutex);
-    auto& state = State(_socket);
-    if (state.m_disconnecting || state.m_connectionEnded || !Begin(_socket, _context, IoOperation::Disconnect))
+    auto owner = State(_socket);
+    auto& state = *owner;
+    std::lock_guard lock(state.m_mutex);
+    if (state.m_disconnecting || state.m_connectionEnded || !Begin(state, _context, IoOperation::Disconnect))
         return false;
 
     state.m_disconnecting = true;
     state.m_connectionEnded = true;
-    state.m_latestSends.clear();
     CancelIoEx(reinterpret_cast<HANDLE>(_socket), nullptr);
-    while (state.m_sends.size() > state.m_sendBatch.size())
-    {
-        auto *queued = state.m_sends.back();
-        state.m_sends.pop_back();
-        queued->m_deferred = true;
-        queued->m_errorOrigin = IoErrorOrigin::QueuedCancel;
-        Fail(*queued, ERROR_OPERATION_ABORTED);
-    }
+    CancelQueuedSends(state);
 
     GUID guid = WSAID_DISCONNECTEX;
     LPFN_DISCONNECTEX fn = nullptr;
@@ -491,58 +551,67 @@ bool IocpService::Disconnect(SOCKET _socket, IoContext& _context)
 
 bool IocpService::Post(ULONG_PTR _key, IoContext& _context)
 {
-    std::lock_guard lock(m_mutex);
-    if (m_stopping || _context.m_pending.exchange(true))
-        return false;
+    {
+        std::shared_lock lock(m_registryMutex);
+        if (m_stopping || _context.m_pending.exchange(true))
+            return false;
 
-    _context.m_operation = IoOperation::AppEvent;
-    _context.m_socket = INVALID_SOCKET;
-    _context.m_key = _key;
-    _context.GetOver() = {};
-    _context.m_error = 0;
-    _context.m_errorOrigin = IoErrorOrigin::Native;
-    ++m_pending;
+        _context.m_operation = IoOperation::AppEvent;
+        _context.m_socket = INVALID_SOCKET;
+        _context.m_key = _key;
+        _context.GetOver() = {};
+        _context.m_error = 0;
+        _context.m_errorOrigin = IoErrorOrigin::Native;
+        ++m_pending;
+    }
     if (!PostQueuedCompletionStatus(m_handle, 1, _key, &_context.GetOver()))
-        throw SocketError("post app event", GetLastError());
+    {
+        const auto error = GetLastError();
+        _context.m_pending.store(false);
+        if (--m_pending == 0 && m_stopClosed)
+            Wake();
+
+        throw SocketError("post app event", error);
+    }
 
     return true;
 }
 
-void IocpService::Complete(IoContext& _context, DWORD _error)
+void IocpService::Complete(SocketState* _state, IoContext& _context, DWORD _error)
 {
     if (_error)
-    {
-        ++m_errors;
-        RecordError(_context, _error);
-    }
+        RecordError(_state, _context, _error);
 
-    if (_context.m_socket != INVALID_SOCKET)
+    if (_state)
     {
-        auto& state = State(_context.m_socket);
-        --state.m_pending;
+        const auto pending = --_state->m_pending;
         if (_context.m_operation == IoOperation::Disconnect)
-            state.m_disconnecting = false;
+            _state->m_disconnecting = false;
 
-        if (state.m_disconnected && state.m_pending == 1)
+        if (_state->m_disconnected && pending == 1)
         {
-            auto *disconnected = state.m_disconnected;
-            state.m_disconnected = nullptr;
+            auto* disconnected = _state->m_disconnected;
+            _state->m_disconnected = nullptr;
             disconnected->m_deferred = true;
             PostQueuedCompletionStatus(m_handle, 0, disconnected->m_key, &disconnected->GetOver());
         }
     }
 
     _context.m_pending.store(false);
-    if (--m_pending == 0 && m_stopping)
+    if (--m_pending == 0 && m_stopClosed)
         Wake();
 }
 
-std::shared_ptr<std::recursive_mutex> IocpService::GetDispatchMutex(const IoContext& _context, ULONG_PTR _key)
+std::shared_ptr<std::recursive_mutex> IocpService::GetAppDispatchMutex(ULONG_PTR _key)
 {
-    std::lock_guard lock(m_mutex);
-    if (_context.m_socket != INVALID_SOCKET)
-        return State(_context.m_socket).m_dispatch;
+    {
+        std::shared_lock lock(m_registryMutex);
+        const auto found = m_appDispatch.find(_key);
+        if (found != m_appDispatch.end())
+            return found->second;
+    }
 
+    std::unique_lock lock(m_registryMutex);
     auto& slot = m_appDispatch[_key];
     if (!slot)
         slot = std::make_shared<std::recursive_mutex>();
@@ -550,21 +619,21 @@ std::shared_ptr<std::recursive_mutex> IocpService::GetDispatchMutex(const IoCont
     return slot;
 }
 
-IocpService::CompletionAction IocpService::HandleCompletion(IoContext& _context, DWORD& _bytes, DWORD& _error, Completion& _completion)
+IocpService::CompletionAction IocpService::HandleCompletion(SocketState& _state, SocketState* _acceptTarget, IoContext& _context, DWORD& _bytes, DWORD& _error, Completion& _completion)
 {
     switch (_context.m_operation)
     {
     case IoOperation::Send:
-        return HandleSendCompletion(_context, _bytes, _error, _completion);
+        return HandleSendCompletion(_state, _context, _bytes, _error, _completion);
     case IoOperation::Disconnect:
-        return HandleDisconnectCompletion(_context, _error);
+        return HandleDisconnectCompletion(_state, _context, _error);
     case IoOperation::Receive:
         if (!_error)
-            m_received += _bytes;
+            m_received.fetch_add(_bytes, std::memory_order_relaxed);
 
         break;
     case IoOperation::Accept:
-        HandleAcceptCompletion(_context, _error);
+        HandleAcceptCompletion(_state, *_acceptTarget, _error);
         break;
     case IoOperation::AppEvent:
         break;
@@ -573,13 +642,13 @@ IocpService::CompletionAction IocpService::HandleCompletion(IoContext& _context,
     return CompletionAction::Deliver;
 }
 
-IocpService::CompletionAction IocpService::HandleSendCompletion(IoContext& _context, DWORD& _bytes, DWORD& _error, Completion& _completion)
+IocpService::CompletionAction IocpService::HandleSendCompletion(SocketState& _state, IoContext& _context, DWORD& _bytes, DWORD& _error, Completion& _completion)
 {
     // 미제출 전송의 취소는 활성 배치 처리 없이 완료를 전달한다.
     if (_context.m_deferred)
         return CompletionAction::Deliver;
 
-    auto& state = State(_context.m_socket);
+    auto& state = _state;
     if (state.m_sendBatch.empty() || state.m_sendBatch.front() != &_context)
         throw std::logic_error("send completion without active batch");
 
@@ -591,7 +660,7 @@ IocpService::CompletionAction IocpService::HandleSendCompletion(IoContext& _cont
 
     if (!_error)
     {
-        m_sent += _bytes;
+        m_sent.fetch_add(_bytes, std::memory_order_relaxed);
         state.m_sendOffset += _bytes;
         if (state.m_sendOffset < state.m_sendBytes.size())
         {
@@ -608,9 +677,11 @@ IocpService::CompletionAction IocpService::HandleSendCompletion(IoContext& _cont
     }
 
     // 활성 배치의 전체 결과가 확정됐다. 구성원은 같은 Poll 결과로 전달한다.
+    auto pendingBytes = state.m_sendPendingBytes.load(std::memory_order_relaxed);
     for (auto *sent : state.m_sendBatch)
     {
         state.m_sends.pop_front();
+        pendingBytes -= sent->m_length;
         if (!_error)
             sent->m_offset = sent->m_length;
 
@@ -621,6 +692,7 @@ IocpService::CompletionAction IocpService::HandleSendCompletion(IoContext& _cont
         }
     }
 
+    state.m_sendPendingBytes.store(pendingBytes, std::memory_order_relaxed);
     state.m_sendBatch.clear();
     if (!state.m_sends.empty() && !m_stopping && state.m_socket != INVALID_SOCKET && !state.m_disconnecting)
         IssueSend(state, *state.m_sends.front());
@@ -631,12 +703,12 @@ IocpService::CompletionAction IocpService::HandleSendCompletion(IoContext& _cont
     return CompletionAction::Deliver;
 }
 
-IocpService::CompletionAction IocpService::HandleDisconnectCompletion(IoContext& _context, DWORD _error)
+IocpService::CompletionAction IocpService::HandleDisconnectCompletion(SocketState& _state, IoContext& _context, DWORD _error)
 {
-    if (!_context.m_deferred && State(_context.m_socket).m_pending > 1)
+    if (!_context.m_deferred && _state.m_pending > 1)
     {
         _context.m_error = _error;
-        State(_context.m_socket).m_disconnected = &_context;
+        _state.m_disconnected = &_context;
 
         return CompletionAction::ContinuePolling;
     }
@@ -644,16 +716,21 @@ IocpService::CompletionAction IocpService::HandleDisconnectCompletion(IoContext&
     return CompletionAction::Deliver;
 }
 
-void IocpService::HandleAcceptCompletion(const IoContext& _context, DWORD& _error)
+void IocpService::HandleAcceptCompletion(const SocketState& _listener, SocketState& _target, DWORD& _error)
 {
     if (!_error && !m_stopping)
     {
-        SOCKET listener = _context.m_socket;
-        if (setsockopt(_context.m_listener, SOL_SOCKET, SO_UPDATE_ACCEPT_CONTEXT, reinterpret_cast<const char *>(&listener), sizeof(listener)) == SOCKET_ERROR)
+        if (_listener.m_socket == INVALID_SOCKET || _target.m_socket == INVALID_SOCKET)
+        {
+            _error = ERROR_OPERATION_ABORTED;
+        }
+        else if (setsockopt(_target.m_socket, SOL_SOCKET, SO_UPDATE_ACCEPT_CONTEXT, reinterpret_cast<const char*>(&_listener.m_socket), sizeof(_listener.m_socket)) == SOCKET_ERROR)
+        {
             _error = WSAGetLastError();
+        }
 
         if (!_error)
-            State(_context.m_listener).m_connectionEnded = false;
+            _target.m_connectionEnded = false;
     }
 }
 
@@ -669,7 +746,7 @@ bool IocpService::Poll(Completion& _completion)
         DWORD error = ok ? 0 : GetLastError();
         if (!over)
         {
-            if (m_stopping && m_pending == 0)
+            if (m_stopClosed && m_pending == 0)
                 return false;
 
             if (!ok)
@@ -679,22 +756,32 @@ bool IocpService::Poll(Completion& _completion)
         }
 
         auto *context = IoContext::FromOver(over);
-        auto dispatch = GetDispatchMutex(*context, key);
-        // 코어 상태 잠금을 해제한 뒤 callback 실행권을 기다려 잠금 순환을 막는다.
-        std::unique_lock<std::recursive_mutex> dispatchLock;
-        if (dispatch)
-            dispatchLock = std::unique_lock(*dispatch);
+        auto state = context->m_socket != INVALID_SOCKET ? State(context->m_socket) : nullptr;
+        auto dispatch = state ? state->m_dispatch : GetAppDispatchMutex(key);
+        std::unique_lock dispatchLock(*dispatch);
+        std::unique_lock<std::mutex> lock;
+        auto acceptTarget = context->m_operation == IoOperation::Accept ? std::move(context->m_acceptTarget) : nullptr;
+        std::unique_lock<std::mutex> targetLock;
+        if (acceptTarget)
+        {
+            lock = std::unique_lock(state->m_mutex, std::defer_lock);
+            targetLock = std::unique_lock(acceptTarget->m_mutex, std::defer_lock);
+            std::lock(lock, targetLock);
+        }
+        else if (state)
+        {
+            lock = std::unique_lock(state->m_mutex);
+        }
 
-        std::lock_guard lock(m_mutex);
         if (context->m_error)
             error = context->m_error;
 
-        if (HandleCompletion(*context, bytes, error, _completion) == CompletionAction::ContinuePolling)
+        if (state && HandleCompletion(*state, acceptTarget.get(), *context, bytes, error, _completion) == CompletionAction::ContinuePolling)
             continue;
 
-        Complete(*context, error);
+        Complete(state.get(), *context, error);
         for (auto* sent : _completion.AdditionalSends())
-            Complete(*sent, error);
+            Complete(state.get(), *sent, error);
 
         _completion.m_context = context;
         _completion.m_key = key;
@@ -707,15 +794,16 @@ bool IocpService::Poll(Completion& _completion)
     }
 }
 
-void IocpService::RecordError(IoContext& _context, DWORD _error)
+void IocpService::RecordError(const SocketState* _state, IoContext& _context, DWORD _error)
 {
     // 기존 io_errors와 같은 개별 완료 단위다. native 실패 횟수와 동일하지 않다.
     const bool stopping = m_stopping.load();
-    const auto found = m_sockets.find(_context.m_socket);
-    const bool teardown = stopping || (found != m_sockets.end() && (found->second.m_disconnecting || found->second.m_connectionEnded || found->second.m_socket == INVALID_SOCKET));
+    const bool teardown = stopping || (_state && (_state->m_disconnecting || _state->m_connectionEnded || _state->m_socket == INVALID_SOCKET));
     // Send의 길이 prefix가 일치할 때 공개 packet type 한 byte만 기록한다. 수신 payload는 읽지 않는다.
     const auto* bytes = _context.GetSendBuf();
     const int type = _context.m_operation == IoOperation::Send && _context.m_length >= 2 && static_cast<unsigned char>(bytes[0]) == _context.m_length ? static_cast<unsigned char>(bytes[1]) : -1;
+    std::lock_guard lock(m_errorMutex);
+    ++m_errors;
     const auto now = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count());
     for (auto& row : m_errorDetails)
     {
@@ -759,47 +847,64 @@ std::string NetworkStats::ErrorDetailsJson() const
 
 void IocpService::Wake()
 {
-    for (size_t i = 0; i < m_workers; ++i)
+    const auto workers = m_workers.load(std::memory_order_relaxed);
+    for (size_t i = 0; i < workers; ++i)
         PostQueuedCompletionStatus(m_handle, 0, 0, nullptr);
 }
 
-void IocpService::Close(SOCKET _socket)
+void IocpService::CancelQueuedSends(SocketState& _state)
 {
-    std::lock_guard lock(m_mutex);
-    auto& state = State(_socket);
-    state.m_connectionEnded = true;
-    state.m_latestSends.clear();
-    if (state.m_socket != INVALID_SOCKET)
+    _state.m_latestSends.clear();
+    while (_state.m_sends.size() > _state.m_sendBatch.size())
     {
-        CancelIoEx(reinterpret_cast<HANDLE>(_socket), nullptr);
-        closesocket(_socket);
-        state.m_socket = INVALID_SOCKET;
-    }
-
-    while (state.m_sends.size() > state.m_sendBatch.size())
-    {
-        auto *context = state.m_sends.back();
-        state.m_sends.pop_back();
+        auto* context = _state.m_sends.back();
+        _state.m_sends.pop_back();
+        const auto bytes = _state.m_sendPendingBytes.load(std::memory_order_relaxed) - context->m_length;
+        _state.m_sendPendingBytes.store(bytes, std::memory_order_relaxed);
         context->m_deferred = true;
         context->m_errorOrigin = IoErrorOrigin::QueuedCancel;
         Fail(*context, ERROR_OPERATION_ABORTED);
     }
 }
 
-void IocpService::RequestStop(size_t _workers)
+void IocpService::CloseSocket(SocketState& _state)
 {
-    std::lock_guard lock(m_mutex);
-    m_workers = (std::max)(_workers, size_t{1});
-    if (m_stopping.exchange(true))
+    std::lock_guard lock(_state.m_mutex);
+    _state.m_connectionEnded = true;
+    if (_state.m_socket != INVALID_SOCKET)
     {
-        if (m_pending == 0)
-            Wake();
-
-        return;
+        CancelIoEx(reinterpret_cast<HANDLE>(_state.m_socket), nullptr);
+        closesocket(_state.m_socket);
+        _state.m_socket = INVALID_SOCKET;
     }
 
-    for (auto& [socket, state] : m_sockets)
-        Close(socket);
+    CancelQueuedSends(_state);
+}
+
+void IocpService::Close(SOCKET _socket)
+{
+    CloseSocket(*State(_socket));
+}
+
+void IocpService::RequestStop(size_t _workers)
+{
+    std::lock_guard lifecycle(m_lifecycleMutex);
+    m_workers = (std::max)(_workers, size_t{1});
+    bool alreadyStopping;
+    {
+        // 등록·앱 완료 게시의 pending 예약을 막은 뒤 소켓 락을 하나씩 획득한다.
+        std::unique_lock registry(m_registryMutex);
+        alreadyStopping = m_stopping.exchange(true);
+    }
+
+    if (!alreadyStopping)
+    {
+        for (const auto& state : SocketSnapshot())
+            CloseSocket(*state);
+
+        m_stopClosed = true;
+    }
+
     if (m_pending == 0)
         Wake();
 }
@@ -815,16 +920,18 @@ void IocpService::Drain()
 
 void IocpService::Finish()
 {
-    std::lock_guard lock(m_mutex);
+    std::lock_guard lifecycle(m_lifecycleMutex);
     if (m_pending != 0)
         throw std::logic_error("finish with pending I/O");
 
-    for (auto& [socket, state] : m_sockets)
-        if (state.m_socket != INVALID_SOCKET)
-            closesocket(socket);
-
-    m_sockets.clear();
-    m_appDispatch.clear();
+    SocketMap closed;
+    {
+        std::unique_lock registry(m_registryMutex);
+        closed.swap(m_sockets);
+        m_appDispatch.clear();
+    }
+    for (const auto& [socket, state] : closed)
+        CloseSocket(*state);
 }
 
 void IocpService::PendingSendBytes(std::span<const SOCKET> _sockets, std::span<uint64_t> _bytes) const
@@ -832,46 +939,42 @@ void IocpService::PendingSendBytes(std::span<const SOCKET> _sockets, std::span<u
     if (_sockets.size() != _bytes.size())
         throw std::invalid_argument("send byte query size mismatch");
 
-    std::lock_guard lock(m_mutex);
+    std::shared_lock lock(m_registryMutex);
     for (size_t index = 0; index < _sockets.size(); ++index)
     {
-        _bytes[index] = 0;
         const auto found = m_sockets.find(_sockets[index]);
-        if (found != m_sockets.end())
-        {
-            for (const auto* context : found->second.m_sends)
-                _bytes[index] += context->m_length;
-        }
+        _bytes[index] = found == m_sockets.end() ? 0 : found->second->m_sendPendingBytes.load(std::memory_order_relaxed);
     }
 }
 
 NetworkStats IocpService::Stats() const
 {
-    std::lock_guard lock(m_mutex);
     uint64_t count = 0;
     uint64_t queuedSends = 0;
     uint64_t maxSocketQueuedSends = 0;
     uint64_t pendingBytes = 0, oldestWaitUs = 0;
-    const auto now = JobMetrics::NowUs();
-    for (const auto& [socket, state] : m_sockets)
+    for (const auto& owner : SocketSnapshot())
     {
+        const auto& state = *owner;
+        std::lock_guard lock(owner->m_mutex);
         if (state.m_socket != INVALID_SOCKET)
             ++count;
 
-        size_t index = 0;
-        for (auto* context : state.m_sends)
+        pendingBytes += state.m_sendPendingBytes.load(std::memory_order_relaxed);
+        if (state.m_sends.size() > state.m_sendBatch.size())
         {
-            pendingBytes += context->m_length;
-            if (index++ >= state.m_sendBatch.size() && context->m_sendEnqueuedUs)
-                oldestWaitUs = (std::max)(oldestWaitUs, now - context->m_sendEnqueuedUs);
+            // FIFO의 첫 미제출 context가 가장 오래 기다렸다.
+            const auto enqueued = state.m_sends[state.m_sendBatch.size()]->m_sendEnqueuedUs;
+            if (enqueued)
+                oldestWaitUs = (std::max)(oldestWaitUs, JobMetrics::NowUs() - enqueued);
         }
-
         queuedSends += state.m_sends.size();
         maxSocketQueuedSends = (std::max)(maxSocketQueuedSends, static_cast<uint64_t>(state.m_sends.size()));
     }
 
-    return {m_pending.load(), m_received.load(), m_sent.load(), m_errors.load(),  count,          queuedSends,          maxSocketQueuedSends, m_sendCalls, m_sendBatches,
-            m_batchedFrames,  m_sendSubmissions, m_sendLocks,   m_coalescedSends, m_errorDetails, m_errorDetailOverflow, m_endedSendRejects, pendingBytes, oldestWaitUs};
+    std::lock_guard errors(m_errorMutex);
+    return {m_pending.load(), m_received.load(), m_sent.load(), m_errors.load(), count, queuedSends, maxSocketQueuedSends, m_sendCalls.load(), m_sendBatches.load(),
+            m_batchedFrames.load(), m_sendSubmissions.load(), m_sendLocks.load(), m_coalescedSends.load(), m_errorDetails, m_errorDetailOverflow, m_endedSendRejects.load(), pendingBytes, oldestWaitUs};
 }
 
 bool FrameDecoder::Extract(char *_buffer, size_t _bytes, size_t& _remain, std::vector<Frame>& _frames)

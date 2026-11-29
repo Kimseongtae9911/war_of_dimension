@@ -1,0 +1,772 @@
+{
+  "configuration": "Release x64 LOCAL_TEST, DB off, 4 channels x 100, 4 logic workers",
+  "workload": {
+    "warmup_s": 5,
+    "measurement_s": 20,
+    "packet_interval_ms": 250,
+    "measured_inputs_per_run": 32000
+  },
+  "run_sets": [
+    {
+      "label": "초기 교차 측정",
+      "valid_pairs": 3,
+      "medians": {
+        "before": {
+          "input_p95": 32768,
+          "input_p99": 65536,
+          "send_p99": 16384,
+          "sends_per_s": 22002.631146193064,
+          "packets_per_s": 1600.6139341117141,
+          "lobby_cpu": 10.863184965923002,
+          "host_cpu": 99.98654829163304
+        },
+        "after": {
+          "input_p95": 8192,
+          "input_p99": 32768,
+          "send_p99": 1,
+          "sends_per_s": 70429.09568932463,
+          "packets_per_s": 1597.9860997099547,
+          "lobby_cpu": 16.018399335414728,
+          "host_cpu": 94.44918872758326
+        }
+      },
+      "runs": [
+        {
+          "seed": 1,
+          "stage": "before",
+          "valid": true,
+          "checks": {
+            "population": true,
+            "workers": true,
+            "native_decoder": true,
+            "wire_stop_positions": true,
+            "no_worker_errors": true,
+            "resources_returned": true,
+            "scheduled_input": true,
+            "generator": true
+          },
+          "input_audit": {
+            "duration_s": 20,
+            "configured_interval_ms": 250.0,
+            "pulses": 80,
+            "move_emissions": 16000,
+            "stop_emissions": 16000,
+            "per_peer_min": 80,
+            "per_peer_max": 80,
+            "distinct_peers": 400,
+            "period_median_ms": 248.9484999969136,
+            "period_p99_ms": 292.6461000170093,
+            "pulse_spread_median_ms": 12.029300007270649,
+            "pulse_spread_p95_ms": 17.91840000078082,
+            "group_lag_p99_ms": 51.58979998668656,
+            "group_lag_max_ms": 51.58979998668656,
+            "most_inputs_in_any_25ms": 400,
+            "last_emission_ms": 19790.991399990162,
+            "emitted_by_nominal_end": 32000
+          },
+          "nearby_checks": 39600,
+          "hashes": {
+            "Lobby_Server.exe": "5b1a5236beb02d1e1f178aea5e2dae304eeacdb32c36da88334c41ed07b1ca1a",
+            "Game_Server.exe": "8da91bf26db752b71a8a523d51ddf7940aa82645858df376a4c604f766f5e7ec",
+            "ServerLabDecoder.dll": "2feac03dc3de4c6f0151677e7e81b288568b314a1b7fd1ee81f3dddbf79206ae"
+          },
+          "resource_counts": {
+            "LobbyServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            },
+            "GameServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            }
+          },
+          "input_p95": 16384,
+          "input_p99": 32768,
+          "send_p99": 16384,
+          "sends_per_s": 23268.888310335853,
+          "packets_per_s": 1603.749023691747,
+          "lobby_cpu": 10.386835025600973,
+          "host_cpu": 67.01811300351447,
+          "observer_cpu": 74.04175533295272
+        },
+        {
+          "seed": 1,
+          "stage": "after",
+          "valid": true,
+          "checks": {
+            "population": true,
+            "workers": true,
+            "native_decoder": true,
+            "wire_stop_positions": true,
+            "no_worker_errors": true,
+            "resources_returned": true,
+            "scheduled_input": true,
+            "generator": true
+          },
+          "input_audit": {
+            "duration_s": 20,
+            "configured_interval_ms": 250.0,
+            "pulses": 80,
+            "move_emissions": 16000,
+            "stop_emissions": 16000,
+            "per_peer_min": 80,
+            "per_peer_max": 80,
+            "distinct_peers": 400,
+            "period_median_ms": 251.10495000262745,
+            "period_p99_ms": 329.59010000922717,
+            "pulse_spread_median_ms": 13.858849997632205,
+            "pulse_spread_p95_ms": 21.91899999161251,
+            "group_lag_p99_ms": 76.3802999863401,
+            "group_lag_max_ms": 76.3802999863401,
+            "most_inputs_in_any_25ms": 400,
+            "last_emission_ms": 19793.508899980225,
+            "emitted_by_nominal_end": 32000
+          },
+          "nearby_checks": 39600,
+          "hashes": {
+            "Lobby_Server.exe": "8a29fce213ee4fd895b5d6b3945b26b9f6ba9466e53e17910f1bf1cd513305c9",
+            "Game_Server.exe": "87045c58f5ada722f0c6d2426c67b33dd27e8d06293207591e518d80868045e3",
+            "ServerLabDecoder.dll": "2feac03dc3de4c6f0151677e7e81b288568b314a1b7fd1ee81f3dddbf79206ae"
+          },
+          "resource_counts": {
+            "LobbyServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            },
+            "GameServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            }
+          },
+          "input_p95": 8192,
+          "input_p99": 8192,
+          "send_p99": 1,
+          "sends_per_s": 88645.37842718765,
+          "packets_per_s": 1597.9860997099547,
+          "lobby_cpu": 16.752574381145223,
+          "host_cpu": 72.63734699686877,
+          "observer_cpu": 82.49754044599914
+        },
+        {
+          "seed": 3,
+          "stage": "after",
+          "valid": true,
+          "checks": {
+            "population": true,
+            "workers": true,
+            "native_decoder": true,
+            "wire_stop_positions": true,
+            "no_worker_errors": true,
+            "resources_returned": true,
+            "scheduled_input": true,
+            "generator": true
+          },
+          "input_audit": {
+            "duration_s": 20,
+            "configured_interval_ms": 250.0,
+            "pulses": 80,
+            "move_emissions": 16000,
+            "stop_emissions": 16000,
+            "per_peer_min": 80,
+            "per_peer_max": 80,
+            "distinct_peers": 400,
+            "period_median_ms": 250.66740000329446,
+            "period_p99_ms": 342.40560000762343,
+            "pulse_spread_median_ms": 18.04239999910351,
+            "pulse_spread_p95_ms": 28.80820000427775,
+            "group_lag_p99_ms": 94.07130000181496,
+            "group_lag_max_ms": 94.07130000181496,
+            "most_inputs_in_any_25ms": 400,
+            "last_emission_ms": 19794.330800010357,
+            "emitted_by_nominal_end": 32000
+          },
+          "nearby_checks": 39600,
+          "hashes": {
+            "Lobby_Server.exe": "8a29fce213ee4fd895b5d6b3945b26b9f6ba9466e53e17910f1bf1cd513305c9",
+            "Game_Server.exe": "87045c58f5ada722f0c6d2426c67b33dd27e8d06293207591e518d80868045e3",
+            "ServerLabDecoder.dll": "2feac03dc3de4c6f0151677e7e81b288568b314a1b7fd1ee81f3dddbf79206ae"
+          },
+          "resource_counts": {
+            "LobbyServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            },
+            "GameServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            }
+          },
+          "input_p95": 8192,
+          "input_p99": 32768,
+          "send_p99": 1,
+          "sends_per_s": 70429.09568932463,
+          "packets_per_s": 1599.3865366708658,
+          "lobby_cpu": 16.018399335414728,
+          "host_cpu": 94.44918872758326,
+          "observer_cpu": 81.48608757448204
+        },
+        {
+          "seed": 3,
+          "stage": "before",
+          "valid": true,
+          "checks": {
+            "population": true,
+            "workers": true,
+            "native_decoder": true,
+            "wire_stop_positions": true,
+            "no_worker_errors": true,
+            "resources_returned": true,
+            "scheduled_input": true,
+            "generator": true
+          },
+          "input_audit": {
+            "duration_s": 20,
+            "configured_interval_ms": 250.0,
+            "pulses": 80,
+            "move_emissions": 16000,
+            "stop_emissions": 16000,
+            "per_peer_min": 80,
+            "per_peer_max": 80,
+            "distinct_peers": 400,
+            "period_median_ms": 249.30354999378324,
+            "period_p99_ms": 338.3826000208501,
+            "pulse_spread_median_ms": 18.652300001122057,
+            "pulse_spread_p95_ms": 33.21909997612238,
+            "group_lag_p99_ms": 101.46770000574179,
+            "group_lag_max_ms": 101.46770000574179,
+            "most_inputs_in_any_25ms": 400,
+            "last_emission_ms": 19798.655099992175,
+            "emitted_by_nominal_end": 32000
+          },
+          "nearby_checks": 39600,
+          "hashes": {
+            "Lobby_Server.exe": "5b1a5236beb02d1e1f178aea5e2dae304eeacdb32c36da88334c41ed07b1ca1a",
+            "Game_Server.exe": "8da91bf26db752b71a8a523d51ddf7940aa82645858df376a4c604f766f5e7ec",
+            "ServerLabDecoder.dll": "2feac03dc3de4c6f0151677e7e81b288568b314a1b7fd1ee81f3dddbf79206ae"
+          },
+          "resource_counts": {
+            "LobbyServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            },
+            "GameServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            }
+          },
+          "input_p95": 32768,
+          "input_p99": 65536,
+          "send_p99": 16384,
+          "sends_per_s": 22002.631146193064,
+          "packets_per_s": 1600.6139341117141,
+          "lobby_cpu": 10.863184965923002,
+          "host_cpu": 99.98654829163304,
+          "observer_cpu": 75.45385290775747
+        },
+        {
+          "seed": 5,
+          "stage": "before",
+          "valid": true,
+          "checks": {
+            "population": true,
+            "workers": true,
+            "native_decoder": true,
+            "wire_stop_positions": true,
+            "no_worker_errors": true,
+            "resources_returned": true,
+            "scheduled_input": true,
+            "generator": true
+          },
+          "input_audit": {
+            "duration_s": 20,
+            "configured_interval_ms": 250.0,
+            "pulses": 80,
+            "move_emissions": 16000,
+            "stop_emissions": 16000,
+            "per_peer_min": 80,
+            "per_peer_max": 80,
+            "distinct_peers": 400,
+            "period_median_ms": 252.36869999207556,
+            "period_p99_ms": 343.6400000064168,
+            "pulse_spread_median_ms": 19.547749994671904,
+            "pulse_spread_p95_ms": 28.2498000015039,
+            "group_lag_p99_ms": 89.64659998309799,
+            "group_lag_max_ms": 89.64659998309799,
+            "most_inputs_in_any_25ms": 400,
+            "last_emission_ms": 19781.822699995246,
+            "emitted_by_nominal_end": 32000
+          },
+          "nearby_checks": 39600,
+          "hashes": {
+            "Lobby_Server.exe": "5b1a5236beb02d1e1f178aea5e2dae304eeacdb32c36da88334c41ed07b1ca1a",
+            "Game_Server.exe": "8da91bf26db752b71a8a523d51ddf7940aa82645858df376a4c604f766f5e7ec",
+            "ServerLabDecoder.dll": "2feac03dc3de4c6f0151677e7e81b288568b314a1b7fd1ee81f3dddbf79206ae"
+          },
+          "resource_counts": {
+            "LobbyServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            },
+            "GameServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            }
+          },
+          "input_p95": 32768,
+          "input_p99": 65536,
+          "send_p99": 16384,
+          "sends_per_s": 21375.79187869976,
+          "packets_per_s": 1599.335341156922,
+          "lobby_cpu": 11.250735625021637,
+          "host_cpu": 100.0,
+          "observer_cpu": 76.31623245455017
+        },
+        {
+          "seed": 5,
+          "stage": "after",
+          "valid": true,
+          "checks": {
+            "population": true,
+            "workers": true,
+            "native_decoder": true,
+            "wire_stop_positions": true,
+            "no_worker_errors": true,
+            "resources_returned": true,
+            "scheduled_input": true,
+            "generator": true
+          },
+          "input_audit": {
+            "duration_s": 20,
+            "configured_interval_ms": 250.0,
+            "pulses": 80,
+            "move_emissions": 16000,
+            "stop_emissions": 16000,
+            "per_peer_min": 80,
+            "per_peer_max": 80,
+            "distinct_peers": 400,
+            "period_median_ms": 253.96159999945667,
+            "period_p99_ms": 341.4755999983754,
+            "pulse_spread_median_ms": 17.7082499867538,
+            "pulse_spread_p95_ms": 35.634700005175546,
+            "group_lag_p99_ms": 97.61920000892133,
+            "group_lag_max_ms": 97.61920000892133,
+            "most_inputs_in_any_25ms": 400,
+            "last_emission_ms": 19787.984399998095,
+            "emitted_by_nominal_end": 32000
+          },
+          "nearby_checks": 39600,
+          "hashes": {
+            "Lobby_Server.exe": "8a29fce213ee4fd895b5d6b3945b26b9f6ba9466e53e17910f1bf1cd513305c9",
+            "Game_Server.exe": "87045c58f5ada722f0c6d2426c67b33dd27e8d06293207591e518d80868045e3",
+            "ServerLabDecoder.dll": "2feac03dc3de4c6f0151677e7e81b288568b314a1b7fd1ee81f3dddbf79206ae"
+          },
+          "resource_counts": {
+            "LobbyServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            },
+            "GameServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            }
+          },
+          "input_p95": 32768,
+          "input_p99": 131072,
+          "send_p99": 1,
+          "sends_per_s": 54273.219264199426,
+          "packets_per_s": 1596.2389985240256,
+          "lobby_cpu": 12.990226224967657,
+          "host_cpu": 98.75568828213879,
+          "observer_cpu": 75.91991046568761
+        }
+      ]
+    },
+    {
+      "label": "추가 교차 재측정",
+      "valid_pairs": 2,
+      "medians": {
+        "before": {
+          "input_p95": 16384.0,
+          "input_p99": 32768.0,
+          "send_p99": 16384.0,
+          "sends_per_s": 24616.43831315774,
+          "packets_per_s": 1593.6941848464035,
+          "lobby_cpu": 10.596247307219995,
+          "host_cpu": 49.24655964035493
+        },
+        "after": {
+          "input_p95": 4096.0,
+          "input_p99": 8192.0,
+          "send_p99": 1.0,
+          "sends_per_s": 99698.40675146758,
+          "packets_per_s": 1592.5171976387242,
+          "lobby_cpu": 15.716117439305886,
+          "host_cpu": 58.97423577575124
+        }
+      },
+      "runs": [
+        {
+          "seed": 7,
+          "stage": "after",
+          "valid": true,
+          "checks": {
+            "population": true,
+            "workers": true,
+            "native_decoder": true,
+            "wire_stop_positions": true,
+            "no_worker_errors": true,
+            "resources_returned": true,
+            "scheduled_input": true,
+            "generator": true
+          },
+          "input_audit": {
+            "duration_s": 20,
+            "configured_interval_ms": 250.0,
+            "pulses": 80,
+            "move_emissions": 16000,
+            "stop_emissions": 16000,
+            "per_peer_min": 80,
+            "per_peer_max": 80,
+            "distinct_peers": 400,
+            "period_median_ms": 249.10049999016337,
+            "period_p99_ms": 303.69380000047386,
+            "pulse_spread_median_ms": 10.842449992196634,
+            "pulse_spread_p95_ms": 16.78380000521429,
+            "group_lag_p99_ms": 57.6874999969732,
+            "group_lag_max_ms": 57.6874999969732,
+            "most_inputs_in_any_25ms": 400,
+            "last_emission_ms": 19763.729500002228,
+            "emitted_by_nominal_end": 32000
+          },
+          "nearby_checks": 39600,
+          "hashes": {
+            "Lobby_Server.exe": "8a29fce213ee4fd895b5d6b3945b26b9f6ba9466e53e17910f1bf1cd513305c9",
+            "Game_Server.exe": "87045c58f5ada722f0c6d2426c67b33dd27e8d06293207591e518d80868045e3",
+            "ServerLabDecoder.dll": "2feac03dc3de4c6f0151677e7e81b288568b314a1b7fd1ee81f3dddbf79206ae"
+          },
+          "resource_counts": {
+            "LobbyServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            },
+            "GameServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            }
+          },
+          "input_p95": 4096,
+          "input_p99": 8192,
+          "send_p99": 1,
+          "sends_per_s": 100983.63721365124,
+          "packets_per_s": 1599.9168874344189,
+          "lobby_cpu": 15.164255536508925,
+          "host_cpu": 56.95009492812585,
+          "observer_cpu": 72.64225843398584
+        },
+        {
+          "seed": 7,
+          "stage": "before",
+          "valid": true,
+          "checks": {
+            "population": true,
+            "workers": true,
+            "native_decoder": true,
+            "wire_stop_positions": true,
+            "no_worker_errors": true,
+            "resources_returned": true,
+            "scheduled_input": true,
+            "generator": true
+          },
+          "input_audit": {
+            "duration_s": 20,
+            "configured_interval_ms": 250.0,
+            "pulses": 80,
+            "move_emissions": 16000,
+            "stop_emissions": 16000,
+            "per_peer_min": 80,
+            "per_peer_max": 80,
+            "distinct_peers": 400,
+            "period_median_ms": 250.1129499869421,
+            "period_p99_ms": 276.41369999037124,
+            "pulse_spread_median_ms": 9.631499997340143,
+            "pulse_spread_p95_ms": 15.465999982552603,
+            "group_lag_p99_ms": 25.136500014923513,
+            "group_lag_max_ms": 25.136500014923513,
+            "most_inputs_in_any_25ms": 400,
+            "last_emission_ms": 19760.33059999463,
+            "emitted_by_nominal_end": 32000
+          },
+          "nearby_checks": 39600,
+          "hashes": {
+            "Lobby_Server.exe": "5b1a5236beb02d1e1f178aea5e2dae304eeacdb32c36da88334c41ed07b1ca1a",
+            "Game_Server.exe": "8da91bf26db752b71a8a523d51ddf7940aa82645858df376a4c604f766f5e7ec",
+            "ServerLabDecoder.dll": "2feac03dc3de4c6f0151677e7e81b288568b314a1b7fd1ee81f3dddbf79206ae"
+          },
+          "resource_counts": {
+            "LobbyServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            },
+            "GameServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            }
+          },
+          "input_p95": 16384,
+          "input_p99": 32768,
+          "send_p99": 16384,
+          "sends_per_s": 24804.729172394833,
+          "packets_per_s": 1583.7228485015123,
+          "lobby_cpu": 10.704506919622398,
+          "host_cpu": 46.81153533712429,
+          "observer_cpu": 65.86898326229338
+        },
+        {
+          "seed": 9,
+          "stage": "before",
+          "valid": true,
+          "checks": {
+            "population": true,
+            "workers": true,
+            "native_decoder": true,
+            "wire_stop_positions": true,
+            "no_worker_errors": true,
+            "resources_returned": true,
+            "scheduled_input": true,
+            "generator": true
+          },
+          "input_audit": {
+            "duration_s": 20,
+            "configured_interval_ms": 250.0,
+            "pulses": 80,
+            "move_emissions": 16000,
+            "stop_emissions": 16000,
+            "per_peer_min": 80,
+            "per_peer_max": 80,
+            "distinct_peers": 400,
+            "period_median_ms": 249.8879499908071,
+            "period_p99_ms": 281.7161999992095,
+            "pulse_spread_median_ms": 9.91785000951495,
+            "pulse_spread_p95_ms": 20.608099992386997,
+            "group_lag_p99_ms": 27.272699982859194,
+            "group_lag_max_ms": 27.272699982859194,
+            "most_inputs_in_any_25ms": 400,
+            "last_emission_ms": 19763.879000005545,
+            "emitted_by_nominal_end": 32000
+          },
+          "nearby_checks": 39600,
+          "hashes": {
+            "Lobby_Server.exe": "5b1a5236beb02d1e1f178aea5e2dae304eeacdb32c36da88334c41ed07b1ca1a",
+            "Game_Server.exe": "8da91bf26db752b71a8a523d51ddf7940aa82645858df376a4c604f766f5e7ec",
+            "ServerLabDecoder.dll": "2feac03dc3de4c6f0151677e7e81b288568b314a1b7fd1ee81f3dddbf79206ae"
+          },
+          "resource_counts": {
+            "LobbyServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            },
+            "GameServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            }
+          },
+          "input_p95": 16384,
+          "input_p99": 32768,
+          "send_p99": 16384,
+          "sends_per_s": 24428.14745392065,
+          "packets_per_s": 1603.6655211912944,
+          "lobby_cpu": 10.487987694817592,
+          "host_cpu": 51.68158394358557,
+          "observer_cpu": 67.46067913129524
+        },
+        {
+          "seed": 9,
+          "stage": "after",
+          "valid": true,
+          "checks": {
+            "population": true,
+            "workers": true,
+            "native_decoder": true,
+            "wire_stop_positions": true,
+            "no_worker_errors": true,
+            "resources_returned": true,
+            "scheduled_input": true,
+            "generator": true
+          },
+          "input_audit": {
+            "duration_s": 20,
+            "configured_interval_ms": 250.0,
+            "pulses": 80,
+            "move_emissions": 16000,
+            "stop_emissions": 16000,
+            "per_peer_min": 80,
+            "per_peer_max": 80,
+            "distinct_peers": 400,
+            "period_median_ms": 249.63150001713075,
+            "period_p99_ms": 349.12330002407543,
+            "pulse_spread_median_ms": 11.656849994324148,
+            "pulse_spread_p95_ms": 21.171700005652383,
+            "group_lag_p99_ms": 101.07030000654049,
+            "group_lag_max_ms": 101.07030000654049,
+            "most_inputs_in_any_25ms": 400,
+            "last_emission_ms": 19771.80670000962,
+            "emitted_by_nominal_end": 32000
+          },
+          "nearby_checks": 39600,
+          "hashes": {
+            "Lobby_Server.exe": "8a29fce213ee4fd895b5d6b3945b26b9f6ba9466e53e17910f1bf1cd513305c9",
+            "Game_Server.exe": "87045c58f5ada722f0c6d2426c67b33dd27e8d06293207591e518d80868045e3",
+            "ServerLabDecoder.dll": "2feac03dc3de4c6f0151677e7e81b288568b314a1b7fd1ee81f3dddbf79206ae"
+          },
+          "resource_counts": {
+            "LobbyServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            },
+            "GameServer": {
+              "pending_io": 0,
+              "sockets": 0,
+              "leased": 0
+            }
+          },
+          "input_p95": 4096,
+          "input_p99": 8192,
+          "send_p99": 1,
+          "sends_per_s": 98413.17628928395,
+          "packets_per_s": 1585.1175078430292,
+          "lobby_cpu": 16.267979342102848,
+          "host_cpu": 60.99837662337663,
+          "observer_cpu": 75.21224945477205
+        }
+      ]
+    }
+  ],
+  "valid_pairs": 5,
+  "median_of_valid_run_values": {
+    "before": {
+      "input_p95": 16384,
+      "input_p99": 32768,
+      "send_p99": 16384,
+      "sends_per_s": 23268.888310335853,
+      "packets_per_s": 1600.6139341117141,
+      "lobby_cpu": 10.704506919622398,
+      "host_cpu": 67.01811300351447
+    },
+    "after": {
+      "input_p95": 8192,
+      "input_p99": 8192,
+      "send_p99": 1,
+      "sends_per_s": 88645.37842718765,
+      "packets_per_s": 1597.9860997099547,
+      "lobby_cpu": 16.018399335414728,
+      "host_cpu": 72.63734699686877
+    }
+  },
+  "recheck_client_observations": {
+    "sample_count": 36,
+    "samples_with_client": 36,
+    "launch_without_client": false
+  },
+  "source_sha256": {
+    "before": {
+      "Net.cpp": "599f5b473393dada6f4a2974334e48baea941701f5b15744029204ac792f7acc",
+      "Net.h": "40228f619aa09f94087aad19dea4938edb6d05c2df06d8bd328c253bad2c8364"
+    },
+    "after": {
+      "Net.cpp": "2d60d349ffe6b4003453c3bbd943c454666ae66146f21be2703dbae10a414470",
+      "Net.h": "f8833f9e1c23dacb824762fce5eb9505be05696f956c0acca44459fa80599788"
+    }
+  },
+  "runner_sha256": "68fb9538c8d43db299514754bd1ebfe5bf70f5be10cd27ac597862e79479703f",
+  "scenario_sha256": "61ef0eabb179f13f5f3a17eb219d787661132dbad9d94449859f8fd2e72009d8",
+  "verification": {
+    "server_core_release": {
+      "ok": true,
+      "checks": 231787
+    },
+    "server_core_debug": {
+      "ok": true,
+      "checks": 231787
+    },
+    "network_release": {
+      "ok": true,
+      "cases": [
+        {
+          "Passed": true,
+          "Pending": 0,
+          "Leased": 0,
+          "NormalStop": true,
+          "Sockets": 0,
+          "Case": "network"
+        },
+        {
+          "Passed": true,
+          "Pending": 0,
+          "Leased": 0,
+          "NormalStop": true,
+          "Sockets": 0,
+          "Case": "boss4"
+        },
+        {
+          "Passed": true,
+          "Pending": 0,
+          "Leased": 0,
+          "NormalStop": true,
+          "Sockets": 0,
+          "Case": "boss5"
+        },
+        {
+          "Passed": true,
+          "Pending": 0,
+          "Leased": 0,
+          "ExpectedExitCode": 1,
+          "Sockets": 0,
+          "Case": "LobbyServer-missing-resource"
+        },
+        {
+          "Passed": true,
+          "Pending": 0,
+          "Leased": 0,
+          "ExpectedExitCode": 1,
+          "Sockets": 0,
+          "Case": "GameServer-missing-resource"
+        },
+        {
+          "Passed": true,
+          "Pending": 0,
+          "Leased": 0,
+          "ExpectedExitCode": 1,
+          "Sockets": 0,
+          "Case": "GameServer-lobby-offline"
+        },
+        {
+          "Passed": true,
+          "Pending": 0,
+          "Leased": 0,
+          "ExpectedExitCode": 1,
+          "Sockets": 0,
+          "Case": "LobbyServer-bind-conflict"
+        }
+      ]
+    }
+  }
+}

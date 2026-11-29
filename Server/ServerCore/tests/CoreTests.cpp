@@ -552,6 +552,82 @@ void BatchedSends()
     }
 }
 
+void IndependentSocketSends()
+{
+    using namespace std::chrono_literals;
+    const char frame[] = {3, 4, 1};
+    IoContext first, next, unrelated;
+    for (auto* context : {&first, &next, &unrelated})
+        context->CopyPacket(frame);
+
+    SOCKET firstSocket = INVALID_SOCKET;
+    IocpService* owner = nullptr;
+    size_t firstCalls = 0;
+    std::promise<void> inNextSend;
+    std::promise<void> resume;
+    auto entered = inNextSend.get_future();
+    auto unblocked = resume.get_future();
+    IocpService service([&](SOCKET _socket, WSABUF* _data, OVERLAPPED* _over) {
+        if (_socket == firstSocket && ++firstCalls == 2)
+        {
+            inNextSend.set_value();
+            unblocked.wait_for(5s);
+        }
+        const ULONG_PTR key = _socket == firstSocket ? 41 : 42;
+        PostQueuedCompletionStatus(owner->Handle(), _data->len, key, _over);
+        WSASetLastError(WSA_IO_PENDING);
+
+        return SOCKET_ERROR;
+    });
+    owner = &service;
+    firstSocket = service.CreateSocket();
+    const auto secondSocket = service.CreateSocket();
+    service.Attach(firstSocket, 41);
+    service.Attach(secondSocket, 42);
+    Check(service.Send(firstSocket, first) && service.Send(firstSocket, next), "two sends queued on the first socket");
+    auto completion = std::async(std::launch::async, [&] {
+        Completion result;
+        return service.Poll(result) && result.m_context == &first && !result.m_error;
+    });
+    const bool nextEntered = entered.wait_for(2s) == std::future_status::ready;
+    std::promise<void> closingStarted;
+    auto started = closingStarted.get_future();
+    auto close = std::async(std::launch::async, [&] {
+        closingStarted.set_value();
+        service.Close(firstSocket);
+    });
+    auto submit = std::async(std::launch::async, [&] {
+        const bool accepted = service.Send(secondSocket, unrelated);
+        const std::array sockets = {firstSocket, secondSocket};
+        std::array<uint64_t, 2> bytes{};
+        service.PendingSendBytes(sockets, bytes);
+
+        return accepted && bytes == std::array<uint64_t, 2>{3, 3};
+    });
+    const bool secondFinished = submit.wait_for(2s) == std::future_status::ready;
+    const bool closeWaited = started.wait_for(1s) == std::future_status::ready && close.wait_for(25ms) == std::future_status::timeout;
+    resume.set_value();
+    const bool firstComplete = completion.get();
+    const bool secondAccepted = submit.get();
+    close.get();
+
+    std::unordered_set<IoContext*> retired;
+    for (size_t index = 0; index < 2; ++index)
+    {
+        Completion result;
+        Check(service.Poll(result) && !result.m_error && !result.m_context->m_pending, "independent socket completion succeeds");
+        retired.insert(result.m_context);
+    }
+
+    service.RequestStop(1);
+    service.Drain();
+    service.Finish();
+    Check(nextEntered && firstComplete, "first socket completion holds the next native send");
+    Check(secondFinished && secondAccepted, "other socket send and byte query finish while first socket is in WSASend");
+    Check(closeWaited, "closing the first socket waits for its WSASend call to finish");
+    Check(retired == std::unordered_set<IoContext*>{&next, &unrelated}, "both socket contexts complete exactly once");
+}
+
 void GroupedLatestSends()
 {
     for (int mode = 0; mode < 3; ++mode)
@@ -1063,6 +1139,7 @@ int main(int argc, char** argv)
         PackedFrames();
         SendFailureAndPartial();
         BatchedSends();
+        IndependentSocketSends();
         GroupedLatestSends();
         GroupedSessionOwnership();
         ThreadLifetimes();

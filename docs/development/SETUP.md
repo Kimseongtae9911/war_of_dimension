@@ -30,6 +30,8 @@ UI 압축 검사는 `./scripts/Capture-UiTextures.ps1 -Configuration Release -Ro
 
 실행 순서는 로비 서버 → 게임 서버 → 클라이언트다. 서버는 숨긴 백그라운드 프로세스, 클라이언트는 조작 가능한 게임 창으로 시작한다. 모델과 CSV의 상대 경로를 유지하기 위해 작업 디렉터리는 각 모듈 원본 폴더로 지정한다. 다른 프로세스가 8910/8911 포트를 사용하면 시작을 중단한다.
 
+같은 PC에서 실행할 때는 `./scripts/Start-Local.ps1 -Configuration Debug -LoopbackOnly`로 두 서버의 listener를 `127.0.0.1`에 바인딩할 수 있다. Server Lab이 직접 시작하는 서버에는 이 옵션을 적용한다. 다른 PC에서 접속할 때에는 일반 실행 명령을 사용한다.
+
 ```powershell
 ./scripts/Test-Local.ps1 -Configuration Debug
 ./scripts/Test-Local.ps1 -Configuration Release

@@ -20,6 +20,7 @@
 | 채널당200명 고정·채널 수 확대·입력 꼬리 지연과 증원 중단 | [HTML 측정 보고서](development/LOBBY_CHANNEL_200.html), [조건·재현·한계](development/LOBBY_CHANNEL_200.md), [실행별 수치·hash](development/evidence/lobby-channel-200-20261102/result.json) |
 | 채널당100명 재측정·채널 수 확대·200명 자료 보존 | [HTML 측정 보고서](development/LOBBY_CHANNEL_100.html), [조건·재현·한계](development/LOBBY_CHANNEL_100.md), [실행별 수치·hash](development/evidence/lobby-channel-100-20261102/result.json) |
 | IOCP 송신 배치의 추가 통지 제거·채널당100명 4채널 전후 비교 | [HTML 실측 보고서](development/LOBBY_SEND_BATCH_COMPLETION.html), [실행별 근거](development/evidence/lobby-send-batch-20261129/result.json), [완료 순서도와 소유권](diagrams/iocp-send-batch/README.md) |
+| IOCP 소켓별 송신 잠금·4채널×100명 입력/송신 대기와 CPU 비교 | [HTML 실측 보고서](development/LOBBY_SOCKET_SEND_LOCK.html), [측정 근거](development/evidence/lobby-socket-lock-20261129/summary.json), [소켓별 완료 순서도](diagrams/iocp-send-batch/README.md) |
 | Cell 후속: 셀 쌍 직접 순회·관찰자 참조 재사용·동일 조건 재측정 | [후속 개선 보고서](development/LOBBY_CELL_PROCESS.html), [현재 설계·소유권](diagrams/lobby-cell-process/README.md), [확대 흐름도](diagrams/lobby-cell-process/process.html) |
 | 기존 전체 조회와 Cell 처리의 공간·dirty·쌍 판정·개인 시야 시각 비교 | [그림 중심 HTML 보고서](development/LOBBY_CELL_EXPLAIN.html), [확대 비교도](diagrams/lobby-cell-comparison/comparison.html), [설계 이유·코드 근거](diagrams/lobby-cell-comparison/README.md) |
 | 로비 채널 병렬화 전 공유 데이터·수명·기존 제거 결함 | [동시성 검토·검증 계획](development/LOBBY_CHANNEL_CONCURRENCY.md), [미구현 소유권 제안도](diagrams/lobby-channel-parallelism/README.md) |
