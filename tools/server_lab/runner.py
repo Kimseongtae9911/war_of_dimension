@@ -16,6 +16,7 @@ from pathlib import Path
 
 from protocol import ABI_PATH, CONSTANTS, ROOT, TYPES, packet, unpack
 from observation import NPC_PACKETS, WorldObservation
+from native_moves import NativeMoves, DLL_PATH
 
 SCENARIOS = Path(__file__).parent / 'scenarios'
 VALID_DIRECTIONS = (0, 1, 2, 4, 5, 6, 8, 9, 10)
@@ -39,11 +40,13 @@ def load_scenario(path):
     if 'performance' in data or 'capacity' in data:
         config = data.get('capacity', data.get('performance'))
         fields = {'warmup_s', 'duration_s', 'interval_s'} | ({'steps'} if 'capacity' in data else set())
-        optional = {'settle_s'} if 'performance' in data and data['setup'] == 'lobby' else set()
+        optional = {'settle_s', 'verify_nearby'} if 'performance' in data and data['setup'] == 'lobby' else set()
         if not isinstance(config, dict) or not fields <= set(config) or set(config) - fields - optional:
             raise ValueError('performance는 warmup_s/duration_s/interval_s가 필요합니다')
         if 'settle_s' in config and (type(config['settle_s']) not in (int, float) or not math.isfinite(config['settle_s']) or not 1 <= config['settle_s'] <= 60):
             raise ValueError('settle_s 범위: 1~60초, 격리된 새 로비 서버와 계측 필요')
+        if 'verify_nearby' in config and (type(config['verify_nearby']) is not bool or (config['verify_nearby'] and 'settle_s' not in config)):
+            raise ValueError('verify_nearby는 bool이며 true이면 settle_s가 필요합니다')
         for key, low, high in [('warmup_s', .1, 120), ('duration_s', 1, 120), ('interval_s', .02, 10)]:
             value = config[key]
             if type(value) not in (int, float) or not math.isfinite(value) or not low <= value <= high:
@@ -206,13 +209,14 @@ class Peer:
         self.reader = self.writer = self.pump = None
         self.changed = asyncio.Event()
         self.history = deque(maxlen=4096)
-        self.moves = {}
+        self.moves = NativeMoves() if not state.observe_world and state.scenario["setup"] == "lobby" and DLL_PATH.exists() else {}
         self.evicted = {}
         self.sequence = 0
         self.error = None
         self.slot = None
         self.port = None
         self.player_id = None
+        self.state.peer(index, native_move_decoder=isinstance(self.moves, NativeMoves))
         self.measure_moves = 0
         self.measure_position = None
         self.measure_distance = 0
@@ -225,54 +229,85 @@ class Peer:
         self.pump = asyncio.create_task(self.receive())
 
     async def receive(self):
+        # TCP chunk의 경계는 frame 경계와 다르다. 최대64KiB와 미완성 frame 하나만 보존한다.
+        pending = bytearray()
         try:
             while True:
-                header = await self.reader.readexactly(2)
-                size, kind = header
-                if size < 2:
-                    raise ValueError('서버가 잘못된 프레임 길이를 보냈습니다')
-                body = await self.reader.readexactly(size - 2)
-                self.sequence += 1
-                self.state.count('received_packets')
-                self.state.count('received_bytes', size)
-                if kind == CONSTANTS['SC_CHANGE_CHANNEL']:
-                    failed, channel = struct.unpack('<?i', body)
-                    if not failed:
-                        self.state.peer(self.index, lobby_channel=channel)
-                if kind in NPC_PACKETS:
-                    if self.state.observe_world:
-                        self.state.world.npc_packet(self.index, kind, body)
-                    elif len(body) + 2 != TYPES[NPC_PACKETS[kind] + '_PACKET']['size']:
-                        raise ValueError('NPC 프레임 길이 불일치')
-                if kind in PLAYER_OBSERVATIONS:
-                    if self.state.observe_world:
-                        self.state.world.player_packet(self.index, PLAYER_OBSERVATIONS[kind], body)
-                    elif len(body) + 2 != TYPES[PLAYER_OBSERVATIONS[kind] + '_PACKET']['size']:
-                        raise ValueError('플레이어 관측 프레임 길이 불일치')
-                if kind == CONSTANTS['SC_MOVE_PLAYER']:
-                    player, x, y, z, direction, _ = unpack('SC_MOVE_PLAYER', body)
-                    if not all(math.isfinite(value) for value in (x, y, z)):
-                        raise ValueError('유효하지 않은 서버 위치')
-                    self.moves[player] = (self.sequence, body)
-                    if len(self.moves) > 4096:
-                        raise RuntimeError('플레이어 관측 한도 초과')
-                    if player == self.player_id:
-                        if self.state.current_phase == 'measure' and direction != 0:
-                            self.measure_moves += 1
-                            if self.measure_position:
-                                self.measure_distance += math.hypot(x - self.measure_position[0], z - self.measure_position[1])
-                            self.measure_position = (x, z)
-                        self.state.peer(self.index, x=x, y=y, z=z, direction=direction)
-                elif kind not in TRANSIENT_PACKETS:
-                    if len(self.history) == self.history.maxlen:
-                        seq, evicted_kind, _ = self.history[0]
-                        self.evicted[evicted_kind] = seq
-                    self.history.append((self.sequence, kind, body))
-                self.changed.set()
-                # readexactly can complete without suspension while its buffer is full.
-                # Bound one receiver's work so sends, login timers and cancellation run.
-                if self.sequence % 32 == 0:
-                    await asyncio.sleep(0)
+                chunk = await self.reader.read(65536)
+                if not chunk:
+                    if len(pending) < 2:
+                        raise asyncio.IncompleteReadError(bytes(pending), 2)
+                    raise asyncio.IncompleteReadError(bytes(pending[2:]), pending[0] - 2)
+                pending.extend(chunk)
+                offset = 0
+                while len(pending) - offset >= 2:
+                    if isinstance(self.moves, NativeMoves) and pending[offset + 1] == CONSTANTS['SC_MOVE_PLAYER']:
+                        decoded = self.moves.feed(pending, offset, self.sequence, self.player_id, self.state.current_phase == 'measure', self.measure_position)
+                        if decoded.count:
+                            offset += decoded.count * 27
+                            self.sequence += decoded.count
+                            with self.state.lock:
+                                self.state.counters['received_packets'] += decoded.count
+                                self.state.counters['received_bytes'] += decoded.count * 27
+                            self.measure_moves += decoded.own_count
+                            self.measure_distance += decoded.distance
+                            if decoded.own_count:
+                                self.measure_position = (decoded.measure_x, decoded.measure_z)
+                            if decoded.own_seen:
+                                self.state.peer(self.index, x=decoded.x, y=decoded.y, z=decoded.z, direction=decoded.direction)
+                            self.changed.set()
+                            await asyncio.sleep(0)
+                            continue
+                    size, kind = pending[offset], pending[offset + 1]
+                    if size < 2:
+                        raise ValueError('서버가 잘못된 프레임 길이를 보냈습니다')
+                    if len(pending) - offset < size:
+                        break
+                    body = bytes(pending[offset + 2:offset + size])
+                    offset += size
+                    self.sequence += 1
+                    with self.state.lock:
+                        self.state.counters['received_packets'] += 1
+                        self.state.counters['received_bytes'] += size
+                    if kind == CONSTANTS['SC_CHANGE_CHANNEL']:
+                        failed, channel = struct.unpack('<?i', body)
+                        if not failed:
+                            self.state.peer(self.index, lobby_channel=channel)
+                    if kind in NPC_PACKETS:
+                        if self.state.observe_world:
+                            self.state.world.npc_packet(self.index, kind, body)
+                        elif len(body) + 2 != TYPES[NPC_PACKETS[kind] + '_PACKET']['size']:
+                            raise ValueError('NPC 프레임 길이 불일치')
+                    if kind in PLAYER_OBSERVATIONS:
+                        if self.state.observe_world:
+                            self.state.world.player_packet(self.index, PLAYER_OBSERVATIONS[kind], body)
+                        elif len(body) + 2 != TYPES[PLAYER_OBSERVATIONS[kind] + '_PACKET']['size']:
+                            raise ValueError('플레이어 관측 프레임 길이 불일치')
+                    if kind == CONSTANTS['SC_MOVE_PLAYER']:
+                        player, x, y, z, direction, _ = unpack('SC_MOVE_PLAYER', body)
+                        if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
+                            raise ValueError('유효하지 않은 서버 위치')
+                        self.moves[player] = (self.sequence, body)
+                        if len(self.moves) > 4096:
+                            raise RuntimeError('플레이어 관측 한도 초과')
+                        if player == self.player_id:
+                            if self.state.current_phase == 'measure' and direction != 0:
+                                self.measure_moves += 1
+                                if self.measure_position:
+                                    self.measure_distance += math.hypot(x - self.measure_position[0], z - self.measure_position[1])
+                                self.measure_position = (x, z)
+                            self.state.peer(self.index, x=x, y=y, z=z, direction=direction)
+                    elif kind not in TRANSIENT_PACKETS:
+                        if len(self.history) == self.history.maxlen:
+                            seq, evicted_kind, _ = self.history[0]
+                            self.evicted[evicted_kind] = seq
+                        self.history.append((self.sequence, kind, body))
+                    self.changed.set()
+                    # 한 TCP chunk에도 많은 frame이 들어온다. 입력·타이머·취소가 실행되도록 처리량을 나눈다.
+                    if self.sequence % 32 == 0:
+                        await asyncio.sleep(0)
+                if offset:
+                    del pending[:offset]
         except asyncio.CancelledError:
             raise
         except Exception as error:

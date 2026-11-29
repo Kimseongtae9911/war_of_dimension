@@ -32,3 +32,14 @@ def sample(directory):
         finally:
             kernel.CloseHandle(handle)
     return output
+
+
+def sample_host():
+    """호스트 전체 누적 CPU ticks. kernel에 idle이 포함되므로 차분 시 뺀다."""
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.GetSystemTimes.argtypes = [ctypes.POINTER(wintypes.FILETIME)] * 3
+    idle, system, user = (wintypes.FILETIME() for _ in range(3))
+    if not kernel.GetSystemTimes(ctypes.byref(idle), ctypes.byref(system), ctypes.byref(user)):
+        return None
+    ticks = lambda value: (value.dwHighDateTime << 32) | value.dwLowDateTime
+    return {'idle_ticks': ticks(idle), 'total_ticks': ticks(system) + ticks(user)}

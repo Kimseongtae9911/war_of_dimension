@@ -55,8 +55,57 @@ namespace wod_server {
 		m_session->Send(&p);
 	}
 
-	void CPacketSender::SendRotatePacket(int _id, const vec3& _look, const vec3& _right) const
-	{
+    void CPacketSender::AppendMovement(MovementBatch& _batch, int _slot, int _id, const vec3& _pos, char _dir, long long _time) const
+    {
+        SC_MOVE_PLAYER_PACKET packet{};
+        packet.size = sizeof(packet);
+        packet.type = SC_MOVE_PLAYER;
+        packet.id = _id % LOBBY_CHANNEL_CAPACITY;
+        packet.x = _pos.m_x;
+        packet.y = _pos.m_y;
+        packet.z = _pos.m_z;
+        packet.direction = _dir;
+        packet.move_time = _time + m_clientTimeDifference;
+        _batch.Append(_slot, m_session.get(), std::span(reinterpret_cast<const char*>(&packet), sizeof(packet)), SubmitMovement);
+    }
+
+    void CPacketSender::SubmitMovement(std::span<const MovementBatch::Block> _blocks)
+    {
+        if (_blocks.size() > m_movementSubmitCount)
+            throw std::invalid_argument("movement submit size");
+
+        std::array<SOCKET, m_movementSubmitCount> sockets;
+        std::array<uint64_t, m_movementSubmitCount> pendingBytes;
+        for (size_t index = 0; index < _blocks.size(); ++index)
+            sockets[index] = _blocks[index].m_target->GetSocket();
+
+        // 같은 제출 묶음의 대기량은 서비스 잠금을 한 번만 잡아 조회한다.
+        NetworkRuntime::Get().PendingSendBytes(std::span(sockets).first(_blocks.size()), std::span(pendingBytes).first(_blocks.size()));
+        std::vector<Session::SendFrame> frames;
+        frames.reserve(_blocks.size());
+        for (size_t index = 0; index < _blocks.size(); ++index)
+        {
+            const auto& block = _blocks[index];
+            if (pendingBytes[index] >= 64 * 1024)
+            {
+                // 느린 수신자는 기존 entity별 미제출 이동 병합을 유지한다. 정지는 항상 FIFO barrier다.
+                for (size_t offset = 0; offset < block.m_length; offset += sizeof(SC_MOVE_PLAYER_PACKET))
+                {
+                    SC_MOVE_PLAYER_PACKET packet;
+                    std::memcpy(&packet, block.m_bytes.data() + offset, sizeof(packet));
+                    frames.push_back({block.m_target, std::span(block.m_bytes.data() + offset, sizeof(packet)), packet.direction == 0 ? std::nullopt : std::optional<uint64_t>(packet.id)});
+                }
+            }
+            else
+            {
+                frames.push_back({block.m_target, std::span(block.m_bytes.data(), block.m_length), std::nullopt, true});
+            }
+        }
+        Session::SendMany(frames);
+    }
+
+    void CPacketSender::SendRotatePacket(int _id, const vec3& _look, const vec3& _right) const
+    {
 		SC_ROTATE_PLAYER_PACKET p;
 		p.size = sizeof(SC_ROTATE_PLAYER_PACKET);
 		p.type = SC_ROTATE_PLAYER;
@@ -317,4 +366,4 @@ namespace wod_server {
 		m_session->Send(&p);
 	}
 
-}
+    }

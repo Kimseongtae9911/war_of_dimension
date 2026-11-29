@@ -1,3 +1,4 @@
+#include <ServerCore/DeadlineWait.h>
 #include <ServerCore/Concurrency.h>
 #include <ServerCore/Diagnostics.h>
 #include <ServerCore/Session.h>
@@ -6,6 +7,7 @@
 #include <array>
 #include <iostream>
 #include <thread>
+#include <unordered_set>
 #include <cstring>
 #include <future>
 #include <Protocol/Validation.h>
@@ -18,6 +20,8 @@ int RunGameObjectTests();
 int RunTerrainTests();
 int RunTerrainAssetChecks();
 int RunLobbyDispatcherTests();
+int RunVisibilityCellsTests();
+int RunPacketBatchTests();
 using namespace wod::core;
 
 namespace
@@ -191,6 +195,75 @@ void Pool()
     Check(IoContext::FromOver(&context.GetOver()) == &context, "native owner recovery");
 }
 
+void DeadlineWakeups()
+{
+    using Clock = DeadlineWait::Clock;
+    DeadlineWait wait;
+    // 대기 직전 알림 및 대기 중 종료 알림은 긴 deadline을 기다리지 않는다.
+    wait.Notify();
+    auto task = std::async(std::launch::async, [&] { wait.Wait(Clock::now() + std::chrono::seconds(10)); });
+    Check(task.wait_for(std::chrono::seconds(2)) == std::future_status::ready, "wake before wait retained");
+    task.get();
+    task = std::async(std::launch::async, [&] { wait.Wait(); });
+    wait.Notify();
+    Check(task.wait_for(std::chrono::seconds(2)) == std::future_status::ready, "empty queue wait interrupted");
+    task.get();
+    const auto deadline = Clock::now() + std::chrono::milliseconds(15);
+    do { wait.Wait(deadline); } while (Clock::now() < deadline);
+    Check(Clock::now() >= deadline, "relative deadline rechecked");
+}
+
+void PackedFrames()
+{
+    IoContext context;
+    const char valid[] = {3, 4, 'a', 4, 5, 'b', 'c'};
+    context.CopyPackets(valid);
+    Check(context.m_length == sizeof(valid), "packed length");
+    for (const std::vector<char>& invalid : {std::vector<char>{}, {1, 4}, {3, 4}, {2, 4, 0}, {2, 4, 3, 5}})
+        ExpectThrow([&] { context.CopyPackets(invalid); }, "reject incomplete packed frame");
+
+    IocpService* owner = nullptr;
+    std::vector<char> wire;
+    IocpService service([&](SOCKET, WSABUF* _bytes, OVERLAPPED* _over) {
+        wire.push_back(_bytes->buf[0]);
+        PostQueuedCompletionStatus(owner->Handle(), 1, 77, _over);
+        WSASetLastError(WSA_IO_PENDING);
+
+        return SOCKET_ERROR;
+    });
+    owner = &service;
+    const auto socket = service.CreateSocket();
+    service.Attach(socket, 77);
+    JobMetrics::m_enabled = true;
+    Check(service.Send(socket, context), "packed submission");
+    Check(service.Stats().m_sendPendingBytes == sizeof(valid), "pending payload bytes");
+    Completion completion;
+    Check(service.Poll(completion) && completion.m_context == &context && !completion.m_error, "packed partial completion once");
+    Check(wire == std::vector<char>(valid, valid + sizeof(valid)), "partial send preserves every packed frame");
+    Check(service.Stats().m_sendPendingBytes == 0, "packed pending bytes drained");
+    context.Reset();
+    Check(context.m_sendEnqueuedUs == 0, "pooled enqueue timestamp cleared");
+    std::vector<char> large;
+    for (size_t index = 0; index < 2048; ++index)
+        large.insert(large.end(), {2, 4});
+
+    context.CopyPackets(large);
+    wire.clear();
+    Check(service.Send(socket, context), "4KiB packed send");
+    Check(service.Poll(completion) && !completion.m_error && wire == large, "4KiB one-byte partial sends conserve bytes");
+    context.CopyPackets(large);
+    IocpService::SendRequest invalidBlock{socket, &context, uint64_t{7}};
+    ExpectThrow([&] { service.SendMany(std::span(&invalidBlock, 1)); }, "packed block cannot overwrite entity frame");
+    Check(!context.m_pending && !invalidBlock.m_submitted, "invalid coalescing keeps caller ownership");
+    context.CopyPacket(std::span(valid, 3));
+    Check(context.m_length == 3 && context.GetWSA().buf == context.GetSendBuf(), "large pooled context reused for small frame");
+    JobMetrics::m_enabled = false;
+    completion.Clear();
+    service.RequestStop(1);
+    service.Drain();
+    service.Finish();
+}
+
 void SendFailureAndPartial()
 {
     IocpService* owner = nullptr;
@@ -214,11 +287,18 @@ void SendFailureAndPartial()
     second.CopyPacket(b);
     Check(service.Send(socket, first) && service.Send(socket, second), "queued send");
     Check(service.Stats().m_queuedSends == 2 && service.Stats().m_maxSocketQueuedSends == 2, "queued sends include active and waiting contexts");
+    const SOCKET querySockets[] = {socket, INVALID_SOCKET, socket};
+    uint64_t queryBytes[] = {99, 99, 99};
+    service.PendingSendBytes(querySockets, queryBytes);
+    Check(queryBytes[0] == 7 && queryBytes[1] == 0 && queryBytes[2] == 7, "batch pending bytes preserve order and unknown socket zero");
+    ExpectThrow([&] { service.PendingSendBytes(querySockets, std::span(queryBytes).first(1)); }, "batch pending byte query rejects mismatched spans");
     Completion complete;
     Check(service.Poll(complete) && complete.m_context == &first && !complete.m_error && first.m_offset == 4, "partial send continuation");
     Check(service.Poll(complete) && complete.m_context == &second && !complete.m_error, "send order");
     Check(calls == 7 && submitted == std::vector<char>({4, 3, 'a', 'b', 3, 4, 'c'}), "no duplicate send bytes");
     Check(service.Stats().m_queuedSends == 0, "send completion drains queue observations");
+    service.PendingSendBytes(querySockets, queryBytes);
+    Check(queryBytes[0] == 0 && queryBytes[2] == 0, "batch pending bytes drain after partial completion");
     service.RequestStop(1);
     service.Drain();
     service.Finish();
@@ -234,6 +314,10 @@ void SendFailureAndPartial()
     error.CopyPacket(a);
     Check(failed.Send(failedSocket, error) && failed.Poll(complete) && complete.m_error == WSAECONNRESET && !error.m_pending, "immediate send error");
     Check(failed.Stats().m_errors == 1 && failed.Stats().m_sent == 0 && failed.Stats().m_pending == 0, "send error accounted once on final delivery");
+    const auto detail = failed.Stats();
+    Check(detail.m_errorDetails.size() == 1 && detail.m_errorDetails[0].m_code == WSAECONNRESET && detail.m_errorDetails[0].m_origin == IoErrorOrigin::Submission && detail.m_errorDetails[0].m_frameType == 3,
+          "submission failure preserves actual code and public frame header");
+    Check(!detail.m_errorDetails[0].m_teardown && !detail.m_errorDetails[0].m_serviceStopping, "active reset is not classified as local teardown");
     failed.RequestStop(1);
     failed.Drain();
     failed.Finish();
@@ -284,6 +368,66 @@ void Loopback()
     service.Drain();
     service.Finish();
     Check(service.Stats().m_pending == 0 && service.Stats().m_sockets == 0 && !recv.m_pending, "cancel drain");
+}
+
+void DisconnectedSocketReuse()
+{
+    IocpService service;
+    const auto listener = service.CreateSocket();
+    service.Attach(listener, 61);
+    service.Bind(listener, SockAddr(0));
+    service.Listen(listener, 4);
+    sockaddr_in address{};
+    int length = sizeof(address);
+    if (getsockname(listener, reinterpret_cast<sockaddr*>(&address), &length))
+        throw SocketError("getsockname", WSAGetLastError());
+
+    const auto accepted = service.CreateSocket();
+    service.Attach(accepted, 62);
+    IoContext accept, disconnect, duplicate, receive, send;
+    Check(service.Accept(listener, accepted, accept), "pooled socket first accept submitted");
+    const auto first = service.CreateSocket();
+    service.Connect(first, "127.0.0.1", ntohs(address.sin_port));
+    service.Attach(first, 63);
+    Completion completion;
+    Check(service.Poll(completion) && completion.m_context == &accept && !completion.m_error, "pooled socket connected");
+    service.Close(first); // 실제 로비처럼 peer 종료 후 서버가 DisconnectEx를 완료한다.
+    Check(service.Disconnect(accepted, disconnect), "pooled socket disconnect submitted");
+    Check(service.Poll(completion) && completion.m_context == &disconnect && !completion.m_error, "native disconnect completes before app cleanup");
+    const char frame[] = {3, 7, 'x'};
+    send.CopyPacket(frame);
+    Check(!service.Send(accepted, send) && !send.m_pending, "send rejected after DisconnectEx completion until socket reuse");
+    Check(!service.Receive(accepted, receive) && !receive.m_pending && !service.Disconnect(accepted, duplicate) && !duplicate.m_pending, "ended connection cannot restart recv or duplicate disconnect");
+    Check(service.Stats().m_endedSendRejects == 1 && !service.Stats().m_errors, "rejected stale send is not a fabricated I/O error");
+    Check(service.Accept(listener, accepted, accept), "same disconnected handle accepted again");
+    const auto second = service.CreateSocket();
+    service.Connect(second, "127.0.0.1", ntohs(address.sin_port));
+    service.Attach(second, 64);
+    Check(service.Poll(completion) && completion.m_context == &accept && !completion.m_error, "AcceptEx success restores pooled socket readiness");
+    Check(service.Receive(second, receive) && service.Send(accepted, send), "reused socket can receive and send normally");
+    bool sent = false;
+    std::vector<char> bytes;
+    while (!sent || bytes.size() < sizeof(frame))
+    {
+        Check(service.Poll(completion) && !completion.m_error, "reused socket I/O completion");
+        if (completion.m_context == &send)
+        {
+            sent = true;
+        }
+        else
+        {
+            Check(completion.m_context == &receive && completion.m_bytes > 0, "reused socket receive makes progress");
+            bytes.insert(bytes.end(), receive.GetSendBuf(), receive.GetSendBuf() + completion.m_bytes);
+            if (bytes.size() < sizeof(frame))
+                service.Receive(second, receive);
+        }
+    }
+
+    Check(bytes == std::vector<char>(std::begin(frame), std::end(frame)) && !service.Stats().m_errors, "reused socket delivers exact frame with no errors");
+    completion.Clear();
+    service.RequestStop(1);
+    service.Drain();
+    service.Finish();
 }
 
 void ThreadLifetimes()
@@ -373,24 +517,31 @@ void BatchedSends()
 
         Completion completion;
         Check(service.Poll(completion) && completion.m_context == &contexts[0] && !completion.m_error, "batch starts after first frame completes");
+        Check(completion.AdditionalSends().empty(), "initial single send has no additional contexts");
         if (mode == 2)
             service.RequestStop(1);
 
-        int errors = 0;
+        Check(service.Poll(completion) && completion.m_context == &contexts[1], "one poll returns the final native batch");
+        const auto additional = completion.AdditionalSends();
+        Check(additional.size() == contexts.size() - 2, "same completion carries all additional contexts");
         for (int i = 1; i < 8; ++i)
         {
-            Check(service.Poll(completion) && completion.m_context == &contexts[i] && !contexts[i].m_pending, "batch retires each context once in order");
-            if (completion.m_error)
-                ++errors;
+            const auto* retired = i == 1 ? completion.m_context : additional[i - 2];
+            Check(retired == &contexts[i] && !retired->m_pending, "batch retires each context once in order");
         }
 
         if (mode == 0)
         {
-            Check(wire == expected && calls == 6 && service.Stats().m_sent == expected.size(), "batch preserves frame bytes across partial sends with fewer native calls");
+            Check(!completion.m_error && wire == expected && calls == 6 && service.Stats().m_sent == expected.size(), "batch preserves frame bytes across partial sends with fewer native calls");
+            DWORD bytes = 0;
+            ULONG_PTR key = 0;
+            OVERLAPPED* over = nullptr;
+            Check(!GetQueuedCompletionStatus(service.Handle(), &bytes, &key, &over, 0) && !over && GetLastError() == WAIT_TIMEOUT, "successful batch leaves no synthetic send completions in IOCP");
         }
         else
         {
-            Check(errors == 7, "batch failure or cancellation retires every active context");
+            const DWORD expectedError = mode == 1 ? WSAECONNRESET : ERROR_OPERATION_ABORTED;
+            Check(completion.m_error == expectedError && service.Stats().m_errors == 7, "batch failure or cancellation counts every active context");
         }
 
         completion.Clear();
@@ -399,6 +550,139 @@ void BatchedSends()
         service.Finish();
         Check(!service.Stats().m_pending && !service.Stats().m_queuedSends, "batch teardown drains contexts and send queue");
     }
+}
+
+void GroupedLatestSends()
+{
+    for (int mode = 0; mode < 3; ++mode)
+    {
+        IocpService* owner = nullptr;
+        std::vector<char> wire;
+        int calls = 0;
+        IocpService service([&](SOCKET, WSABUF* _bytes, OVERLAPPED* _over) {
+            ++calls;
+            if (mode == 1 && calls > 1)
+            {
+                WSASetLastError(WSAECONNRESET);
+
+                return SOCKET_ERROR;
+            }
+
+            const auto count = (std::min)(_bytes->len, ULONG{3});
+            wire.insert(wire.end(), _bytes->buf, _bytes->buf + count);
+            PostQueuedCompletionStatus(owner->Handle(), count, 19, _over);
+            WSASetLastError(WSA_IO_PENDING);
+
+            return SOCKET_ERROR;
+        });
+        owner = &service;
+        const auto socket = service.CreateSocket();
+        service.Attach(socket, 19);
+        std::array<IoContext, 12> contexts;
+        for (size_t index = 0; index < contexts.size(); ++index)
+        {
+            const char data[] = {3, 4, static_cast<char>(index)};
+            contexts[index].CopyPacket(data);
+        }
+        std::array<IocpService::SendRequest, 10> requests = {{{socket, &contexts[0], std::nullopt},
+                                                              {socket, &contexts[1], 7},
+                                                              {socket, &contexts[2], 7},
+                                                              {socket, &contexts[3], 8},
+                                                              {socket, &contexts[4], std::nullopt},
+                                                              {socket, &contexts[5], 7},
+                                                              {socket, &contexts[6], 7},
+                                                              {socket, &contexts[7], 8},
+                                                              {socket, &contexts[8], std::nullopt},
+                                                              {socket, &contexts[9], 7}}};
+        service.SendMany(requests);
+        Check(!requests[2].m_submitted && !requests[6].m_submitted && !contexts[2].m_pending && !contexts[6].m_pending, "coalesced candidates keep caller ownership");
+        auto stats = service.Stats();
+        Check(stats.m_queuedSends == 8 && stats.m_coalescedSends == 2 && stats.m_sendLocks == 1 && stats.m_sendSubmissions == 10, "one group lock and bounded latest queue");
+        Check(contexts[1].GetSendBuf()[2] == 2 && contexts[5].GetSendBuf()[2] == 6 && contexts[0].GetSendBuf()[2] == 0, "only waiting frames replaced across control barriers");
+        Completion completion;
+        Check(service.Poll(completion) && completion.m_context == &contexts[0], "active frame retires before grouped batch");
+        std::array<IocpService::SendRequest, 2> later = {{{socket, &contexts[10], 7}, {socket, &contexts[11], 7}}};
+        service.SendMany(later);
+        Check(later[0].m_submitted && !later[1].m_submitted && contexts[9].GetSendBuf()[2] == 9, "native batch is immutable while newer latest frame waits");
+        if (mode == 2)
+            service.RequestStop(1);
+
+        const std::array<int, 8> accepted = {1, 3, 4, 5, 7, 8, 9, 10};
+        std::unordered_set<IoContext*> retired;
+        int errors = 0;
+        while (retired.size() < accepted.size())
+        {
+            Check(service.Poll(completion) && retired.insert(completion.m_context).second && !completion.m_context->m_pending, "grouped completion returned exactly once");
+            const auto additional = completion.AdditionalSends();
+            for (auto* completed : additional)
+                Check(retired.insert(completed).second && !completed->m_pending, "each additional context is complete once");
+
+            if (completion.m_error)
+                errors += 1 + static_cast<int>(additional.size());
+        }
+        for (int index : accepted)
+            Check(retired.contains(&contexts[index]), "every accepted group context retired");
+
+        if (mode == 0)
+        {
+            std::vector<char> expected;
+            for (int value : {0, 2, 3, 4, 6, 7, 8, 9, 11})
+                expected.insert(expected.end(), {3, 4, static_cast<char>(value)});
+
+            Check(wire == expected && !errors, "partial native writes preserve latest values and control order");
+        }
+        else
+        {
+            Check(errors == 8, "grouped failure and cancellation retire all accepted contexts");
+        }
+
+        completion.Clear();
+        service.RequestStop(1);
+        service.Drain();
+        service.Finish();
+        stats = service.Stats();
+        Check(!stats.m_pending && !stats.m_queuedSends && !stats.m_sockets, "grouped stop has no queued or native resources");
+        Check(stats.m_coalescedSends == 3 && stats.m_sendSubmissions == 12, "group replacement counters count logical attempts");
+        uint64_t detailed = stats.m_errorDetailOverflow;
+        bool fanout = false, canceledQueue = false, submission = false;
+        for (const auto& row : stats.m_errorDetails)
+        {
+            detailed += row.m_count;
+            fanout |= row.m_origin == IoErrorOrigin::BatchFanout;
+            canceledQueue |= row.m_origin == IoErrorOrigin::QueuedCancel;
+            submission |= row.m_origin == IoErrorOrigin::Submission;
+            Check(row.m_frameType == 4 && row.m_count > 0 && row.m_firstEpochMs <= row.m_lastEpochMs, "bounded diagnostics preserve type/count/time");
+            if (mode == 2)
+                Check(row.m_code == ERROR_OPERATION_ABORTED && row.m_teardown && row.m_serviceStopping, "stop cancellation preserves teardown stage");
+        }
+        Check(detailed == stats.m_errors, "error detail and overflow conserve existing logical completion counter");
+        Check(mode == 0 ? stats.m_errorDetails.empty() : fanout && (mode == 1 ? submission : canceledQueue), "native batch fanout and queued cancellations are distinct origins");
+        Check(stats.ErrorDetailsJson().find("overflow") != std::string::npos, "error details serialize without payloads");
+    }
+}
+
+void IoErrorDetailBounds()
+{
+    IocpService service;
+    std::array<IoContext, 70> contexts;
+    Completion completion;
+    for (size_t index = 0; index < contexts.size(); ++index)
+    {
+        Check(service.Post(71, contexts[index]), "diagnostic accounting test event submitted");
+        contexts[index].m_error = static_cast<DWORD>(50000 + index);
+        Check(service.Poll(completion) && completion.m_error == 50000 + index, "diagnostic accounting test error delivered");
+    }
+
+    const auto stats = service.Stats();
+    Check(stats.m_errors == 70 && stats.m_errorDetails.size() == 64 && stats.m_errorDetailOverflow == 6, "error diagnostic cardinality stays bounded and overflow is conserved");
+    Check(stats.m_errorDetails.front().m_operation == IoOperation::AppEvent && stats.m_errorDetails.front().m_frameType == -1, "non-send diagnostics never inspect payload");
+    contexts[0].m_errorOrigin = IoErrorOrigin::BatchFanout;
+    contexts[0].Reset();
+    Check(contexts[0].m_errorOrigin == IoErrorOrigin::Native, "pooled context resets diagnostic provenance");
+    completion.Clear();
+    service.RequestStop(1);
+    service.Drain();
+    service.Finish();
 }
 
 void AppEventCompletions()
@@ -513,6 +797,59 @@ struct SessionContext : IoContext
         m_operation = _op;
     }
 };
+
+void GroupedSessionOwnership()
+{
+    IocpService* owner = nullptr;
+    IocpService service([&](SOCKET, WSABUF* _bytes, OVERLAPPED* _over) {
+        PostQueuedCompletionStatus(owner->Handle(), _bytes->len, 29, _over);
+        WSASetLastError(WSA_IO_PENDING);
+
+        return SOCKET_ERROR;
+    });
+    owner = &service;
+    const auto socket = service.CreateSocket();
+    service.Attach(socket, 29);
+    int acquired = 0, released = 0;
+    BasicSession<SessionContext> session(
+        service,
+        [&] {
+            ++acquired;
+
+            return new SessionContext;
+        },
+        [&](SessionContext* _context) {
+            ++released;
+            delete _context;
+        });
+    session.SetSocket(socket);
+    using Frame = BasicSession<SessionContext>::SendFrame;
+    const char good[] = {3, 4, 1}, bad[] = {4, 4, 2};
+    std::array<Frame, 2> invalid = {{{&session, good}, {&session, bad}}};
+    ExpectThrow(
+        [&] {
+            session.SendMany(invalid);
+        },
+        "invalid grouped frame rejects before native submission");
+    Check(acquired == released && !service.Stats().m_pending, "group preparation failure returns every acquired context");
+    const char next[] = {3, 4, 2};
+    std::array<Frame, 3> frames = {{{&session, good}, {&session, good, 1}, {&session, next, 1}}};
+    session.SendMany(frames);
+    Check(acquired == 5 && released == 3 && service.Stats().m_pending == 2, "only replaced group candidate returned by session");
+    Completion completion;
+    for (int index = 0; index < 2; ++index)
+    {
+        Check(service.Poll(completion) && !completion.m_error, "group accepted completion owned by worker");
+        delete static_cast<SessionContext*>(completion.m_context);
+        ++released;
+        completion.Clear();
+    }
+    service.RequestStop(1);
+    session.SendMany(frames);
+    Check(acquired == released && !service.Stats().m_pending, "stopped group rejection returns all contexts");
+    service.Drain();
+    service.Finish();
+}
 
 void GenerationAndValidation()
 {
@@ -722,9 +1059,15 @@ int main(int argc, char** argv)
         Frames();
         Jobs();
         Pool();
+        DeadlineWakeups();
+        PackedFrames();
         SendFailureAndPartial();
         BatchedSends();
+        GroupedLatestSends();
+        GroupedSessionOwnership();
         ThreadLifetimes();
+        DisconnectedSocketReuse();
+        IoErrorDetailBounds();
         AppEventCompletions();
         CallbackSerialization();
         CanceledQueue();
@@ -735,6 +1078,8 @@ int main(int argc, char** argv)
         checks += RunGameObjectTests();
         checks += RunTerrainTests();
         checks += RunLobbyDispatcherTests();
+        checks += RunVisibilityCellsTests();
+        checks += RunPacketBatchTests();
         Observations();
         for (int i = 0; i < 5; ++i)
             Loopback();

@@ -121,10 +121,12 @@ void TelemetryReporter::Sample(bool _stopped)
     json << ",\"performance\":{\"schema_version\":1,\"packets_processed\":" << JobMetrics::m_packets.load() << ",\"move_requests\":" << JobMetrics::m_moves.load() << ",\"stop_requests\":" << JobMetrics::m_stops.load()
          << ",\"job_wait_us\":" << JobMetrics::m_wait.Json() << ",\"packet_job_wait_us\":" << JobMetrics::m_packetWait.Json() << ",\"pending_packets\":" << JobMetrics::PendingPacketJson() << ",\"tick_delay_us\":" << JobMetrics::m_tickDelay.Json()
          << ",\"tick_duration_us\":" << JobMetrics::m_tickDuration.Json() << ",\"lobby_movement_gap_us\":" << JobMetrics::m_lobbyGap.Json()
-         << ",\"tick_timer_lateness_us\":" << JobMetrics::m_tickTimerLateness.Json() << ",\"tick_dispatch_wait_us\":" << JobMetrics::m_tickDispatchWait.Json() << '}';
+         << ",\"tick_timer_lateness_us\":" << JobMetrics::m_tickTimerLateness.Json() << ",\"tick_dispatch_wait_us\":" << JobMetrics::m_tickDispatchWait.Json() << ",\"send_wait_us\":" << JobMetrics::m_sendWait.Json() << '}';
+    json << ",\"io_error_details\":" << stats.ErrorDetailsJson();
     json << ",\"tick_profile\":" << TickProfile::Json();
     json << ",\"send_queue\":{\"count\":" << stats.m_queuedSends << ",\"max_socket_count\":" << stats.m_maxSocketQueuedSends << ",\"native_calls\":" << stats.m_sendCalls << ",\"batches\":" << stats.m_sendBatches
-         << ",\"frames\":" << stats.m_batchedFrames << '}';
+         << ",\"frames\":" << stats.m_batchedFrames << ",\"submissions\":" << stats.m_sendSubmissions << ",\"submit_locks\":" << stats.m_sendLocks << ",\"coalesced\":" << stats.m_coalescedSends << ",\"rejected_ended\":" << stats.m_endedSendRejects << ",\"pending_bytes\":" << stats.m_sendPendingBytes << ",\"oldest_wait_us\":" << stats.m_sendOldestWaitUs << '}';
+    json << ",\"telemetry_export\":{\"replace_failures\":" << m_replaceFailures << ",\"last_error\":" << m_replaceError << '}';
     if (m_content)
         json << ",\"content\":" << m_content();
 
@@ -138,7 +140,18 @@ void TelemetryReporter::Sample(bool _stopped)
         file << json.str();
         file.close();
     }
-    if (!MoveFileExW(temporary.c_str(), m_output.c_str(), MOVEFILE_REPLACE_EXISTING))
-        throw std::runtime_error("metrics snapshot replace failed");
+    for (int attempt = 0; attempt < 4; ++attempt)
+    {
+        if (MoveFileExW(temporary.c_str(), m_output.c_str(), MOVEFILE_REPLACE_EXISTING))
+            return;
+
+        m_replaceError = GetLastError();
+        ++m_replaceFailures;
+        if (attempt == 3 || (m_replaceError != ERROR_SHARING_VIOLATION && m_replaceError != ERROR_ACCESS_DENIED))
+            throw std::runtime_error("metrics snapshot replace failed: " + std::to_string(m_replaceError));
+
+        // reporter만 1ms Sleep을 최대3회 요청한다. 실제 경과 시간은 OS 스케줄링에 따라 늘어날 수 있다.
+        Sleep(1);
+    }
 }
 }

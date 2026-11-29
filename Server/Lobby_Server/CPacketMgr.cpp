@@ -242,6 +242,7 @@ void CPacketMgr::MatchPacket(BASE_PACKET* _packet, CClient* _client)
         memcpy_s(info.name, NAME_SIZE, client->GetName(), NAME_SIZE);
         network::GetInstance()->GetGameServer()->Send(&info);
         client->SetState(CL_STATE::ST_INGAME);
+        CUserMgr::GetInstance()->QueueVisibilityUpdate(client);
         client->GetPacketSender()->SendMatchPacket(i);
     }
 
@@ -306,9 +307,9 @@ void CPacketMgr::RotatePacket(BASE_PACKET* _packet, CClient* _client)
     _client->GetTransform()->SetLook(vec3(p->lookX, p->lookY, p->lookZ));
     _client->GetTransform()->SetRight(vec3(p->rightX, p->rightY, p->rightZ));
 
-    for (int nearClientID : _client->GetViewList()->GetView())
+    for (const auto& [nearClientID, nearClient] : _client->GetViewList()->GetView())
     {
-        CUserMgr::GetInstance()->GetClient(nearClientID)->GetPacketSender()->SendRotatePacket(_client->GetID(), _client->GetTransform()->GetLook(), _client->GetTransform()->GetRight());
+        nearClient->GetPacketSender()->SendRotatePacket(_client->GetID(), _client->GetTransform()->GetLook(), _client->GetTransform()->GetRight());
     }
 }
 
@@ -319,9 +320,9 @@ void CPacketMgr::CustomizePacket(BASE_PACKET* _packet, CClient* _client)
     _client->SetModelCustomize(p->model);
     _client->GetPacketSender()->SendModelCustomizePacket(_client->GetID(), _client->GetModelCustomize());
 
-    for (int nearClientID : _client->GetViewList()->GetView())
+    for (const auto& [nearClientID, nearClient] : _client->GetViewList()->GetView())
     {
-        CUserMgr::GetInstance()->GetClient(nearClientID)->GetPacketSender()->SendModelCustomizePacket(_client->GetID(), _client->GetModelCustomize());
+        nearClient->GetPacketSender()->SendModelCustomizePacket(_client->GetID(), _client->GetModelCustomize());
     }
 }
 
@@ -703,9 +704,9 @@ void CPacketMgr::BuyAuctionPacket(BASE_PACKET* _packet, CClient* _client)
 
 void CPacketMgr::LoginCompletePacket(BASE_PACKET* _packet, CClient* _client)
 {
-    for (int id : _client->GetViewList()->GetView())
+    for (const auto& [id, observer] : _client->GetViewList()->GetView())
     {
-        CUserMgr::GetInstance()->GetClient(id)->GetPacketSender()->SendModelCustomizePacket(_client->GetID(), _client->GetModelCustomize());
+        observer->GetPacketSender()->SendModelCustomizePacket(_client->GetID(), _client->GetModelCustomize());
     }
 }
 

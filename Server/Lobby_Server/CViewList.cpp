@@ -1,121 +1,123 @@
 #include "pch.h"
 #include "CViewList.h"
 #include "CUserMgr.h"
+#include <cassert>
 
 namespace wod_server
 {
-CViewList::CViewList(CClient *_client)
+CViewList::CViewList(CClient* _client)
 {
     m_myClient = _client;
 }
 
-void CViewList::CheckViewList(int _channel, int _socketID, int _id)
+void CViewList::UpdatePair(CClient* _other, bool _otherDirty)
 {
-    if (_channel == -1)
-        return;
-
-    try
+    AssertOwner();
+    auto* otherView = _other->GetViewList();
+    otherView->AssertOwner();
+    assert(_other != m_myClient && _other->GetChannel() == m_myClient->GetChannel());
+    const auto eligible = [](const CClient* _client) {
+        return !_client->IsDisconnected() && (_client->GetState() == CL_STATE::ST_LOBBY || _client->GetState() == CL_STATE::ST_MATCHING);
+    };
+    const int socket = m_myClient->GetSocketID();
+    const int otherSocket = _other->GetSocketID();
+    const bool visible = eligible(m_myClient) && eligible(_other) && m_myClient->GetTransform()->CheckDistance(_other->GetTransform()->GetPos());
+    if (visible)
     {
-        std::unordered_set<int> nearList;
-        m_viewLock.lock_shared();
-        std::unordered_set<int> oldList = m_viewList;
-        m_viewLock.unlock_shared();
+        if (!otherView->CheckViewList(socket))
+            otherView->AddToView(m_myClient);
 
-        for (auto& object : CUserMgr::GetInstance()->GetChannelClients(_channel))
+        if (!CheckViewList(otherSocket))
         {
-            if (nullptr == object)
-                continue;
-            object->m_stateLock.lock_shared();
-            if (object->GetState() != CL_STATE::ST_LOBBY)
-            {
-                object->m_stateLock.unlock_shared();
-                continue;
-            }
-            object->m_stateLock.unlock_shared();
-            if (_socketID == object->GetSocketID())
-                continue;
-            if (m_myClient->GetTransform()->CheckDistance(object->GetTransform()->GetPos()))
-            {
-                nearList.insert(object->GetSocketID());
-            }
-        }
-
-        for (int socketNum : nearList)
-        {
-            CClient *nearClient = CUserMgr::GetInstance()->GetClient(socketNum);
-            if (nearClient->GetViewList()->CheckViewList(_socketID) != 0)
-            {
-                // myClient move
-                nearClient->GetPacketSender()->SendMovePacket(_id, m_myClient->GetTransform()->GetPos(), m_myClient->GetTransform()->GetDir());
-            }
-            else
-            {
-                // myClient moved into near client's view this frame
-                nearClient->GetViewList()->AddToView(m_myClient->GetID(), m_myClient->GetSocketID(), m_myClient->GetTransform()->GetLook(), m_myClient->GetTransform()->GetRight(), m_myClient->GetPlayerInfo().m_model, nearClient->GetPacketSender());
-            }
-
-            // clients which came into view this frame
-            if (oldList.count(socketNum) == 0)
-            {
-                AddToView(nearClient->GetID(), socketNum, nearClient->GetTransform()->GetLook(), nearClient->GetTransform()->GetRight(), nearClient->GetModelCustomize(), m_myClient->GetPacketSender());
-            }
-        }
-
-        for (int id : oldList)
-        {
-            // clients which went out of view this frame
-            if (nearList.count(id) == 0)
-            {
-                DeleteFromView(CUserMgr::GetInstance()->GetClient(id)->GetID(), id, m_myClient->GetPacketSender());
-            }
+            AddToView(_other);
+            // dirty 유저 좌표는 배치의 publish 단계에서 보낸다. 정지한 이웃은 여기서 초기화한다.
+            if (!_otherDirty)
+                m_myClient->GetPacketSender()->SendMovePacket(_other->GetID(), _other->GetTransform()->GetPos(), _other->GetTransform()->GetDir());
         }
     }
-    catch (std::exception ex)
+    else
     {
-        LogPrinter::PrintMsg("Err(Client CheckViewList), " + std::string(ex.what()));
+        if (CheckViewList(otherSocket))
+            DeleteFromView(_other->GetID(), otherSocket, m_myClient->GetPacketSender());
+
+        if (otherView->CheckViewList(socket))
+            otherView->DeleteFromView(m_myClient->GetID(), socket, _other->GetPacketSender());
+    }
+}
+
+void CViewList::SendMovement(CPacketSender::MovementBatch& _batch)
+{
+    AssertOwner();
+    const auto time = std::chrono::high_resolution_clock::now().time_since_epoch().count();
+    const auto id = m_myClient->GetID();
+    const auto& position = m_myClient->GetTransform()->GetPos();
+    const auto direction = m_myClient->GetTransform()->GetDir();
+    m_myClient->GetPacketSender()->AppendMovement(_batch, id % LOBBY_CHANNEL_CAPACITY, id, position, direction, time);
+    for (const auto& [socket, observer] : m_viewList)
+    {
+        if (!observer->IsDisconnected())
+            observer->GetPacketSender()->AppendMovement(_batch, observer->GetID() % LOBBY_CHANNEL_CAPACITY, id, position, direction, time);
     }
 }
 
 void CViewList::ClearViewList()
 {
-    m_viewLock.lock();
+    AssertOwner();
     m_viewList.clear();
-    m_viewLock.unlock();
 }
 
-void CViewList::AddToView(int _id, int _socketNum, const vec3& _look, const vec3& _right, const ModelCustomize& _model, CPacketSender *_sendTarget)
+void CViewList::AddToView(CClient* _other)
 {
-    _sendTarget->SendAddPlayerPacket(_id, _socketNum, _look, _right, _model);
-
-    m_viewLock.lock();
-    m_viewList.insert(_socketNum);
-    m_viewLock.unlock();
+    AssertOwner();
+    m_myClient->GetPacketSender()->SendAddPlayerPacket(_other->GetID(), _other->GetSocketID(), _other->GetTransform()->GetLook(), _other->GetTransform()->GetRight(), _other->GetModelCustomize());
+    // CClient는 서버 수명 동안 유지된다. 채널 이탈/소켓 재사용 전에 양쪽 시야에서 제거한다.
+    m_viewList.emplace(_other->GetSocketID(), _other);
 }
 
-bool CViewList::CheckViewList(int _id)
+uint64_t CViewList::RemoveOutsideCells(const VisibilityCells& _cells)
 {
-    m_viewLock.lock_shared();
-    bool check = m_viewList.contains(_id);
-    m_viewLock.unlock_shared();
+    AssertOwner();
+    uint64_t removed = 0;
+    const int slot = m_myClient->GetID() % LOBBY_CHANNEL_CAPACITY;
+    for (auto it = m_viewList.begin(); it != m_viewList.end();)
+    {
+        auto* other = (it++)->second;
+        const int otherSlot = other->GetID() % LOBBY_CHANNEL_CAPACITY;
+        if (!_cells.AreNeighbors(slot, otherSlot))
+        {
+            // 다음 iterator를 먼저 저장한다. UpdatePair는 현재 쌍만 양쪽 목록에서 지운다.
+            UpdatePair(other, _cells.IsDirty(otherSlot));
+            ++removed;
+        }
+    }
 
-    return check;
+    return removed;
 }
 
-void CViewList::DeleteFromView(int _id, int _socketNum, CPacketSender *_sendTarget)
+void CViewList::AssertOwner() const
 {
+    assert(m_myClient && GLobbyDispatcher->CanAccessChannel(m_myClient->GetChannel()));
+}
+
+bool CViewList::CheckViewList(int _id) const
+{
+    AssertOwner();
+
+    return m_viewList.contains(_id);
+}
+
+void CViewList::DeleteFromView(int _id, int _socketNum, CPacketSender* _sendTarget)
+{
+    AssertOwner();
     _sendTarget->SendRemovePlayerPacket(_id, _socketNum);
-
-    m_viewLock.lock();
     m_viewList.erase(_socketNum);
-    m_viewLock.unlock();
 }
 
-std::unordered_set<int> CViewList::GetView()
+const std::unordered_map<int, CClient*>& CViewList::GetView() const
 {
-    m_viewLock.lock_shared();
-    std::unordered_set<int> ret = m_viewList;
-    m_viewLock.unlock_shared();
-    return ret;
+    AssertOwner();
+
+    return m_viewList;
 }
 
 }

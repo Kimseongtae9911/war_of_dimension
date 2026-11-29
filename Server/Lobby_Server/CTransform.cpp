@@ -26,9 +26,10 @@ namespace wod_server {
 
 	bool CTransform::CheckDistance(const vec3& _pos)
 	{
-		if (sqrtf(powf(m_pos.m_x - _pos.m_x, 2.f) + powf(m_pos.m_y - _pos.m_y, 2.f) + powf(m_pos.m_z - _pos.m_z, 2.f)) <= VIEW_DISTANCE)
-			return true;
+        const float x = m_pos.m_x - _pos.m_x;
+        const float y = m_pos.m_y - _pos.m_y;
+        const float z = m_pos.m_z - _pos.m_z;
 
-		return false;
-	}
-}
+        return x * x + y * y + z * z <= VIEW_DISTANCE * VIEW_DISTANCE;
+    }
+    }

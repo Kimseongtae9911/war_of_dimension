@@ -1,0 +1,2107 @@
+{
+  "conditions": "Release LOCAL_TEST DB off; workers=4; 5s warmup/20s measure/250ms inputs; headless; restart every run",
+  "logical_processors": 12,
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)]",
+  "source_commit": "54bc0a3202d2120e9ee70cd6dc5aaa9265b660ca",
+  "exe_sha256": {
+    "before": {
+      "Lobby_Server.exe": "bac8d0ea825de9677127b4e9345b49a90105327f128fd0c0ae9ad2cc84535b46",
+      "Game_Server.exe": "f60adaaaf26d50095b45da9d28d3ae0351d1d166d708d64ef5daf4755d433052"
+    },
+    "after": {
+      "Lobby_Server.exe": "cc0cf90258a64e4a3a232e379a1d5dd92ec05da330205845f70ee499aea1b45a",
+      "Game_Server.exe": "4a13f3f2312ff28266e7b2ff7b416a2a0232450370613a452356954276b56275"
+    }
+  },
+  "asset_sha256": {
+    "Server\\Lobby_Server\\Resource\\CustomizeNumber.txt": "d33a844d408294b8f3b36d8aa935af741d66df47ea33303ec6606879b67319ae",
+    "Server\\Lobby_Server\\Resource\\HeightMesh2.obj": "4b62743043f5f504b333fa5fc9e99de86c18bbe689a4e9e8fc2724869d837949",
+    "Server\\Lobby_Server\\Resource\\Map.txt": "c5d493e1f2e21686c0b529398c7c815c66dda2a6da00c563e7d98c45f797ee6b",
+    "Server\\Lobby_Server\\Resource\\NavMeshData2.obj": "fe9d150f083f3a0cc2689ae97d5ce194cae237b20f74d28ad6353bf08e5c7d86",
+    "Server\\Lobby_Server\\Resource\\PlayerBB.txt": "eb71eb22b7ee8bac1c6c028dbdec90dddb1c9c060c9707ea9c7e05afd60d1a61",
+    "Server\\Game_Server\\Resource\\BearBB.txt": "c0fa53e12f4b20c5cc66a11d60452703ddae666631ff48e282388a88385773ed",
+    "Server\\Game_Server\\Resource\\BeholderBB.txt": "72bcda5673b8bc6671913875e1cbaf108633b5fc5dc3534888c22ce69ae91947",
+    "Server\\Game_Server\\Resource\\BossSkill.txt": "1b724f7becfb4905b59473033f62e8ea5aafadbf15ba75ef9e170ea9947f130e",
+    "Server\\Game_Server\\Resource\\ChestBB.txt": "8a1ad7270519966259122b039b7726048ce662ad2576afbba886993a180ec7ce",
+    "Server\\Game_Server\\Resource\\GolemBB.txt": "a349ea2f0264e27adbe307554ef328e16c65cd6bcd523e1a7e32b0ae388eac82",
+    "Server\\Game_Server\\Resource\\GreenBB.txt": "81cd71f80fdab5b69c2f0929e719fa0c4121bed7675435c62bb83c4c5566006c",
+    "Server\\Game_Server\\Resource\\HeightBox.txt": "d4f88a357c9aaa4122c903f2533ba561a8d84fc23ddb598df4734cb34dce3c8e",
+    "Server\\Game_Server\\Resource\\HeightMesh.obj": "dd31382f6733c80a638c29a8a07c6c2655e4d00d7eb1539466fc32256f731a08",
+    "Server\\Game_Server\\Resource\\MagneticFence.txt": "dafd850dc7e199f12ce17e57d4b4e32bb8b4bf66628b45a554f5f4b96c4a4fff",
+    "Server\\Game_Server\\Resource\\Map.txt": "8ba6fcd574b7605dd2ee16011cc3c7fb0762cfd8cf3f89be5dd3e2de86ec0a2e",
+    "Server\\Game_Server\\Resource\\MinionBB.txt": "2e1d650fd4bc556022eb89bcd580d3137de1095dce96cc374545f08675b34c43",
+    "Server\\Game_Server\\Resource\\MinionPath1.txt": "c9def052dd8703bca116ed1f1f3e5e7f42fa3d37dbd026d2d105417d2e5267f4",
+    "Server\\Game_Server\\Resource\\MinionPath2.txt": "6323ad27a300b52d5098085ef08aae84c6f2146c9b2c5baf1b4918d36f14aca7",
+    "Server\\Game_Server\\Resource\\MinionPath3.txt": "d5dd244d92b2ca302f5b60d6f9dc747dd541bc0e237aeabfaae74fac2a6e39d3",
+    "Server\\Game_Server\\Resource\\MinionPath4.txt": "9bc0efcd7d8d64f1f3ef7333ad801215f59e3c3d174c68ba28851483a808afc4",
+    "Server\\Game_Server\\Resource\\MinotaurBB.txt": "be89646ebfc1bba55867005e8b6402db6f5aa0c857fec5a11d234e2934b518a8",
+    "Server\\Game_Server\\Resource\\NavMeshData.obj": "784d0c65be8951fd5483e7161137010462f21cb7723497e3eceec91b701b0c25",
+    "Server\\Game_Server\\Resource\\NavMeshData2.obj": "e193cd20545569e9c75868ca3e0c85959b36ef8ae11afc2eb03671c9629549be",
+    "Server\\Game_Server\\Resource\\NavMeshData3.obj": "e24bdacc263fb3da3f95864fbdb6fc12689ad57cf5b6045be7652d236f613a92",
+    "Server\\Game_Server\\Resource\\NexusBB.txt": "c0ba131b3ac92c78f3862438b1e1918422f70993657facd2c91112a18f8f9436",
+    "Server\\Game_Server\\Resource\\OgreBB.txt": "cbf75662cc8b74aacf9ad62774df9f5a9072eb8c06a7ed2b6ac59e3ac9527982",
+    "Server\\Game_Server\\Resource\\PlayerBB.txt": "eb71eb22b7ee8bac1c6c028dbdec90dddb1c9c060c9707ea9c7e05afd60d1a61",
+    "Server\\Game_Server\\Resource\\PlayerSkill.txt": "f69391dd4247257d14ca6ca2aa3bbdfd93ed0d2586800a57b5ab43c09b30457c",
+    "Server\\Game_Server\\Resource\\RedBB.txt": "0ed77620f0a5e7f6cfa54742eebf1b299d32d820cbacb4126b93de9374927356",
+    "Server\\Game_Server\\Resource\\SkillCoolTime.txt": "91b5800de2f6f29f243932b01fcb1b97b05ffc261f7f3394c43d705ca648d133",
+    "Server\\Game_Server\\Resource\\SkillManaConsumption.txt": "5b8aaa5d434f09971b6d10fe566a5af1f56baff160d940aa71dfdb2168610367",
+    "Server\\Game_Server\\Resource\\TowerBB0.txt": "8e30a390c772692ff7ab68d16edc92ab97920287ae5be7d7503dff36373112bb",
+    "Server\\Game_Server\\Resource\\TowerBB1.txt": "c94ae5019a9878498eca5e920ec4cd1165007317c0b80e4e8123e3318a57c333",
+    "Server\\Game_Server\\Resource\\TowerBB2.txt": "f0058ed3dab3e15ac382a63193cce31c8f92fee27279d1650f6a9686bc7ba937",
+    "Server\\Game_Server\\Resource\\TowerBB3.txt": "3e453990d93226c1560d7bd4d75e9e7bca112d8c689cc0c964de91c5c2df7871"
+  },
+  "tool_sha256": {
+    "tools\\server_lab\\baseline.py": "1d6719d3cd41015a8a0a127d435abfbe84ebcfea6b7ef59dbb9ee2c40b685f85",
+    "tools\\server_lab\\capacity.py": "9d0bd6dedb219f9c9d9ed39b56ac186807987194e18a87560e50e3c62be448be",
+    "tools\\server_lab\\dummy_client.py": "626935a408c59179c0683e3da2555b45802dba02cf7389988b986097f6e2e1e3",
+    "tools\\server_lab\\monitor.py": "c27e3f759f910c0dfe29577affce31317060abcaa76728de898bb86763c69de4",
+    "tools\\server_lab\\native_moves.py": "b59b70b2fccf7449343488467cf3b05c48e28a243abd596d51742e36f6dd89da",
+    "tools\\server_lab\\observation.py": "6d8027b8757017b333787c69dd3df95c9a87ff0007f497e74b18ce5b4baee82d",
+    "tools\\server_lab\\performance.py": "7b2e3561706687b65d55f0242d51fc3d4110316a1bff00e871edef5420e1da0c",
+    "tools\\server_lab\\process_cpu.py": "91030fd45437cbb6bcffff0f46a1c38ac38e1369d200c429e978c8200b8ff2de",
+    "tools\\server_lab\\protocol.py": "5341b8508a266948beb10ed18c161e8024756b20462fa96cb6b26a526503bdca",
+    "tools\\server_lab\\runner.py": "6ed60a4f4127bc735dea675466cc7c01a655b79cbff72224c663e2a8cf80ce49",
+    "tools\\server_lab\\settlement.py": "d71bb49ed53403c2f20e4da45e2b77ebdd3d2b3ff1069d0f2c4f4a419ed788b8",
+    "tools\\server_lab\\terrain.py": "1b55804c4f4f5f5c146b8450472b8f293db87212b56404f7a73441197c047baa",
+    "tools\\server_lab\\terrain_audit.py": "bfe7e422d48457b51467077f9b0003894430bd5381bab801b29d2ce0817d8ff9",
+    "tools\\server_lab\\terrain_compare.py": "a5f305c5e2891d5a2f89629215743b402bba1e851dfcb063126f2ba580f6a80b",
+    "tools\\server_lab\\tick_profile.py": "01aed6ceb59f05b9494264cd6a08173e039d8fd4a6d46384f0140b099d5ad5b1",
+    "tools\\server_lab\\scenarios\\capacity-lobby.json": "9584a56ea78055e0d1cdec884a71dfd81ca6c2d0c727527abca5d1eda53f2f6e",
+    "tools\\server_lab\\scenarios\\capacity-match.json": "56f26c9e4839719f636e445636045c52cc96ad545136c5895c81b21627e221b1",
+    "tools\\server_lab\\scenarios\\lobby-cycle.json": "8675f68bec669019ecc7d3cdee01878504fddfa174384c1e309c838251f3a7de",
+    "tools\\server_lab\\scenarios\\lobby-movement.json": "904a5b3b3fd64db9e29d2b46e9f391e2d258f0a3402a83a9a990eb5be511fce5",
+    "tools\\server_lab\\scenarios\\match-actions.json": "690571e840b405d4734b05fe3e217b692def81df6ad834f96b6cd0c7ab03d8f0",
+    "tools\\server_lab\\scenarios\\perf-lobby-load.json": "61ef0eabb179f13f5f3a17eb219d787661132dbad9d94449859f8fd2e72009d8",
+    "tools\\server_lab\\scenarios\\perf-lobby.json": "ace421553f4dc0ef546c6f4cfab8fb604d2dfaf820fe81228e7ee899bb6fe78a",
+    "tools\\server_lab\\scenarios\\perf-match.json": "60312fd24af5be5b20cdacabd20089265bbc6fc973bd5ad1890fea594e4b2f07",
+    "tools\\server_lab\\scenarios\\soak-lobby.json": "900c039126bae655aa0be3565680b5eba29e014c2bfe56fa13b842473fe65b88",
+    "tools\\server_lab\\scenarios\\timeline-watch.json": "a33be51f7925497729220d8997def830f405c5f002c14857edb3ee40337ed940",
+    "tools\\server_lab\\scenarios\\world-watch.json": "dc5803fc297c29ce127152010e42e47f2694e74bda97344999c3b7d8f26d3f13",
+    "scripts\\Measure-LobbyMovementLoad.py": "7eac769dee8171e1d2a36f44173a1c469815ed4cf4c8e76b168f55c6b81284bf",
+    "artifacts\\bin\\Release\\ServerLabDecoder\\ServerLabDecoder.dll": "2feac03dc3de4c6f0151677e7e81b288568b314a1b7fd1ee81f3dddbf79206ae",
+    "tools\\server_lab\\native\\Decoder.cpp": "d7cd5ed7793e8715bec95c55173ca719282ca4d19fe9db88544b4668434954e7",
+    "tools\\server_lab\\native\\ServerLabDecoder.vcxproj": "4c67301fc574a9f61cdfb38606b615c35ad47685cb10c3b24d6fe47fb8d2caf7"
+  },
+  "source_changes_covered_by_capture": [
+    "Server\\Lobby_Server\\CNetworkMgr.cpp",
+    "Server\\ServerCore\\include\\ServerCore\\Net.h",
+    "Server\\ServerCore\\src\\Net.cpp",
+    "Server\\ServerCore\\tests\\CoreTests.cpp"
+  ],
+  "requested": {
+    "channels": 4,
+    "clients_per_channel": 100,
+    "repeats_per_stage": 5,
+    "warmup_seconds": 5,
+    "measure_seconds": 20,
+    "interval_ms": 250
+  },
+  "stop_reason": null,
+  "runs": [
+    {
+      "seed": 1,
+      "stage": "before",
+      "ok": true,
+      "generator_limit": false,
+      "run_id": "83c2338d90b047b1bb8da1673514ccab",
+      "raw_path": "4x100-01-before/lab/runs/83c2338d90b047b1bb8da1673514ccab.json",
+      "seconds": 18.15,
+      "phase_epoch_ms": {
+        "warmup": 1795928048229,
+        "measure": 1795928053239,
+        "verify": 1795928073252,
+        "cleanup": 1795928077623
+      },
+      "send_histogram": {
+        "samples": 1403437,
+        "mean_us": 18519.106514934407,
+        "overflow": 0,
+        "p50_us_upper": 16384,
+        "p95_us_upper": 131072,
+        "p99_us_upper": 131072
+      },
+      "send_wait_buckets": [
+        51403,
+        14805,
+        43,
+        133,
+        387,
+        744,
+        1199,
+        2755,
+        5484,
+        10221,
+        19513,
+        37552,
+        73220,
+        141559,
+        237285,
+        308056,
+        271044,
+        142106,
+        85928,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frame_counter_minus_histogram": 4,
+      "send_over_16384_pct": 35.56112600708119,
+      "input_p99_us": 16384,
+      "movement_gap_p99_us": 32768,
+      "move_requests": 14400,
+      "stop_requests": 14800,
+      "packets_per_s": 1608.8154269972454,
+      "movement_tick_samples": 233729,
+      "frames_per_s": 77324.57300275483,
+      "native_calls_per_s": 19548.09917355372,
+      "batch_members_beyond_first_per_s": 57776.47382920111,
+      "send_submissions_per_s": 77308.65013774105,
+      "coalesced_count": 0,
+      "sent_mib_per_s": 33.25970673364056,
+      "sampled_send_queue_peak": 31466,
+      "sampled_pending_io_peak": 41053,
+      "host_cpu_pct": 51.993490642799024,
+      "lobby_cpu_pct": 13.731060606060607,
+      "observer_cpu_core_pct": 73.13033631820075,
+      "generator_lag_p99_ms": 16.00000000325963,
+      "measure_io_errors": 0,
+      "measure_job_failures": 0,
+      "channel_population": {
+        "0": 100,
+        "1": 100,
+        "2": 100,
+        "3": 100
+      },
+      "nearby_stop_checks": 39600,
+      "assertions_failed": 0,
+      "settlement_status": "passed",
+      "settlement_ms": 3858.9999999967404,
+      "shutdown_ok": true,
+      "final_core": {
+        "LobbyServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 1,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928079436,
+                "last_epoch_ms": 1795928079436
+              }
+            ]
+          }
+        },
+        "GameServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 2,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928079369,
+                "last_epoch_ms": 1795928079369
+              },
+              {
+                "code": 995,
+                "operation": "receive",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928079369,
+                "last_epoch_ms": 1795928079369
+              }
+            ]
+          }
+        }
+      },
+      "native_move_decoder": true
+    },
+    {
+      "seed": 1,
+      "stage": "after",
+      "ok": true,
+      "generator_limit": false,
+      "run_id": "8c89a833cba94495a7802fd7976b65a9",
+      "raw_path": "4x100-01-after/lab/runs/8c89a833cba94495a7802fd7976b65a9.json",
+      "seconds": 18.177,
+      "phase_epoch_ms": {
+        "warmup": 1795928092564,
+        "measure": 1795928097570,
+        "verify": 1795928117595,
+        "cleanup": 1795928121395
+      },
+      "send_histogram": {
+        "samples": 547829,
+        "mean_us": 3146.594470172262,
+        "overflow": 0,
+        "p50_us_upper": 4096,
+        "p95_us_upper": 16384,
+        "p99_us_upper": 16384
+      },
+      "send_wait_buckets": [
+        81309,
+        21419,
+        64,
+        87,
+        299,
+        579,
+        1120,
+        3045,
+        6300,
+        11098,
+        19241,
+        36603,
+        69282,
+        119752,
+        135004,
+        42555,
+        72,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frame_counter_minus_histogram": -2,
+      "send_over_16384_pct": 0.013142787256607445,
+      "input_p99_us": 32768,
+      "movement_gap_p99_us": 32768,
+      "move_requests": 14400,
+      "stop_requests": 14400,
+      "packets_per_s": 1584.4198712658856,
+      "movement_tick_samples": 221253,
+      "frames_per_s": 30138.471694999174,
+      "native_calls_per_s": 26415.36007041866,
+      "batch_members_beyond_first_per_s": 3723.1116245805138,
+      "send_submissions_per_s": 30136.76624305441,
+      "coalesced_count": 0,
+      "sent_mib_per_s": 31.37842620003438,
+      "sampled_send_queue_peak": 739,
+      "sampled_pending_io_peak": 1141,
+      "host_cpu_pct": 50.82723081095742,
+      "lobby_cpu_pct": 11.45420723991858,
+      "observer_cpu_core_pct": 71.20397375136712,
+      "generator_lag_p99_ms": 62.000000005355105,
+      "measure_io_errors": 0,
+      "measure_job_failures": 0,
+      "channel_population": {
+        "0": 100,
+        "1": 100,
+        "2": 100,
+        "3": 100
+      },
+      "nearby_stop_checks": 39600,
+      "assertions_failed": 0,
+      "settlement_status": "passed",
+      "settlement_ms": 3281.0000000172295,
+      "shutdown_ok": true,
+      "final_core": {
+        "LobbyServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 2,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 64,
+                "operation": "receive",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": false,
+                "service_stopping": false,
+                "count": 1,
+                "first_epoch_ms": 1795928121406,
+                "last_epoch_ms": 1795928121406
+              },
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928122544,
+                "last_epoch_ms": 1795928122544
+              }
+            ]
+          }
+        },
+        "GameServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 2,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928122486,
+                "last_epoch_ms": 1795928122486
+              },
+              {
+                "code": 995,
+                "operation": "receive",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928122486,
+                "last_epoch_ms": 1795928122486
+              }
+            ]
+          }
+        }
+      },
+      "native_move_decoder": true
+    },
+    {
+      "seed": 2,
+      "stage": "after",
+      "ok": true,
+      "generator_limit": false,
+      "run_id": "bec14b1d8e4944109f29527a5effad2d",
+      "raw_path": "4x100-02-after/lab/runs/bec14b1d8e4944109f29527a5effad2d.json",
+      "seconds": 18.183,
+      "phase_epoch_ms": {
+        "warmup": 1795928137806,
+        "measure": 1795928142806,
+        "verify": 1795928162822,
+        "cleanup": 1795928166204
+      },
+      "send_histogram": {
+        "samples": 588564,
+        "mean_us": 3894.968394261287,
+        "overflow": 0,
+        "p50_us_upper": 4096,
+        "p95_us_upper": 16384,
+        "p99_us_upper": 16384
+      },
+      "send_wait_buckets": [
+        74348,
+        21323,
+        71,
+        111,
+        286,
+        620,
+        1007,
+        2712,
+        5553,
+        9786,
+        17543,
+        33723,
+        66015,
+        117274,
+        153561,
+        84039,
+        589,
+        3,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frame_counter_minus_histogram": -3,
+      "send_over_16384_pct": 0.10058379377603795,
+      "input_p99_us": 32768,
+      "movement_gap_p99_us": 32768,
+      "move_requests": 14800,
+      "stop_requests": 14400,
+      "packets_per_s": 1605.895616784909,
+      "movement_tick_samples": 227437,
+      "frames_per_s": 32368.751031182972,
+      "native_calls_per_s": 25621.01963372381,
+      "batch_members_beyond_first_per_s": 6747.731397459165,
+      "send_submissions_per_s": 32373.31573447726,
+      "coalesced_count": 0,
+      "sent_mib_per_s": 32.20611144913795,
+      "sampled_send_queue_peak": 483,
+      "sampled_pending_io_peak": 885,
+      "host_cpu_pct": 59.998646087191986,
+      "lobby_cpu_pct": 11.24991979687987,
+      "observer_cpu_core_pct": 74.79146094277844,
+      "generator_lag_p99_ms": 62.000000005355105,
+      "measure_io_errors": 0,
+      "measure_job_failures": 0,
+      "channel_population": {
+        "0": 100,
+        "1": 100,
+        "2": 100,
+        "3": 100
+      },
+      "nearby_stop_checks": 39600,
+      "assertions_failed": 0,
+      "settlement_status": "passed",
+      "settlement_ms": 2859.99999998603,
+      "shutdown_ok": true,
+      "final_core": {
+        "LobbyServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 1,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928167809,
+                "last_epoch_ms": 1795928167809
+              }
+            ]
+          }
+        },
+        "GameServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 2,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 995,
+                "operation": "receive",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928167755,
+                "last_epoch_ms": 1795928167755
+              },
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928167755,
+                "last_epoch_ms": 1795928167755
+              }
+            ]
+          }
+        }
+      },
+      "native_move_decoder": true
+    },
+    {
+      "seed": 2,
+      "stage": "before",
+      "ok": true,
+      "generator_limit": false,
+      "run_id": "c8f16d42f77348498940579c78be3104",
+      "raw_path": "4x100-02-before/lab/runs/c8f16d42f77348498940579c78be3104.json",
+      "seconds": 18.257,
+      "phase_epoch_ms": {
+        "warmup": 1795928185856,
+        "measure": 1795928190870,
+        "verify": 1795928210853,
+        "cleanup": 1795928216672
+      },
+      "send_histogram": {
+        "samples": 1345738,
+        "mean_us": 346575.13493785565,
+        "overflow": 0,
+        "p50_us_upper": 32768,
+        "p95_us_upper": 4194304,
+        "p99_us_upper": 8388608
+      },
+      "send_wait_buckets": [
+        47550,
+        16579,
+        30,
+        78,
+        201,
+        399,
+        660,
+        1277,
+        2613,
+        5235,
+        10439,
+        20685,
+        40741,
+        79800,
+        144449,
+        223147,
+        250576,
+        192255,
+        62028,
+        22864,
+        5217,
+        55154,
+        68666,
+        80926,
+        14169,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frame_counter_minus_histogram": 5,
+      "send_over_16384_pct": 55.86934455295162,
+      "input_p99_us": 65536,
+      "movement_gap_p99_us": 65536,
+      "move_requests": 12784,
+      "stop_requests": 12800,
+      "packets_per_s": 1401.3802924905515,
+      "movement_tick_samples": 304575,
+      "frames_per_s": 73711.06972668017,
+      "native_calls_per_s": 11550.145149805554,
+      "batch_members_beyond_first_per_s": 62160.92457687462,
+      "send_submissions_per_s": 690395.3004327107,
+      "coalesced_count": 10995108,
+      "sent_mib_per_s": 25.93746050533619,
+      "sampled_send_queue_peak": 289296,
+      "sampled_pending_io_peak": 314892,
+      "host_cpu_pct": 72.3242243097068,
+      "lobby_cpu_pct": 16.99547890306914,
+      "observer_cpu_core_pct": 60.62489753538445,
+      "generator_lag_p99_ms": 62.999999994644895,
+      "measure_io_errors": 0,
+      "measure_job_failures": 0,
+      "channel_population": {
+        "0": 100,
+        "1": 100,
+        "2": 100,
+        "3": 100
+      },
+      "nearby_stop_checks": 34240,
+      "assertions_failed": 0,
+      "settlement_status": "passed",
+      "settlement_ms": 5296.999999991385,
+      "shutdown_ok": true,
+      "final_core": {
+        "LobbyServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 56,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 64,
+                "operation": "receive",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": false,
+                "service_stopping": false,
+                "count": 55,
+                "first_epoch_ms": 1795928216683,
+                "last_epoch_ms": 1795928216689
+              },
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928218698,
+                "last_epoch_ms": 1795928218698
+              }
+            ]
+          }
+        },
+        "GameServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 2,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928218630,
+                "last_epoch_ms": 1795928218630
+              },
+              {
+                "code": 995,
+                "operation": "receive",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928218630,
+                "last_epoch_ms": 1795928218630
+              }
+            ]
+          }
+        }
+      },
+      "native_move_decoder": true
+    },
+    {
+      "seed": 3,
+      "stage": "before",
+      "ok": true,
+      "generator_limit": false,
+      "run_id": "f219a9f6f0624f77b8ef7fa9e1e015c9",
+      "raw_path": "4x100-03-before/lab/runs/f219a9f6f0624f77b8ef7fa9e1e015c9.json",
+      "seconds": 18.199,
+      "phase_epoch_ms": {
+        "warmup": 1795928239098,
+        "measure": 1795928244097,
+        "verify": 1795928264094,
+        "cleanup": 1795928267890
+      },
+      "send_histogram": {
+        "samples": 1279951,
+        "mean_us": 13495.20565396644,
+        "overflow": 0,
+        "p50_us_upper": 16384,
+        "p95_us_upper": 65536,
+        "p99_us_upper": 65536
+      },
+      "send_wait_buckets": [
+        46100,
+        14064,
+        37,
+        140,
+        376,
+        740,
+        1087,
+        2509,
+        5191,
+        9799,
+        18628,
+        36632,
+        71198,
+        136911,
+        236695,
+        313310,
+        270706,
+        105464,
+        10364,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frame_counter_minus_histogram": 1,
+      "send_over_16384_pct": 30.19912481024664,
+      "input_p99_us": 16384,
+      "movement_gap_p99_us": 32768,
+      "move_requests": 14400,
+      "stop_requests": 14800,
+      "packets_per_s": 1604.483762844112,
+      "movement_tick_samples": 232006,
+      "frames_per_s": 70330.89730204956,
+      "native_calls_per_s": 19194.3513379856,
+      "batch_members_beyond_first_per_s": 51136.54596406395,
+      "send_submissions_per_s": 70301.00554975547,
+      "coalesced_count": 0,
+      "sent_mib_per_s": 32.889596354379066,
+      "sampled_send_queue_peak": 19102,
+      "sampled_pending_io_peak": 30087,
+      "host_cpu_pct": 52.491408934707906,
+      "lobby_cpu_pct": 13.77994670036815,
+      "observer_cpu_core_pct": 72.26476572811262,
+      "generator_lag_p99_ms": 15.999999974155799,
+      "measure_io_errors": 0,
+      "measure_job_failures": 0,
+      "channel_population": {
+        "0": 100,
+        "1": 100,
+        "2": 100,
+        "3": 100
+      },
+      "nearby_stop_checks": 39600,
+      "assertions_failed": 0,
+      "settlement_status": "passed",
+      "settlement_ms": 3266.0000000032596,
+      "shutdown_ok": true,
+      "final_core": {
+        "LobbyServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 1,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928269245,
+                "last_epoch_ms": 1795928269245
+              }
+            ]
+          }
+        },
+        "GameServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 2,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928269187,
+                "last_epoch_ms": 1795928269187
+              },
+              {
+                "code": 995,
+                "operation": "receive",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928269187,
+                "last_epoch_ms": 1795928269187
+              }
+            ]
+          }
+        }
+      },
+      "native_move_decoder": true
+    },
+    {
+      "seed": 3,
+      "stage": "after",
+      "ok": true,
+      "generator_limit": false,
+      "run_id": "51dcdae6962d4ed6a1b39a41047cc566",
+      "raw_path": "4x100-03-after/lab/runs/51dcdae6962d4ed6a1b39a41047cc566.json",
+      "seconds": 18.182,
+      "phase_epoch_ms": {
+        "warmup": 1795928288073,
+        "measure": 1795928293079,
+        "verify": 1795928313073,
+        "cleanup": 1795928317645
+      },
+      "send_histogram": {
+        "samples": 540824,
+        "mean_us": 3773.6411050545094,
+        "overflow": 0,
+        "p50_us_upper": 4096,
+        "p95_us_upper": 16384,
+        "p99_us_upper": 16384
+      },
+      "send_wait_buckets": [
+        76220,
+        21739,
+        61,
+        95,
+        222,
+        498,
+        711,
+        2175,
+        4600,
+        8200,
+        15144,
+        29485,
+        57454,
+        107867,
+        146633,
+        69248,
+        472,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frame_counter_minus_histogram": 5,
+      "send_over_16384_pct": 0.08727423339200924,
+      "input_p99_us": 32768,
+      "movement_gap_p99_us": 32768,
+      "move_requests": 14400,
+      "stop_requests": 14800,
+      "packets_per_s": 1605.9839401605984,
+      "movement_tick_samples": 221106,
+      "frames_per_s": 29745.297547024533,
+      "native_calls_per_s": 24952.645473545268,
+      "batch_members_beyond_first_per_s": 4792.652073479266,
+      "send_submissions_per_s": 29733.802661973383,
+      "coalesced_count": 0,
+      "sent_mib_per_s": 31.410930521508387,
+      "sampled_send_queue_peak": 1879,
+      "sampled_pending_io_peak": 2279,
+      "host_cpu_pct": 57.89046103852142,
+      "lobby_cpu_pct": 11.372282110512229,
+      "observer_cpu_core_pct": 75.1475328861852,
+      "generator_lag_p99_ms": 92.99999999348074,
+      "measure_io_errors": 0,
+      "measure_job_failures": 0,
+      "channel_population": {
+        "0": 100,
+        "1": 100,
+        "2": 100,
+        "3": 100
+      },
+      "nearby_stop_checks": 39600,
+      "assertions_failed": 0,
+      "settlement_status": "passed",
+      "settlement_ms": 4046.9999999913853,
+      "shutdown_ok": true,
+      "final_core": {
+        "LobbyServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 70,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 64,
+                "operation": "receive",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": false,
+                "service_stopping": false,
+                "count": 68,
+                "first_epoch_ms": 1795928317653,
+                "last_epoch_ms": 1795928317659
+              },
+              {
+                "code": 10054,
+                "operation": "send",
+                "origin": "submission",
+                "frame_type": 3,
+                "teardown": true,
+                "service_stopping": false,
+                "count": 1,
+                "first_epoch_ms": 1795928317658,
+                "last_epoch_ms": 1795928317658
+              },
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928318951,
+                "last_epoch_ms": 1795928318951
+              }
+            ]
+          }
+        },
+        "GameServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 2,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 995,
+                "operation": "receive",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928318884,
+                "last_epoch_ms": 1795928318884
+              },
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928318884,
+                "last_epoch_ms": 1795928318884
+              }
+            ]
+          }
+        }
+      },
+      "native_move_decoder": true
+    },
+    {
+      "seed": 4,
+      "stage": "after",
+      "ok": true,
+      "generator_limit": false,
+      "run_id": "03d7d6212f94429ea92a3509c0a5c6dc",
+      "raw_path": "4x100-04-after/lab/runs/03d7d6212f94429ea92a3509c0a5c6dc.json",
+      "seconds": 19.194,
+      "phase_epoch_ms": {
+        "warmup": 1795928336381,
+        "measure": 1795928341386,
+        "verify": 1795928361406,
+        "cleanup": 1795928364997
+      },
+      "send_histogram": {
+        "samples": 591377,
+        "mean_us": 3943.3035897574646,
+        "overflow": 0,
+        "p50_us_upper": 4096,
+        "p95_us_upper": 16384,
+        "p99_us_upper": 16384
+      },
+      "send_wait_buckets": [
+        90484,
+        28124,
+        68,
+        97,
+        264,
+        478,
+        671,
+        1941,
+        4167,
+        7875,
+        15026,
+        28936,
+        56770,
+        106408,
+        160886,
+        88493,
+        688,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frame_counter_minus_histogram": -3,
+      "send_over_16384_pct": 0.11650774379118566,
+      "input_p99_us": 32768,
+      "movement_gap_p99_us": 32768,
+      "move_requests": 15512,
+      "stop_requests": 15200,
+      "packets_per_s": 1600.0833593831405,
+      "movement_tick_samples": 241527,
+      "frames_per_s": 30810.357403355218,
+      "native_calls_per_s": 25063.978326560384,
+      "batch_members_beyond_first_per_s": 5746.379076794832,
+      "send_submissions_per_s": 30822.13191622382,
+      "coalesced_count": 0,
+      "sent_mib_per_s": 32.39451143360764,
+      "sampled_send_queue_peak": 1346,
+      "sampled_pending_io_peak": 1748,
+      "host_cpu_pct": 71.57219973009447,
+      "lobby_cpu_pct": 11.763116077941023,
+      "observer_cpu_core_pct": 76.64238307580628,
+      "generator_lag_p99_ms": 62.999999994644895,
+      "measure_io_errors": 0,
+      "measure_job_failures": 0,
+      "channel_population": {
+        "0": 100,
+        "1": 100,
+        "2": 100,
+        "3": 100
+      },
+      "nearby_stop_checks": 39600,
+      "assertions_failed": 0,
+      "settlement_status": "passed",
+      "settlement_ms": 3062.000000005355,
+      "shutdown_ok": true,
+      "final_core": {
+        "LobbyServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 81,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 64,
+                "operation": "receive",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": false,
+                "service_stopping": false,
+                "count": 80,
+                "first_epoch_ms": 1795928365007,
+                "last_epoch_ms": 1795928365014
+              },
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928366181,
+                "last_epoch_ms": 1795928366181
+              }
+            ]
+          }
+        },
+        "GameServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 2,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928366113,
+                "last_epoch_ms": 1795928366113
+              },
+              {
+                "code": 995,
+                "operation": "receive",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928366113,
+                "last_epoch_ms": 1795928366113
+              }
+            ]
+          }
+        }
+      },
+      "native_move_decoder": true
+    },
+    {
+      "seed": 4,
+      "stage": "before",
+      "ok": true,
+      "generator_limit": false,
+      "run_id": "faf57058f4964ba085295acdd7d14411",
+      "raw_path": "4x100-04-before/lab/runs/faf57058f4964ba085295acdd7d14411.json",
+      "seconds": 18.368,
+      "phase_epoch_ms": {
+        "warmup": 1795928384493,
+        "measure": 1795928389484,
+        "verify": 1795928409485,
+        "cleanup": 1795928420029
+      },
+      "send_histogram": {
+        "samples": 696109,
+        "mean_us": 2095106.2357087755,
+        "overflow": 0,
+        "p50_us_upper": 131072,
+        "p95_us_upper": 16777216,
+        "p99_us_upper": 16777216
+      },
+      "send_wait_buckets": [
+        20058,
+        7282,
+        13,
+        19,
+        76,
+        133,
+        176,
+        358,
+        723,
+        1509,
+        3203,
+        6344,
+        12190,
+        23692,
+        45845,
+        78618,
+        83657,
+        49147,
+        35387,
+        23798,
+        4840,
+        11469,
+        44512,
+        95617,
+        103459,
+        43984,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frame_counter_minus_histogram": 4,
+      "send_over_16384_pct": 71.23453367216915,
+      "input_p99_us": 262144,
+      "movement_gap_p99_us": 65536,
+      "move_requests": 13261,
+      "stop_requests": 13446,
+      "packets_per_s": 1453.996080139373,
+      "movement_tick_samples": 269124,
+      "frames_per_s": 37898.1380662021,
+      "native_calls_per_s": 4088.7957317073174,
+      "batch_members_beyond_first_per_s": 33809.34233449477,
+      "send_submissions_per_s": 900802.9725609757,
+      "coalesced_count": 15096277,
+      "sent_mib_per_s": 11.298961080740554,
+      "sampled_send_queue_peak": 780311,
+      "sampled_pending_io_peak": 805859,
+      "host_cpu_pct": 90.25412273587456,
+      "lobby_cpu_pct": 16.37528582317073,
+      "observer_cpu_core_pct": 35.20898234683281,
+      "generator_lag_p99_ms": 78.00000000861473,
+      "measure_io_errors": 0,
+      "measure_job_failures": 0,
+      "channel_population": {
+        "0": 100,
+        "1": 100,
+        "2": 100,
+        "3": 100
+      },
+      "nearby_stop_checks": 25600,
+      "assertions_failed": 0,
+      "settlement_status": "passed",
+      "settlement_ms": 10046.999999991385,
+      "shutdown_ok": true,
+      "final_core": {
+        "LobbyServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 1,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928421304,
+                "last_epoch_ms": 1795928421304
+              }
+            ]
+          }
+        },
+        "GameServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 2,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928421229,
+                "last_epoch_ms": 1795928421229
+              },
+              {
+                "code": 995,
+                "operation": "receive",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928421229,
+                "last_epoch_ms": 1795928421229
+              }
+            ]
+          }
+        }
+      },
+      "native_move_decoder": true
+    },
+    {
+      "seed": 5,
+      "stage": "before",
+      "ok": true,
+      "generator_limit": false,
+      "run_id": "c7dfc45aebae480caa845b028cde1b0f",
+      "raw_path": "4x100-05-before/lab/runs/c7dfc45aebae480caa845b028cde1b0f.json",
+      "seconds": 18.429,
+      "phase_epoch_ms": {
+        "warmup": 1795928440013,
+        "measure": 1795928445004,
+        "verify": 1795928465025,
+        "cleanup": 1795928471865
+      },
+      "send_histogram": {
+        "samples": 361419,
+        "mean_us": 6586509.733400845,
+        "overflow": 0,
+        "p50_us_upper": 8388608,
+        "p95_us_upper": 16777216,
+        "p99_us_upper": 16777216
+      },
+      "send_wait_buckets": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        1,
+        6,
+        7,
+        8,
+        3,
+        4,
+        24,
+        18,
+        0,
+        212,
+        3472,
+        3975,
+        38379,
+        85819,
+        97528,
+        131872,
+        90,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frame_counter_minus_histogram": 0,
+      "send_over_16384_pct": 99.99169938492443,
+      "input_p99_us": 65536,
+      "movement_gap_p99_us": 65536,
+      "move_requests": 12400,
+      "stop_requests": 12056,
+      "packets_per_s": 1327.038906071952,
+      "movement_tick_samples": 331504,
+      "frames_per_s": 19611.427641217648,
+      "native_calls_per_s": 306.5820174724619,
+      "batch_members_beyond_first_per_s": 19304.845623745186,
+      "send_submissions_per_s": 1249560.204026263,
+      "coalesced_count": 22187437,
+      "sent_mib_per_s": 2.338664337262528,
+      "sampled_send_queue_peak": 633976,
+      "sampled_pending_io_peak": 659527,
+      "host_cpu_pct": 75.84478808705613,
+      "lobby_cpu_pct": 16.794465697180172,
+      "observer_cpu_core_pct": 11.943222436073688,
+      "generator_lag_p99_ms": 16.00000000325963,
+      "measure_io_errors": 0,
+      "measure_job_failures": 0,
+      "channel_population": {
+        "0": 100,
+        "1": 100,
+        "2": 100,
+        "3": 100
+      },
+      "nearby_stop_checks": 26488,
+      "assertions_failed": 0,
+      "settlement_status": "passed",
+      "settlement_ms": 6297.000000020489,
+      "shutdown_ok": true,
+      "final_core": {
+        "LobbyServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 20,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 64,
+                "operation": "receive",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": false,
+                "service_stopping": false,
+                "count": 19,
+                "first_epoch_ms": 1795928471874,
+                "last_epoch_ms": 1795928471878
+              },
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928473961,
+                "last_epoch_ms": 1795928473961
+              }
+            ]
+          }
+        },
+        "GameServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 2,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 995,
+                "operation": "receive",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928473883,
+                "last_epoch_ms": 1795928473883
+              },
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928473883,
+                "last_epoch_ms": 1795928473883
+              }
+            ]
+          }
+        }
+      },
+      "native_move_decoder": true
+    },
+    {
+      "seed": 5,
+      "stage": "after",
+      "ok": true,
+      "generator_limit": false,
+      "run_id": "b7006d42948b448c95661141e472aafc",
+      "raw_path": "4x100-05-after/lab/runs/b7006d42948b448c95661141e472aafc.json",
+      "seconds": 17.203,
+      "phase_epoch_ms": {
+        "warmup": 1795928499064,
+        "measure": 1795928504064,
+        "verify": 1795928524067,
+        "cleanup": 1795928527621
+      },
+      "send_histogram": {
+        "samples": 505009,
+        "mean_us": 3287.4485524020365,
+        "overflow": 0,
+        "p50_us_upper": 4096,
+        "p95_us_upper": 16384,
+        "p99_us_upper": 16384
+      },
+      "send_wait_buckets": [
+        96629,
+        30591,
+        69,
+        78,
+        264,
+        488,
+        788,
+        2201,
+        4515,
+        7955,
+        14532,
+        26718,
+        51854,
+        94555,
+        120387,
+        52937,
+        444,
+        4,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "frame_counter_minus_histogram": -4,
+      "send_over_16384_pct": 0.08871129029383636,
+      "input_p99_us": 65536,
+      "movement_gap_p99_us": 65536,
+      "move_requests": 14000,
+      "stop_requests": 13600,
+      "packets_per_s": 1604.3713305818753,
+      "movement_tick_samples": 206300,
+      "frames_per_s": 29355.63564494565,
+      "native_calls_per_s": 24918.967621926407,
+      "batch_members_beyond_first_per_s": 4436.6680230192405,
+      "send_submissions_per_s": 29358.36772655932,
+      "coalesced_count": 0,
+      "sent_mib_per_s": 30.867859325332436,
+      "sampled_send_queue_peak": 611,
+      "sampled_pending_io_peak": 1013,
+      "host_cpu_pct": 64.0080045740423,
+      "lobby_cpu_pct": 10.763020984711968,
+      "observer_cpu_core_pct": 75.60483870967741,
+      "generator_lag_p99_ms": 78.00000000861473,
+      "measure_io_errors": 0,
+      "measure_job_failures": 0,
+      "channel_population": {
+        "0": 100,
+        "1": 100,
+        "2": 100,
+        "3": 100
+      },
+      "nearby_stop_checks": 39600,
+      "assertions_failed": 0,
+      "settlement_status": "passed",
+      "settlement_ms": 3046.9999999913853,
+      "shutdown_ok": true,
+      "final_core": {
+        "LobbyServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 2,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 64,
+                "operation": "receive",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": false,
+                "service_stopping": false,
+                "count": 1,
+                "first_epoch_ms": 1795928527630,
+                "last_epoch_ms": 1795928527630
+              },
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928528933,
+                "last_epoch_ms": 1795928528933
+              }
+            ]
+          }
+        },
+        "GameServer": {
+          "pending_io": 0,
+          "sockets": 0,
+          "leased": 0,
+          "io_errors": 2,
+          "jobs_failed": 0,
+          "stopped": true,
+          "io_error_details": {
+            "schema_version": 1,
+            "overflow": 0,
+            "counts": [
+              {
+                "code": 995,
+                "operation": "accept",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928528865,
+                "last_epoch_ms": 1795928528865
+              },
+              {
+                "code": 995,
+                "operation": "receive",
+                "origin": "native",
+                "frame_type": -1,
+                "teardown": true,
+                "service_stopping": true,
+                "count": 1,
+                "first_epoch_ms": 1795928528865,
+                "last_epoch_ms": 1795928528865
+              }
+            ]
+          }
+        }
+      },
+      "native_move_decoder": true
+    }
+  ],
+  "aggregates": {
+    "send_histogram.p99_us_upper": {
+      "before": {
+        "median": 8388608,
+        "min": 65536,
+        "max": 16777216
+      },
+      "after": {
+        "median": 16384,
+        "min": 16384,
+        "max": 16384
+      }
+    },
+    "send_histogram.p95_us_upper": {
+      "before": {
+        "median": 4194304,
+        "min": 65536,
+        "max": 16777216
+      },
+      "after": {
+        "median": 16384,
+        "min": 16384,
+        "max": 16384
+      }
+    },
+    "send_histogram.mean_us": {
+      "before": {
+        "median": 346575.13493785565,
+        "min": 13495.20565396644,
+        "max": 6586509.733400845
+      },
+      "after": {
+        "median": 3773.6411050545094,
+        "min": 3146.594470172262,
+        "max": 3943.3035897574646
+      }
+    },
+    "send_over_16384_pct": {
+      "before": {
+        "median": 55.86934455295162,
+        "min": 30.19912481024664,
+        "max": 99.99169938492443
+      },
+      "after": {
+        "median": 0.08871129029383636,
+        "min": 0.013142787256607445,
+        "max": 0.11650774379118566
+      }
+    },
+    "input_p99_us": {
+      "before": {
+        "median": 65536,
+        "min": 16384,
+        "max": 262144
+      },
+      "after": {
+        "median": 32768,
+        "min": 32768,
+        "max": 65536
+      }
+    },
+    "movement_gap_p99_us": {
+      "before": {
+        "median": 65536,
+        "min": 32768,
+        "max": 65536
+      },
+      "after": {
+        "median": 32768,
+        "min": 32768,
+        "max": 65536
+      }
+    },
+    "frames_per_s": {
+      "before": {
+        "median": 70330.89730204956,
+        "min": 19611.427641217648,
+        "max": 77324.57300275483
+      },
+      "after": {
+        "median": 30138.471694999174,
+        "min": 29355.63564494565,
+        "max": 32368.751031182972
+      }
+    },
+    "batch_members_beyond_first_per_s": {
+      "before": {
+        "median": 51136.54596406395,
+        "min": 19304.845623745186,
+        "max": 62160.92457687462
+      },
+      "after": {
+        "median": 4792.652073479266,
+        "min": 3723.1116245805138,
+        "max": 6747.731397459165
+      }
+    },
+    "sent_mib_per_s": {
+      "before": {
+        "median": 25.93746050533619,
+        "min": 2.338664337262528,
+        "max": 33.25970673364056
+      },
+      "after": {
+        "median": 31.410930521508387,
+        "min": 30.867859325332436,
+        "max": 32.39451143360764
+      }
+    },
+    "packets_per_s": {
+      "before": {
+        "median": 1453.996080139373,
+        "min": 1327.038906071952,
+        "max": 1608.8154269972454
+      },
+      "after": {
+        "median": 1604.3713305818753,
+        "min": 1584.4198712658856,
+        "max": 1605.9839401605984
+      }
+    },
+    "movement_tick_samples": {
+      "before": {
+        "median": 269124,
+        "min": 232006,
+        "max": 331504
+      },
+      "after": {
+        "median": 221253,
+        "min": 206300,
+        "max": 241527
+      }
+    },
+    "host_cpu_pct": {
+      "before": {
+        "median": 72.3242243097068,
+        "min": 51.993490642799024,
+        "max": 90.25412273587456
+      },
+      "after": {
+        "median": 59.998646087191986,
+        "min": 50.82723081095742,
+        "max": 71.57219973009447
+      }
+    },
+    "lobby_cpu_pct": {
+      "before": {
+        "median": 16.37528582317073,
+        "min": 13.731060606060607,
+        "max": 16.99547890306914
+      },
+      "after": {
+        "median": 11.372282110512229,
+        "min": 10.763020984711968,
+        "max": 11.763116077941023
+      }
+    },
+    "observer_cpu_core_pct": {
+      "before": {
+        "median": 60.62489753538445,
+        "min": 11.943222436073688,
+        "max": 73.13033631820075
+      },
+      "after": {
+        "median": 75.1475328861852,
+        "min": 71.20397375136712,
+        "max": 76.64238307580628
+      }
+    },
+    "generator_lag_p99_ms": {
+      "before": {
+        "median": 16.00000000325963,
+        "min": 15.999999974155799,
+        "max": 78.00000000861473
+      },
+      "after": {
+        "median": 62.999999994644895,
+        "min": 62.000000005355105,
+        "max": 92.99999999348074
+      }
+    },
+    "sampled_send_queue_peak": {
+      "before": {
+        "median": 289296,
+        "min": 19102,
+        "max": 780311
+      },
+      "after": {
+        "median": 739,
+        "min": 483,
+        "max": 1879
+      }
+    }
+  },
+  "validation": {
+    "Release": {
+      "build": "passed",
+      "unit": {
+        "ok": true,
+        "checks": 231780
+      },
+      "protocol": {
+        "packets": 110,
+        "constants": 106
+      },
+      "network_cases": 12,
+      "integration": {
+        "Configuration": "Release",
+        "Database": false,
+        "Ok": true,
+        "LocalTest": true,
+        "Cases": [
+          {
+            "Case": "network",
+            "Passed": true,
+            "Leased": 0,
+            "NormalStop": true,
+            "Sockets": 0,
+            "Pending": 0
+          },
+          {
+            "Case": "boss4",
+            "Passed": true,
+            "Leased": 0,
+            "NormalStop": true,
+            "Sockets": 0,
+            "Pending": 0
+          },
+          {
+            "Case": "boss5",
+            "Passed": true,
+            "Leased": 0,
+            "NormalStop": true,
+            "Sockets": 0,
+            "Pending": 0
+          },
+          {
+            "Case": "LobbyServer-missing-resource",
+            "Passed": true,
+            "Leased": 0,
+            "ExpectedExitCode": 1,
+            "Sockets": 0,
+            "Pending": 0
+          },
+          {
+            "Case": "GameServer-missing-resource",
+            "Passed": true,
+            "Leased": 0,
+            "ExpectedExitCode": 1,
+            "Sockets": 0,
+            "Pending": 0
+          },
+          {
+            "Case": "GameServer-lobby-offline",
+            "Passed": true,
+            "Leased": 0,
+            "ExpectedExitCode": 1,
+            "Sockets": 0,
+            "Pending": 0
+          },
+          {
+            "Case": "LobbyServer-bind-conflict",
+            "Passed": true,
+            "Leased": 0,
+            "ExpectedExitCode": 1,
+            "Sockets": 0,
+            "Pending": 0
+          }
+        ]
+      }
+    },
+    "Debug": {
+      "build": "passed",
+      "unit": {
+        "ok": true,
+        "checks": 231780
+      },
+      "protocol": {
+        "packets": 110,
+        "constants": 106
+      },
+      "network_cases": 12,
+      "integration": {
+        "Configuration": "Debug",
+        "Database": false,
+        "Ok": true,
+        "LocalTest": true,
+        "Cases": [
+          {
+            "Case": "network",
+            "Passed": true,
+            "Leased": 0,
+            "NormalStop": true,
+            "Sockets": 0,
+            "Pending": 0
+          },
+          {
+            "Case": "boss4",
+            "Passed": true,
+            "Leased": 0,
+            "NormalStop": true,
+            "Sockets": 0,
+            "Pending": 0
+          },
+          {
+            "Case": "boss5",
+            "Passed": true,
+            "Leased": 0,
+            "NormalStop": true,
+            "Sockets": 0,
+            "Pending": 0
+          },
+          {
+            "Case": "LobbyServer-missing-resource",
+            "Passed": true,
+            "Leased": 0,
+            "ExpectedExitCode": 1,
+            "Sockets": 0,
+            "Pending": 0
+          },
+          {
+            "Case": "GameServer-missing-resource",
+            "Passed": true,
+            "Leased": 0,
+            "ExpectedExitCode": 1,
+            "Sockets": 0,
+            "Pending": 0
+          },
+          {
+            "Case": "GameServer-lobby-offline",
+            "Passed": true,
+            "Leased": 0,
+            "ExpectedExitCode": 1,
+            "Sockets": 0,
+            "Pending": 0
+          },
+          {
+            "Case": "LobbyServer-bind-conflict",
+            "Passed": true,
+            "Leased": 0,
+            "ExpectedExitCode": 1,
+            "Sockets": 0,
+            "Pending": 0
+          }
+        ]
+      }
+    },
+    "one-leave": {
+      "ok": true,
+      "clients": 8,
+      "live_observers_removed": 7,
+      "io_errors_delta": 0
+    },
+    "bulk-close": {
+      "ok": true,
+      "clients": 128,
+      "live_observers_removed": null,
+      "io_errors_delta": 0
+    },
+    "slow_reader": {
+      "large_attempt": {
+        "clients": 32,
+        "paused_s": 20,
+        "passed": false,
+        "error": "수신 보존 한도 초과"
+      },
+      "standard_attempt": {
+        "passed": true,
+        "paused_s": 15,
+        "clients": 17,
+        "coalesced_delta": 6926,
+        "queued_peak_sampled": 300,
+        "max_socket_queue_peak_sampled": 300,
+        "nearby_final_checks": 16
+      }
+    }
+  }
+}

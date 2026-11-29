@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include "../../Game_Server/MathUtil.h"
 #include "TerrainReferenceRay.h"
+#include "../../Lobby_Server/LobbyHeightQuery.h"
 
 namespace
 {
@@ -32,6 +33,12 @@ size_t Equivalent(const std::vector<Triangle>& _mesh, const std::vector<Node *>&
     ReferenceRay reference;
     indexed.m_origin = reference.m_origin = _origin;
     indexed.m_direction = reference.m_direction = _direction;
+    float vectorExpected = -1234.5f, vectorActual = vectorExpected;
+    const bool vectorReferenceHit = reference.RayCast(_mesh, vectorExpected);
+    LobbyHeightCache cache;
+    cache.Build(_mesh, _index);
+    const bool vectorHit = cache.Cast(indexed, _mesh, vectorActual, _index);
+    Require(vectorHit == vectorReferenceHit && std::bit_cast<uint32_t>(vectorActual) == std::bit_cast<uint32_t>(vectorExpected), "SIMD height first-hit/float result mismatch");
     for (bool skill : {false, true})
     {
         float expected = -1234.5f, actual = expected;
@@ -45,7 +52,7 @@ size_t Equivalent(const std::vector<Triangle>& _mesh, const std::vector<Node *>&
         Require(navHit == indexedNavHit && actualId == expectedId && std::bit_cast<uint32_t>(actual) == std::bit_cast<uint32_t>(expected), "nav first-hit/id/float result mismatch");
     }
 
-    return 4;
+    return 5;
 }
 
 struct Mesh

@@ -139,7 +139,7 @@
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
       <WholeProgramOptimization>false</WholeProgramOptimization>
-      <Optimization>Disabled</Optimization>
+      <Optimization>MaxSpeed</Optimization>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -165,6 +165,8 @@
     <ClInclude Include="CViewList.h" />
     <ClInclude Include="Global.h" />
     <ClInclude Include="LobbyDispatcher.h" />
+    <ClInclude Include="VisibilityCells.h" />
+    <ClInclude Include="LobbyHeightQuery.h" />
     <ClInclude Include="CServer.h" />
     <ClInclude Include="CUserMgr.h" />
     <ClInclude Include="enum.h" />

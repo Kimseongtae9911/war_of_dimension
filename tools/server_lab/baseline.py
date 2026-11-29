@@ -55,6 +55,12 @@ def summarize_run(result, metrics=True):
     observer_cpu = samples[-1]['observer_cpu_seconds'] - samples[0]['observer_cpu_seconds']
     summary.update(sample_count=len(samples), sampled_seconds=elapsed, observer_cpu_core_percent=observer_cpu / elapsed * 100,
                    observer_cpu_percent=observer_cpu / elapsed / samples[-1]['logical_processors'] * 100)
+    host_first, host_last = samples[0].get('host_cpu'), samples[-1].get('host_cpu')
+    if host_first and host_last:
+        total = host_last['total_ticks'] - host_first['total_ticks']
+        idle = host_last['idle_ticks'] - host_first['idle_ticks']
+        if total > 0 and 0 <= idle <= total:
+            summary['host_cpu_percent'] = (total - idle) / total * 100
     for role in ('LobbyServer', 'GameServer'):
         if not metrics:
             first = samples[0].get('process_cpu', {}).get(role)
@@ -98,6 +104,9 @@ def summarize_run(result, metrics=True):
             for field in ('native_calls', 'batches', 'frames'):
                 if field in first['send_queue'] and field in last['send_queue']:
                     value['send_' + field + '_per_s'] = (last['send_queue'][field] - first['send_queue'][field]) / seconds
+        if all('pending_bytes' in row.get('send_queue', {}) for row in rows):
+            value['send_pending_bytes_peak'] = max(row['send_queue']['pending_bytes'] for row in rows)
+            value['send_oldest_wait_us_peak'] = max(row['send_queue']['oldest_wait_us'] for row in rows)
         for name in HISTOGRAMS:
             value[name] = histogram_delta(left[name], right[name])
         for name in OPTIONAL_HISTOGRAMS:
@@ -119,7 +128,7 @@ def one_run(output, scenario, clients, seed, metrics=True):
         state = api('/api/run', {'scenario': scenario, 'clients': clients, 'seed': seed})
         deadline = time.monotonic() + 180
         while True:
-            snapshot = api('/api/state')
+            snapshot = api('/api/progress')
             if not snapshot['busy']:
                 break
             if time.monotonic() > deadline:

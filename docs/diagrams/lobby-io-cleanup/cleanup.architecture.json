@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "로비 연결 정리 · 종료 소켓 송신 차단",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1160,
+      550
+    ]
+  },
+  "components": [
+    {
+      "id": "peers",
+      "type": "external",
+      "label": "클라이언트 종료",
+      "sublabel": "일부 또는 동시 연결 정리",
+      "pos": [
+        40,
+        60
+      ],
+      "size": [
+        230,
+        100
+      ]
+    },
+    {
+      "id": "remove",
+      "type": "backend",
+      "label": "DisconnectEx 완료",
+      "sublabel": "핸들 유지 · 전송 중 플래그 해제",
+      "pos": [
+        465,
+        60
+      ],
+      "size": [
+        230,
+        100
+      ]
+    },
+    {
+      "id": "cancel",
+      "type": "backend",
+      "label": "뒤늦은 시야 정리",
+      "sublabel": "연결이 끝난 관찰자에게 REMOVE",
+      "pos": [
+        890,
+        60
+      ],
+      "size": [
+        230,
+        100
+      ]
+    },
+    {
+      "id": "deliver",
+      "type": "messagebus",
+      "label": "WSASend 즉시 실패",
+      "sublabel": "10057 · 연결되지 않은 소켓",
+      "pos": [
+        890,
+        365
+      ],
+      "size": [
+        230,
+        100
+      ]
+    },
+    {
+      "id": "classify",
+      "type": "backend",
+      "label": "원인별 집계",
+      "sublabel": "Send · submission · REMOVE",
+      "pos": [
+        465,
+        365
+      ],
+      "size": [
+        230,
+        100
+      ]
+    },
+    {
+      "id": "expose",
+      "type": "backend",
+      "label": "연결 종료 상태 분리",
+      "sublabel": "재사용 성공 전 송신 거부",
+      "pos": [
+        40,
+        365
+      ],
+      "size": [
+        230,
+        100
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "peers-remove",
+      "from": "peers",
+      "to": "remove",
+      "label": "연결 종료 진행"
+    },
+    {
+      "id": "remove-cancel",
+      "from": "remove",
+      "to": "cancel",
+      "label": "논리 정리와 사이 틈"
+    },
+    {
+      "id": "cancel-deliver",
+      "from": "cancel",
+      "to": "deliver",
+      "label": "기존 검사 통과",
+      "labelDy": 24
+    },
+    {
+      "id": "deliver-classify",
+      "from": "deliver",
+      "to": "classify",
+      "label": "개별 완료 오류"
+    },
+    {
+      "id": "classify-expose",
+      "from": "classify",
+      "to": "expose",
+      "label": "새 거부 계수로 관측"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "원인 분류가 필요한 이유",
+      "items": [
+        "종료된 핸들과 유효한 연결은 서로 다른 상태",
+        "오류 코드·출처·packet type으로 실제 실패 지점 확인"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "소유권과 관측 한계",
+      "items": [
+        "Disconnect 완료 뒤에도 연결 종료 표식 유지",
+        "Accept/Connect 성공 때 해제 · 오류와 거부 수 분리"
+      ]
+    }
+  ]
+}

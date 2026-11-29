@@ -80,6 +80,9 @@ bool CNetworkMgr::Release()
     wod::core::Completion completion;
     while (NetworkRuntime::Get().Stats().m_pending && NetworkRuntime::Get().Poll(completion))
     {
+        for (auto* sent : completion.AdditionalSends())
+            Resource::m_overExPool.push(static_cast<OverlapEx*>(sent));
+
         auto op = completion.m_context->m_operation;
         if (op == wod::core::IoOperation::Send || op == wod::core::IoOperation::Disconnect || op == wod::core::IoOperation::AppEvent)
             Resource::m_overExPool.push(static_cast<OverlapEx*>(completion.m_context));
@@ -110,6 +113,9 @@ void CNetworkMgr::IOCPFunc()
         wod::core::Completion completion;
         while (NetworkRuntime::Get().Poll(completion))
         {
+            for (auto* sent : completion.AdditionalSends())
+                Resource::m_overExPool.push(static_cast<OverlapEx*>(sent));
+
             auto* over = static_cast<OverlapEx*>(completion.m_context);
             const auto operation = over->m_operation;
             if (m_stopping.load() || NetworkRuntime::Get().IsStopping())
@@ -178,16 +184,18 @@ void CNetworkMgr::TimerFunc()
         {
             if (m_timerQueue.empty())
             {
-                m_timerReady.wait(lock, [this] {
-                    return m_stopping.load() || !m_timerQueue.empty();
-                });
+                lock.unlock();
+                m_timerReady.Wait();
+                lock.lock();
                 continue;
             }
 
             const auto deadline = m_timerQueue.top().m_wakeUpTime;
             if (deadline > std::chrono::steady_clock::now())
             {
-                m_timerReady.wait_until(lock, deadline);
+                lock.unlock();
+                m_timerReady.Wait(deadline);
+                lock.lock();
                 continue;
             }
 
@@ -215,20 +223,23 @@ void CNetworkMgr::PrepareStop()
         m_stopping.store(true);
     }
 
-    m_timerReady.notify_all();
+    m_timerReady.Notify();
 }
 
 bool CNetworkMgr::RegisterEvent(TIMER_EVENT _event)
 {
+    bool earlier;
     {
         std::lock_guard lock(m_timerMutex);
         if (m_stopping.load())
             return false;
 
+        earlier = m_timerQueue.empty() || _event.m_wakeUpTime < m_timerQueue.top().m_wakeUpTime;
         m_timerQueue.push(std::move(_event));
     }
 
-    m_timerReady.notify_one();
+    if (earlier)
+        m_timerReady.Notify();
 
     return true;
 }

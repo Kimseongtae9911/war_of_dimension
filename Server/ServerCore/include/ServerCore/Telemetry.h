@@ -29,6 +29,8 @@ class TelemetryReporter
     std::condition_variable m_ready;
     bool m_stopping = false;
     uint64_t m_sequence = 0, m_startedMs = 0;
+    uint64_t m_replaceFailures = 0;
+    DWORD m_replaceError = 0;
     std::chrono::steady_clock::time_point m_start;
 };
 }

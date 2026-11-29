@@ -39,10 +39,6 @@ void CClient::Initialize(const SOCKET& _socket)
     m_stateLock.lock();
     m_state = CL_STATE::ST_ALLOC;
     m_stateLock.unlock();
-
-    m_sectionX = static_cast<int>((m_transform->GetPos().m_x + (WORLD_WIDTH / 2)) / (WORLD_WIDTH / SECTION_NUM));
-    m_sectionZ = static_cast<int>((m_transform->GetPos().m_z + (WORLD_HEIGHT / 2)) / (WORLD_HEIGHT / SECTION_NUM));
-    GameUtil::RegisterClientToSection(m_sectionX, m_sectionZ, static_cast<int>(_socket));
 }
 
 CClient::SessionRef CClient::GetTransportSession() const
@@ -117,19 +113,8 @@ void CClient::Move(bool _broadcast)
         m_transform->Move(moveShift, height);
     }
 
-    vec3 newPos = m_transform->GetPos();
-
-    //Update Section
-    int sectionX = static_cast<int>((newPos.m_x + (WORLD_WIDTH / 2)) / (WORLD_WIDTH / SECTION_NUM));
-    int sectionZ = static_cast<int>((newPos.m_z + (WORLD_HEIGHT / 2)) / (WORLD_HEIGHT / SECTION_NUM));
-    if (m_sectionX != sectionX || m_sectionZ != sectionZ)
-    {
-        int beforeX = m_sectionX;
-        int beforeZ = m_sectionZ;
-        m_sectionX = sectionX;
-        m_sectionZ = sectionZ;
-        GameUtil::UpdateSection(m_socketID, beforeX, beforeZ, m_sectionX, m_sectionZ);
-    }
+    // 입력 직후의 이동도 셀 소속에 반영한다. 시야 갱신 요청은 기존 주기에서 모은다.
+    CUserMgr::GetInstance()->UpdateVisibilityPosition(this);
 
     if (_broadcast)
     {
@@ -147,11 +132,6 @@ bool CClient::Reset()
 
         m_viewList->ClearViewList();
 
-        if (m_sectionX >= 0 && m_sectionX < SECTION_NUM && m_sectionZ >= 0 && m_sectionZ < SECTION_NUM)
-            GameUtil::RemoveClientFromSection(m_sectionX, m_sectionZ, m_socketID);
-
-        m_sectionX = -1;
-        m_sectionZ = -1;
         m_socketID = -1;
         m_packetSender->GetSession()->Invalidate();
         m_packetSender->Reset();
@@ -186,12 +166,10 @@ void CClient::ProcessUpdate(bool _isDummy)
 
 void CClient::PublishMovement()
 {
-    m_packetSender->SendMovePacket(m_id, m_transform->GetPos(), m_transform->GetDir());
     if (m_isDummy)
         m_packetSender->SendDummyMovePacket(m_id, m_transform->GetPos(), m_transform->GetDir());
 
-    wod::core::TickProfile::Scope view(wod::core::TickProfile::Stage::LobbyView);
-    m_viewList->CheckViewList(m_channel, m_socketID, m_id);
+    CUserMgr::GetInstance()->QueueVisibilityUpdate(this);
 }
 
 void CClient::ApplyMovementInput(char _direction)

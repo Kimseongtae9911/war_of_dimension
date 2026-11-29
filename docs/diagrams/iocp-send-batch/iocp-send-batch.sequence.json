@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "IOCP 송신 배치 완료와 객체 회수",
+    "viewBox": [
+      1040,
+      670
+    ],
+    "quality_profile": "showcase",
+    "column_fit": "spread"
+  },
+  "participants": [
+    {
+      "id": "winsock",
+      "type": "external",
+      "label": "Winsock",
+      "sublabel": "겹친 송신 I/O"
+    },
+    {
+      "id": "core",
+      "type": "backend",
+      "label": "IocpService",
+      "sublabel": "배치와 pending 관리"
+    },
+    {
+      "id": "worker",
+      "type": "backend",
+      "label": "I/O worker",
+      "sublabel": "같은 Poll 결과 처리"
+    },
+    {
+      "id": "pool",
+      "type": "backend",
+      "label": "Over_Ex 풀",
+      "sublabel": "작업 객체 재사용"
+    }
+  ],
+  "segments": [
+    {
+      "from": 150,
+      "to": 284,
+      "label": "송신 발행과 native 완료"
+    },
+    {
+      "from": 320,
+      "to": 540,
+      "label": "최종 완료와 풀 반환"
+    }
+  ],
+  "messages": [
+    {
+      "from": "core",
+      "to": "winsock",
+      "y": 181,
+      "label": "WSASend · A, B, C",
+      "variant": "emphasis"
+    },
+    {
+      "from": "winsock",
+      "to": "core",
+      "y": 250,
+      "label": "A의 I/O 완료",
+      "variant": "return"
+    },
+    {
+      "from": "core",
+      "to": "worker",
+      "y": 371,
+      "label": "Poll 결과 · A, B, C",
+      "variant": "emphasis"
+    },
+    {
+      "from": "worker",
+      "to": "pool",
+      "y": 474,
+      "label": "A, B, C 반환",
+      "variant": "emphasis"
+    }
+  ],
+  "activations": [
+    {
+      "participant": "winsock",
+      "from": 175,
+      "to": 256,
+      "type": "backend"
+    },
+    {
+      "participant": "core",
+      "from": 244,
+      "to": 377,
+      "type": "backend"
+    },
+    {
+      "participant": "worker",
+      "from": 365,
+      "to": 480,
+      "type": "backend"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "배치 완료",
+      "items": [
+        "같은 소켓의 각 IoContext를 완료로 처리",
+        "추가 IOCP 게시 및 후속 Poll 제거"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "부분 송신",
+      "items": [
+        "남은 범위를 재발행하고 객체 수명을 유지",
+        "전체 완료 또는 최종 오류 뒤에 반환"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "소유권",
+      "items": [
+        "코어 잠금에서 pending 정리",
+        "연결 실행권을 유지한 채 worker가 풀에 반환"
+      ]
+    }
+  ]
+}

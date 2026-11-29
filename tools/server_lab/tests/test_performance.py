@@ -83,6 +83,17 @@ class PerformanceContracts(unittest.TestCase):
         self.assertEqual(network['max_socket_send_queue_peak'], 8)
         self.assertEqual(network['send_native_calls_per_s'], 2)
         self.assertEqual(network['send_frames_per_s'], 5)
+        enriched = copy.deepcopy(observed)
+        for sample in enriched['samples']:
+            sample['host_cpu'] = {'total_ticks': sample['timestamp_ms'] * 10000, 'idle_ticks': sample['timestamp_ms'] * 4000}
+            for row in sample['servers']:
+                row['send_queue'].update(pending_bytes=row['sequence'] * 256, oldest_wait_us=row['sequence'] * 100)
+                row['performance']['send_wait_us'] = histogram(4, row['sequence'] * 10)
+        enriched_report = summarize_run(enriched)
+        self.assertEqual(enriched_report['host_cpu_percent'], 60)
+        self.assertEqual(enriched_report['servers']['LobbyServer']['send_pending_bytes_peak'], 768)
+        self.assertEqual(enriched_report['servers']['LobbyServer']['send_oldest_wait_us_peak'], 300)
+        self.assertEqual(enriched_report['servers']['LobbyServer']['send_wait_us']['p99_us_upper'], 8)
         stale = copy.deepcopy(result)
         stale['samples'][2]['servers'][0]['status'] = 'stale'
         self.assertIn('stale', summarize_run(stale)['measurement_error'])

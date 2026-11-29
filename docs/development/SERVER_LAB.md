@@ -222,7 +222,7 @@ monitor는 서버 내부 match ID를 runner 그룹 번호로 간주하지 않는
 ### 로비 이동 예약 (2026-10-13)
 
 로비는 유저별 타이머 예약/갱신 대기 하나를 유지하고, 실행 완료 후 15ms 뒤 다음 작업을 예약한다.
-타이머는 기존 유저 FIFO에만 작업을 추가하며 단일 로직 worker와 패킷 순서를 유지한다.
+타이머는 기존 유저 FIFO에만 작업을 추가한다. 현재 채널별 직렬 큐·공통 worker pool에서 유저 입력 순서와 채널 실행 소유권을 유지한다.
 `SC_MOVE_PLAYER`의 필드·크기는 유지한다. 본인에게 입력 처리 시 좌표/새 방향을 보내고, 정지 방향0도 보낸다.
 주변 유저에게는 예약 갱신에서 최신 상태만 전달한다. 과부하에서 실제 갱신이 늦어지며 66.7Hz를 보장하지 않는다.
 초기 입력부터 방향을 정규화한 목표 속도(현재 최대10 units/s)를 사용한다. 이전 갱신당 속도 누적과 감속은 로비에서 제거했다.
@@ -234,6 +234,29 @@ monitor는 서버 내부 match ID를 runner 그룹 번호로 간주하지 않는
 `lobby_movement_gap_us`는 broadcast Move 직전의 적분 시각 차이며 입력 처리의 중간 적분 뒤에는 짧아질 수 있다.
 `tick_delay_us`는 그 차이에서 현재15ms를 뺀 0 이상 값이다. 이전1ms 목표의 값과 직접 비교하지 않는다.
 실제 송신/화면 갱신 간격·본인 정지 응답 시간과 구분한다. 상세 구현·측정은 [이동 보고서](LOBBY_MOVEMENT.md)를 참조한다.
+
+### 로비 이동의 묶음 제출·주변 최종 정지 검사 (2026-10-22)
+
+현재 로비의 주기 본인·주변 이동 통지는 수신자별 기존 frame과 시간 보정을 준비해 `SendMany`로 함께 제출한다. WSASend native 배치와 구분하며 wire 형식·15ms 단일 예약은 유지한다. 입력에 대한 본인 즉시 응답·방향0·ADD/REMOVE·기타 일반 패킷은 병합 경계다. 같은 연결·객체 key의 미제출 이동만 최신 값으로 대체하고 이미 native batch에 들어간 버퍼는 변경하지 않는다. 일반 패킷을 포함한 전체 큐의 bytes 상한을 구현한 것은 아니다.
+
+원시 서버 snapshot의 `send_queue`에 선택 누적 값 `submissions`·`submit_locks`·`coalesced`가 추가된다. 유효 논리 송신 시도(병합 포함)·제출 잠금 획득·최신 값으로 대체된 미제출 후보의 수이며 프로세스 재시작 시0이다. schema1의 추가 선택 필드로 `/api/state`와 저장 결과에 전달한다. 구버전 누락을0으로 채우지 않는다. 기존 frames/batches/native_calls·성공한 bytes와 구분한다. 기존 count/max_socket_count는 OS에 제출했거나 대기 중인 context 수이며 병합된 후보는 포함하지 않는다.
+
+`perf-lobby-load`는 기존 perf-lobby와 동일한 입력/워밍업/측정 구간 뒤 다음을 더 검사한다. 격리된 새 로비·계측ON이 전제다.
+
+- 마지막 정지 입력 후 실제 입력 처리 수가 발행 수 이상이고, pending_packets/count와 send_queue/count가0인 서로 다른 reporter3표본을20초 한도에서 확인한다.
+- 모든 더미 자신의 최종 방향0을 확인하고, 같은 실제 채널·최종3D 거리30 이내 이웃의 좌표/방향을 본인 수신값과 대조한다. 중간 이동 frame 각각의 ACK는 아니다.
+- 신규 `performance.verify_nearby`는 bool이며 true이면 `settle_s`가 필요하다. timeout·재시작·계측 누락과 불일치는 실패로 보존한다.
+
+```powershell
+python scripts/Measure-LobbyMovementLoad.py capture --stage before --output artifacts/logs/<새 경로>/before
+# 최적화 구현·Release 빌드·기능 검사 후
+python scripts/Measure-LobbyMovementLoad.py capture --stage after --output artifacts/logs/<새 경로>/after
+python scripts/Measure-LobbyMovementLoad.py compare --before artifacts/logs/<새 경로>/before --after artifacts/logs/<새 경로>/after --output artifacts/logs/<새 경로>/comparison --distributions 4x32 1x128 4x64 --repeats 5
+```
+
+비교 도구는 보존한 before/after EXE를 교대 배치하고 매회 재시작한다. 동일한 현재 도구·시나리오·데이터·worker4·seed·분포·계측으로 실행하며 각 manifest와 공통 tool-snapshot을 보존한다. `--profile`은 별도 비용 진단, `--disable-metrics`는 기존 perf-lobby의 계측OFF CPU 대조이며 대기/송신/주변 최종 좌표 판정은 제공하지 않는다. 기능/종료 실패·발행 p99>250ms·관측기0.9코어 이상이면 후속 증원을 중단한다. 정상 종료 후 기본 실행 파일은 after로 복구한다. [측정 보고서](LOBBY_MOVEMENT_LOAD.md)와 [구현 선택 이유](../diagrams/lobby-movement-load/README.md)를 참조한다.
+
+현재 Peer 수신은 최대64KiB TCP chunk를 frame으로 분리하고 미완성 frame 하나를 다음 read로 이월한다. 프레임 길이/유한 플레이어 좌표 검사·수신 byte/packet 계수와32frame마다 실행권 양보는 유지한다. 기준 반복 CLI는 `/api/progress`만 주기 조회하며 실제 계측은 별도 collector의1초 표본과 저장 결과를 사용한다. 이번 보고서는128명 두 분포의 기존 수신기5페어와256명의 새 수신기/compact 조회2페어를 분리한다. 각 행 안의 전후 도구는 동일하지만 다른 행의 절대 수치를 같은 도구의 확장 곡선으로 해석하지 않는다.
 
 실제 로컬 소켓 회귀:
 
@@ -419,3 +442,52 @@ python tools/server_lab/terrain_audit.py Server/Game_Server/Resource/NavMeshData
 ```
 
 분류는 겹칠 수 있고 double 기하 진단이므로 서버 float 전역 후보와 개수가 다를 수 있다. 크기가 다르거나 수직이라는 이유만으로 불필요한 면으로 판정하지 않는다. 기존 OBJ에는 원본 오브젝트 이름이 없지만, 원본 Unity 프로젝트 없이도 연결 영역을 직접 검토하여 제외 대상을 지정할 수 있다. [캐시 실측·품질 진단](TERRAIN_CACHE.md)을 참조한다.
+
+## 로비 Cell 시야 배치 관측 (2026-10-22 후속)
+
+현재 로비 시야는 채널별 Cell30·dirty 배치로 셀 간 쌍을 직접 순회하고3D 거리30을 판정한다. 추가 타이머 없이 채널 큐의 후속 작업 하나에 변경 유저를 모으며 이동 적분·본인 입력 ACK·최종 정지 wire는 유지한다. 같은 셀/셀 쌍 전체에 무조건 방송하지 않고 플레이어별 실제 시야를 유지한다. [현재 셀 쌍 처리의 설계·비용·검증](../diagrams/lobby-cell-process/README.md)을 따른다.
+
+`/api/state`와 저장 JSON의 `servers[].admission.visibility`(서버 raw JSON은 `content.visibility`)에서 `cell_size`, 누적 `batches/players/cell_queries/candidates/pair_checks`를 조회한다. `players`는 dirty 처리 수 누적이고 동접이 아니다. `candidates`는 dirty 유저마다 자기 자신을 포함한 주변 Cell 인원수를 더한 **논리 후보 수**다. 새 구현은 해당 목록을 생성/방문하지 않고 구간 크기의 곱으로 같은 값을 산출하므로 실제 루프 횟수로 해석하지 않는다. `pair_checks`는 기존 시야 중 이웃 셀 밖 쌍의 정리와 Cell 내부/이웃 쌍의 실제 UpdatePair 호출 수다. 실행 instance가 바뀌면 계수도 초기화된다. 이전 서버에 키가 없으면 미지원으로 구분하고0으로 보정하지 않는다. reporter는 원자 계수만 읽는다. 별도 UI 그래프는 추가하지 않았다.
+
+```powershell
+$state = Invoke-RestMethod http://127.0.0.1:8790/api/state
+($state.servers | Where-Object role -eq 'LobbyServer').admission.visibility
+```
+
+Cell 배치 이후 `TickProfile.lobby_view`는 Move frame 밖의 독립 flush Frame에 귀속된다. 과거 per-player frame의 profile 합계/호출 수와 섞어 개선율을 계산하지 않는다. 현재 [LOBBY_MOVEMENT_LOAD](LOBBY_MOVEMENT_LOAD.html)는 Cell 직전/이후 교대30회이며 기존 송신 개선은 [INITIAL](LOBBY_MOVEMENT_LOAD_INITIAL.html)로 보존했다. 밀집 조건의 CPU 절감은 확인되지 않았고1x128 대기 감소와 CPU/송신 비용 증가를 함께 기록했다.
+
+## 연결 정리 오류 조회·재현 (2026-10-23)
+
+`/api/state`의 `servers[].io_error_details`와 각 run의 저장 서버 snapshot에서 오류 code/operation/origin/frame_type/teardown/service_stopping/count/first_epoch_ms/last_epoch_ms를 확인한다. 최대64조합과 overflow로 상한이 있으며 count 합+overflow가 기존 io_errors다. origin은 native/submission/queued_cancel/batch_fanout/local_rule이다. 취소 완료와 native 오류 건수를 같은 것으로 해석하지 않는다. 키가 없는 구버전은 미지원이다.
+
+`send_queue.rejected_ended`는 native disconnect가 끝난 뒤 재사용 대기 중인 종료 연결로 들어와 OS 제출 전에 거부된 Send다. 진행 중 disconnect에서 기존 검사로 거부된 요청은 포함하지 않는다. 오류를 숨기기 위해 io_errors에서 빼는 계수가 아니다. teardown은 전달 시점의 로컬 종료 상태이며 원격 종료 시작 시각과 다를 수 있다.
+
+```powershell
+$state = Invoke-RestMethod http://127.0.0.1:8790/api/state
+($state.servers | Where-Object role -eq 'LobbyServer').io_error_details
+($state.servers | Where-Object role -eq 'LobbyServer').send_queue.rejected_ended
+python tools/server_lab/tests/lobby_cleanup.py --mode one-leave --output artifacts/logs/cleanup-one
+python tools/server_lab/tests/lobby_cleanup.py --mode bulk-close --output artifacts/logs/cleanup-bulk
+```
+
+DB 없는 서버·worker4로 실행한다. one-leave는8명 중1명 퇴장과7명 REMOVE, bulk-close는4채널×32명의 동시 종료를 검사한다. 전후3개 clean reporter 표본·상세 오류 count 합·overflow0·소유권/작업 실패0을 확인한다. 프레임 header 외의 수신 payload나 사용자 이름을 기록하지 않는다. 소유 프로세스는 정상 중지하고 pending/sockets/leased=0을 확인한다. [수명 설계·10057 원인과 수정 전후](../diagrams/lobby-io-cleanup/README.md)를 참조한다. Cell30회 성능 수치와 이후 상세 계측/종료 상태 수정의 빌드를 구분한다.
+
+## 로비 송신 지연 추가 지표와 native 수신 검사
+
+- `performance.send_wait_us`: context enqueue→최초 native batch 포함까지의 누적 histogram. 부분 전송 재시도는 중복 집계하지 않는다. 네트워크 RTT·원격 수신 완료 시간이 아니다. 기존 histogram과 같이 실행 구간의 counter 차이에서 p99 bucket 상한을 계산한다.
+- `send_queue.pending_bytes`: 완료되지 않은 context의 전체 payload 합계. active/부분 송신 context도 전체 길이로 포함하므로 남은 bytes나 순수 대기열 크기와 구분한다. `oldest_wait_us`는 native active batch 밖의 가장 오래된 context 대기다. `frames`는 context 수로, 패킷 결합 뒤 protocol frame 수와 다르다.
+- `telemetry_export.replace_failures/last_error`: 파일 교체 실패 시도 누계/마지막 Windows 오류. 공유/접근 오류에만 최대3회 추가 재시도하며 회복 뒤에도 과거 오류를 유지한다. reporter가 기록한 과거 시도 결과이므로 방금 발행 중인 시도는 다음 snapshot에 반영된다.
+- `host_cpu_percent`: Windows GetSystemTimes의 구간 delta로 계산한 전체 PC CPU. observer CPU는 한 코어 기준, 서버 CPU는 전체 논리 코어 기준이다.
+- `admission.high_resolution_timer`: 고해상도 timer 실제 생성 여부. 미지원 시 일반 waitable timer로 돌아간다.
+- `admission.terrain_index.height_query_bytes`: 로비 정적 height 질의 배열의 capacity bytes. 전체 terrain 메모리와 구분한다.
+
+headless 로비 성능 검사에는 선택적으로 C++ 이동 frame decoder를 사용한다:
+
+```powershell
+./scripts/Build-ServerLabDecoder.ps1
+python -m unittest discover -s tools/server_lab/tests -p test_native_moves.py
+```
+
+Release DLL은 `artifacts/bin/Release/ServerLabDecoder/ServerLabDecoder.dll`에 생성한다. 없으면 기존 Python 경로를 사용하고, 있으면 ABI를 확인한다. 결과 peer의 `native_move_decoder`로 활성 여부를 확인한다. 순수 Python과 native 결과를 서버 전후 비교에 섞지 말고 동일 DLL hash를 양쪽에 고정한다. 이동 frame32개마다 event loop에 양보하며 모든 이동 frame의 길이/좌표 유한성/sequence/최신 payload·본인 이동 거리·최종 정지를 검사한다. GUI·게임·다른 패킷·범위 밖 ID는 기존 경로다. 입력 시나리오/패킷 형식은 동일하다.
+
+실제 느린 수신자 검사는 `tools/server_lab/tests/lobby_backpressure.py`, 파일 교체 오류 회복 검사는 `tools/server_lab/tests/lobby_telemetry.py`에 있다. 전용 LOCAL_TEST 프로세스·별도 metrics 경로에서 수행한다. 생성기 한계·오류는 결과에 보존하고 최대 동접으로 해석하지 않는다.

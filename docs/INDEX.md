@@ -13,6 +13,14 @@
 | 캐시 적용 후 동접 증가·게임 tick/로비 패킷 병목·반복 경계 | [HTML 측정 보고서](development/SERVER_CAPACITY.html), [수치·원인·재현 근거](development/SERVER_CAPACITY.md), [동접 탐색 흐름도](diagrams/server-capacity/README.md) |
 | 로비 단일 채널·지형 검색 비용·처리량 전후 비교 | [HTML 보고서](development/LOBBY_THROUGHPUT.html), [실측·검증 근거](development/LOBBY_THROUGHPUT.md), [검색 흐름도](diagrams/lobby-throughput/README.md) |
 | 로비 이동 단일 예약·최종 정지·타이머 대기·전후 부하 | [HTML 보고서](development/LOBBY_MOVEMENT.html), [실측·검증 근거](development/LOBBY_MOVEMENT.md), [예약 흐름도](diagrams/lobby-movement/README.md) |
+| 로비 이동 조회·Cell 시야 배치·시야 소유권/잠금 제거·송신 병합·전후 비교 | [HTML 개선 보고서](development/LOBBY_MOVEMENT_LOAD.html), [실측·검증 근거](development/LOBBY_MOVEMENT_LOAD.md), [설계 선택 이유와 구현도](diagrams/lobby-movement-load/README.md) |
+| Cell 전후 동일 조건30회·연결 정리10057 원인/종료 소켓 재사용 수명 수정 | [결과·비용 비교](development/LOBBY_MOVEMENT_LOAD.html), [정리 오류 설계·재현](diagrams/lobby-io-cleanup/README.md), [이전 송신 개선 보고서](development/LOBBY_MOVEMENT_LOAD_INITIAL.html) |
+| 송신 시작 대기·4KiB 결합·정밀 예약·높이 배열·Release 설정·채널 확장·기술별 실제 코드 설명 | [기술별 탭 보고서](development/LOBBY_SEND_LATENCY.html), [실측·검증 근거](development/LOBBY_SEND_LATENCY.md), [설계 이유·소유권](diagrams/lobby-send-latency/README.md) |
+| 채널당200명 고정·채널 수 확대·입력 꼬리 지연과 증원 중단 | [HTML 측정 보고서](development/LOBBY_CHANNEL_200.html), [조건·재현·한계](development/LOBBY_CHANNEL_200.md), [실행별 수치·hash](development/evidence/lobby-channel-200-20261102/result.json) |
+| 채널당100명 재측정·채널 수 확대·200명 자료 보존 | [HTML 측정 보고서](development/LOBBY_CHANNEL_100.html), [조건·재현·한계](development/LOBBY_CHANNEL_100.md), [실행별 수치·hash](development/evidence/lobby-channel-100-20261102/result.json) |
+| IOCP 송신 배치의 추가 통지 제거·채널당100명 4채널 전후 비교 | [HTML 실측 보고서](development/LOBBY_SEND_BATCH_COMPLETION.html), [실행별 근거](development/evidence/lobby-send-batch-20261129/result.json), [완료 순서도와 소유권](diagrams/iocp-send-batch/README.md) |
+| Cell 후속: 셀 쌍 직접 순회·관찰자 참조 재사용·동일 조건 재측정 | [후속 개선 보고서](development/LOBBY_CELL_PROCESS.html), [현재 설계·소유권](diagrams/lobby-cell-process/README.md), [확대 흐름도](diagrams/lobby-cell-process/process.html) |
+| 기존 전체 조회와 Cell 처리의 공간·dirty·쌍 판정·개인 시야 시각 비교 | [그림 중심 HTML 보고서](development/LOBBY_CELL_EXPLAIN.html), [확대 비교도](diagrams/lobby-cell-comparison/comparison.html), [설계 이유·코드 근거](diagrams/lobby-cell-comparison/README.md) |
 | 로비 채널 병렬화 전 공유 데이터·수명·기존 제거 결함 | [동시성 검토·검증 계획](development/LOBBY_CHANNEL_CONCURRENCY.md), [미구현 소유권 제안도](diagrams/lobby-channel-parallelism/README.md) |
 | 로비 세션 작업 큐·채널 직렬 큐·공통 worker·전역 barrier·밀집 재측정 | [수정 전후 보고서](development/LOBBY_CHANNEL_PARALLELISM.html), [설계 선택 이유](development/LOBBY_CHANNEL_PARALLELISM.md#설계-선택-이유), [구현·계측·검증](development/LOBBY_CHANNEL_PARALLELISM.md), [구현 구조도](diagrams/lobby-channel-parallelism/implementation.html) |
 | JobQueue 개선 전 처리량·공정성·개선 방향 | [기준 측정/검토](development/JOBQUEUE_BASELINE.md), [측정 구조도](diagrams/jobqueue-baseline/README.md) |
@@ -20,7 +28,7 @@
 | 로비 패킷 기아·게임 응답 적체 원인·FIFO/전송 배치·전후 성능 | [HTML 요약 보고서](development/JOBQUEUE_IMPROVEMENT.html), [상세 실측·검증 근거](development/JOBQUEUE_IMPROVEMENT.md), [개선 흐름도](diagrams/jobqueue-improvement/README.md) |
 | 과거 JobQueue 후보·추가 처리량 비교 (후보 제외) | [HTML 요약 보고서](development/JOBQUEUE_THROUGHPUT.html), [상세 실측·검증 근거](development/JOBQUEUE_THROUGHPUT.md), [소유권 흐름도](diagrams/jobqueue-throughput/README.md) |
 | 과거 JobQueue 성능 악화 조사·교차 측정 (도구 보관) | [HTML 조사 보고서](development/JOBQUEUE_REGRESSION.html), [상세 실측·검증 한계](development/JOBQUEUE_REGRESSION.md), [측정 도구 흐름도](diagrams/jobqueue-regression/README.md) |
-| IOCP Poll 책임 분리·m_deferred·배치/개별 완료 | [코드 근거와 흐름도](diagrams/iocp-completion-only/README.md) |
+| IOCP Poll 책임 분리·m_deferred·이전 배치 완료 방식 | [이전 코드 근거와 흐름도](diagrams/iocp-completion-only/README.md) |
 | 게임 tick 로직·이동/지형/NPC/송신의 wall·CPU cycle 분석 | [HTML 분석 보고서](development/GAME_TICK_PROFILE.html), [실제 측정 근거](development/GAME_TICK_PROFILE.md), [계측 계약/도구](development/SERVER_LAB.md#게임-tick-구간별-비용-분석), [계측 흐름도](diagrams/game-tick-profile/README.md) |
 | NavMesh·HeightMesh 공간 검색·판정 호환성과 전후 성능 | [HTML 개선 보고서](development/TERRAIN_SPATIAL_INDEX.html), [실측·검증 근거](development/TERRAIN_SPATIAL_INDEX.md), [공간 검색 흐름도](diagrams/terrain-spatial-index/README.md) |
 | 지형 정적 계산 캐시·Unity 메시 품질 진단 | [HTML 보고서](development/TERRAIN_CACHE.html), [실측·품질 근거](development/TERRAIN_CACHE.md), [캐시 흐름도](diagrams/terrain-cache/README.md) |

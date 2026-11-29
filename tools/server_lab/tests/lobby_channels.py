@@ -10,7 +10,7 @@ import struct
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from protocol import CONSTANTS, packet, unpack
+from protocol import CONSTANTS, TYPES, packet, unpack
 from runner import RunState, SCENARIOS, load_scenario
 from lobby_movement import ObservedPeer
 
@@ -56,6 +56,50 @@ async def exercise():
         await channel(peers[0], 1, False)
         await channel(peers[0], 0)
         rows.append({'case': 'negative-upper-full-same-channel', 'passed': True})
+
+        # GetView가 빌린 참조일 때도 회전/외형 방송은 소유 채널의 이웃에게만 전달되어야 한다.
+        assert TYPES['CS_ROTATE_PACKET']['size'] == struct.calcsize('<BB6f')
+        assert TYPES['CS_CUSTOMIZE_PACKET']['size'] == struct.calcsize('<BB56s')
+        for group in (0, 1):
+            sender = peers[group * 4]
+            same = peers[group * 4:(group + 1) * 4]
+            outside = [peer for peer in peers if peer not in same]
+            model = unpack('SC_LOGIN_INFO', await sender.expect('SC_LOGIN_INFO'))[4]
+            marks = {peer: peer.sequence for peer in peers}
+            basis = (0., 0., 1., 1., 0., 0.)
+            sender.writer.write(packet('CS_MOVE', 2, 0)
+                                + struct.pack('<BB6f', 26, CONSTANTS['CS_ROTATE'], *basis)
+                                + struct.pack('<BB56s', 58, CONSTANTS['CS_CUSTOMIZE'], model)
+                                + packet('CS_MOVE', 0, 0))
+            await sender.writer.drain()
+            for peer in same:
+                if peer is not sender:
+                    body = await peer.expect('SC_ROTATE_PLAYER', marks[peer])
+                    assert unpack('SC_ROTATE_PLAYER', body) == (sender.player_id, *basis)
+                body = await peer.expect('SC_MODEL_CUSTOMIZE', marks[peer])
+                assert body == struct.pack('<i56s', sender.player_id, model)
+            for peer in outside:
+                # 대상 방송이 끝난 뒤 후속 ACK까지 읽어 관찰 대기 시간에 의존하지 않는다.
+                marker = peer.sequence
+                await peer.send('CS_MOVE', 0, 0)
+                await peer.expect('SC_MOVE_PLAYER', marker, lambda body: unpack('SC_MOVE_PLAYER', body)[0] == peer.player_id)
+                assert not any(seq > marks[peer] and kind in (CONSTANTS['SC_ROTATE_PLAYER'], CONSTANTS['SC_MODEL_CUSTOMIZE'])
+                               for seq, kind, _ in peer.history), '다른 채널에 시야 방송 유출'
+        rows.append({'case': 'borrowed-view-rotation-customize-channel-isolation', 'channels': 2, 'recipients_each': 4})
+
+        waiting, neighbor = peers[0], peers[1]
+        marker = neighbor.sequence
+        await waiting.send('CS_MATCH', True, 0, 0)
+        ack = waiting.sequence
+        await waiting.send('CS_MOVE', 0, 0)
+        await waiting.expect('SC_MOVE_PLAYER', ack, lambda body: unpack('SC_MOVE_PLAYER', body)[0] == waiting.player_id)
+        await neighbor.expect('SC_MOVE_PLAYER', marker, lambda body: unpack('SC_MOVE_PLAYER', body)[0] == waiting.player_id)
+        assert waiting.player_id not in removals(neighbor, marker), '매칭 대기자를 로비 시야에서 제거함'
+        await waiting.send('CS_MATCH', False, 0, 0)
+        ack = waiting.sequence
+        await waiting.send('CS_MOVE', 0, 0)
+        await waiting.expect('SC_MOVE_PLAYER', ack, lambda body: unpack('SC_MOVE_PLAYER', body)[0] == waiting.player_id)
+        rows.append({'case': 'matching-wait-retains-lobby-visibility', 'passed': True})
 
         observer, departed = peers[0], peers[3]
         await observer.expect('SC_ADD_PLAYER')

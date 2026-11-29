@@ -109,6 +109,27 @@ class Wire(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(peer['receive_error_phase'], 'setup')
             self.assertIn('receive_error_port', peer)
 
+    async def test_receive_counters_and_nonfinite_move(self):
+        login = protocol.packet('SC_LOGIN_INFO', 7, 1, 2, 3, bytes(56))
+        move = protocol.packet('SC_MOVE_PLAYER', 7, 1, 2, 3, 0, 1)
+        async def valid(_reader, writer):
+            writer.write(move + login)
+            await writer.drain()
+            writer.close()
+            await writer.wait_closed()
+        await self.exchange(valid)
+        self.assertEqual(self.state.counters['received_packets'], 2)
+        self.assertEqual(self.state.counters['received_bytes'], len(move) + len(login))
+        for invalid in (float('nan'), float('inf'), float('-inf')):
+            async def responder(_reader, writer):
+                writer.write(protocol.packet('SC_MOVE_PLAYER', 7, invalid, 2, 3, 0, 1))
+                await writer.drain()
+                writer.close()
+                await writer.wait_closed()
+            with self.assertRaises(ConnectionError):
+                await self.exchange(responder)
+            self.assertIn('유효하지 않은 서버 위치', self.state.snapshot()['peers'][0]['receive_error'])
+
     async def test_movement_flood_keeps_control_response(self):
         async def responder(reader, writer):
             move = protocol.packet('SC_MOVE_PLAYER', 0, 1, 2, 3, 1, 0)

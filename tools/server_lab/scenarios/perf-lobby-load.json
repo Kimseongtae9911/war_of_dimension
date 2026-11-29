@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "name": "로비 이동 부하 · 주변 최종 정지·대기열 정리",
+  "description": "기존 perf-lobby와 같은 5초 워밍업·20초 측정·250ms 입력. 격리된 새 로비에서 마지막 입력과 송신 대기열 정리, 같은 채널의 가까운 모든 유저의 정지 좌표를 검사합니다.",
+  "setup": "lobby",
+  "clients": 4,
+  "timeout_s": 10,
+  "performance": {"warmup_s": 5, "duration_s": 20, "interval_s": 0.25, "settle_s": 20, "verify_nearby": true}
+}

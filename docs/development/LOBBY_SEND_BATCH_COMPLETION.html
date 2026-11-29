@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>로비 IOCP 송신 배치 완료 개선</title>
+<style>
+:root {color-scheme:light; --ink:#14263b; --muted:#48627a; --accent:#00766b; --blue:#2e5a90; --edge:#d3e0e8; --paper:#fff; font-family:'Malgun Gothic','Apple SD Gothic Neo',system-ui,sans-serif}
+* {box-sizing:border-box} body {margin:0;background:#f2f6f9;color:var(--ink);line-height:1.65}
+main {width:min(1120px,100% - 40px);margin:0 auto;padding:42px 0 62px}
+header {border-top:5px solid var(--accent);padding-top:23px}
+h1,h2,h3 {line-height:1.32;margin:0 0 12px;letter-spacing:-.035em}
+h1 {font-size:clamp(26px,4vw,46px)} h2 {font-size:clamp(21px,3vw,28px)} h3 {font-size:18px}
+p {margin:8px 0 13px;overflow-wrap:anywhere} a {color:#115b8c;text-underline-offset:.2em}
+.date,small,.note,figcaption {color:var(--muted);font-size:.91rem} .lead {font-size:1.13rem;word-break:keep-all}
+.cards,.mechanism {display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr));margin:20px 0 0}
+.cards article,.mechanism article {background:var(--paper);border:1px solid var(--edge);padding:18px;border-radius:10px}
+.cards strong {font-size:clamp(20px,2.5vw,27px);font-weight:750;display:block;letter-spacing:-.045em;color:var(--accent)}
+.cards span {font-size:.92rem} .section {margin-top:28px;background:var(--paper);padding:25px;border-radius:12px;border:1px solid var(--edge)}
+.mechanism {grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:18px} .mechanism article {background:#f2f7fa}
+.flow {font-weight:650;font-size:.98rem} code {font-family:Consolas,ui-monospace,monospace} pre {overflow:auto;padding:13px 16px;background:#eef3f8;border-left:3px solid var(--blue);border-radius:4px;font-size:.87rem}
+figure {margin:18px 0 25px;padding:16px 14px;border:1px solid var(--edge);border-radius:8px}
+.group {display:grid;grid-template-columns:55px minmax(0,1fr);gap:8px;align-items:center;margin:10px 0}
+.seed {font-weight:700;font-size:.84rem;white-space:nowrap} .series {display:grid;grid-template-columns:60px minmax(0,1fr) 64px;gap:7px;align-items:center;font-size:.78rem;margin:2px 0}
+.track {position:relative;height:13px;border-bottom:1px solid #beccd8} .track::before {content:"";position:absolute;left:var(--threshold);height:100%;border-left:2px dashed #8d7c60}
+.bar {position:absolute;left:var(--position);top:1px;transform:translateX(-50%);width:11px;height:11px;border-radius:50%} .bar.before {background:#335f91} .bar.after {background:#008277}
+.axis {position:relative;height:20px;margin-left:130px;margin-right:71px;font:12px Consolas,monospace} .axis span {position:absolute;left:var(--position);transform:translateX(-50%)}
+.table-wrap {overflow-x:auto;margin:12px 0 20px} table {width:100%;border-collapse:collapse;font-size:.89rem;font-variant-numeric:tabular-nums}
+table.detail {min-width:700px} th,td {text-align:left;padding:9px 9px;border-bottom:1px solid var(--edge)} thead th {background:#eaf2f7}
+tbody th {font-weight:650} .detail :is(th,td):not(:first-child) {text-align:right} .pass {color:#006b60} .miss {color:#a03624}
+details summary {cursor:pointer;color:#115b8c} footer {margin-top:20px}
+@media(max-width:650px) {main {width:calc(100% - 24px);padding-top:22px} .cards,.mechanism {grid-template-columns:1fr} .section {padding:16px} .axis {margin-left:94px;margin-right:73px;font-size:10px} .axis span:nth-child(even) {display:none} .group {grid-template-columns:42px 1fr} .series {grid-template-columns:40px 1fr 69px;gap:4px;font-size:.72rem;white-space:nowrap} figure {padding:12px 7px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<p class="date">2026-11-29 · 채널당 100명 × 4채널 · Release x64</p>
+<h1>로비 IOCP 송신 배치 완료 개선</h1>
+<p class="lead">같은 배치의 모든 송신 작업을 한 번의 완료 처리에서 반환한 뒤, 실행별 송신 대기 p99 상한의 중앙값이 <strong>8,388.608ms → 16.384ms</strong>로 변했다 (-99.8%).</p>
+<p class="note">수정 전 일부 실행에서 수 초의 대기가 관측됐다. 두 버전 모두 최신 상태 병합이 없었던 짝은 1번 131.072 → 16.384ms · 3번 65.536 → 16.384ms였다.</p><div class="cards">
+<article><span>송신 p99 16.384ms 기준</span><strong>0/5회 → 5/5회</strong><span>짝별 개선 5회 · 동일 0회 · 악화 0회</span></article>
+<article><span>16.384ms 초과 비율 중앙값</span><strong>55.87% → 0.09%</strong><span>송신 객체 단위</span></article>
+<article><span>입력·이동·송신 기준 동시 충족</span><strong>0/5회 → 0/5회</strong><span>세 지표를 실행별로 판정</span></article>
+</div>
+</header>
+<section class="section">
+<h2>완료 대기에서 병목이 생긴 이유</h2>
+<p>소켓마다 활성 배치 하나를 유지하므로 앞선 배치의 완료를 인출하고 처리해야 다음 배치를 발행할 수 있다. 이전 구현은 A·B·C가 하나의 <code>WSASend</code>에 들어가도 대표 A가 완료된 뒤 B·C의 반환을 위해 IOCP에 별도로 게시했다.</p>
+<p>앞선 4채널 진단의 한 실행에서 <code>WSASend</code> 호출 p99 상한은 0.064ms였고, 호출 반환부터 IOCP 인출까지는 65.536ms였다. 이번 비교는 진단용 샘플 프로파일을 끈 동일 조건에서 전체 변경 효과를 측정했다.</p>
+</section>
+<section class="section">
+<h2>같은 완료 결과에서 모두 반환</h2>
+<div class="mechanism">
+<article><h3>수정 전</h3><p class="flow">대표 A 완료 → 나머지 B·C 개별 게시 → 별도 Poll과 반환</p><p>A·B·C 세 객체에 실제 I/O 완료 1건과 반환용 게시 2건이 필요했다.</p></article>
+<article><h3>수정 후</h3><p class="flow">대표 A 완료 → 같은 Poll에서 A·B·C 반환</p><p>코어에서 pending을 정리하고 로비·게임 worker가 모든 객체를 풀에 반환한다.</p></article>
+</div>
+<p>부분 송신이면 남은 범위를 다시 발행한다. 배치의 전체 송신 결과가 확정된 뒤에 객체를 반환한다. 발행 전 취소와 보류된 Disconnect를 위한 별도 통지는 유지했다.</p>
+<p><a href="../diagrams/iocp-send-batch/iocp-send-batch.sequence.html">송신 완료 순서도</a> · <a href="../diagrams/iocp-send-batch/README.md">소유권과 코드 근거</a></p>
+</section>
+<section class="section">
+<h2>4채널 × 100명 측정</h2>
+<p>LOCAL_TEST, DB 꺼짐, 로직·IOCP worker 각각 4개, 5초 준비·20초 부하, 250ms마다 400명 이동과 정지 입력. seed 1~5별로 수정 전후 실행 순서를 교대하고 매번 서버를 다시 시작했다. 관측은 켜고 상세 프로파일은 껐다.</p>
+<figure style="--threshold:15.3846%" aria-label="실행별 송신 대기 p99 상한을 같은 로그 축으로 비교한 그래프">
+<figcaption>송신 대기 p99 상한 (ms) · 작업을 송신 큐에 넣은 시점부터 최초 WSASend 배치에 포함될 때까지</figcaption>
+<div class="group"><span class="seed">Seed 1</span><div><div class="series"><span>수정 전</span><div class="track"><div class="bar before" style="--position:38.4615%"></div></div><strong>131.072</strong></div><div class="series"><span>수정 후</span><div class="track"><div class="bar after" style="--position:15.3846%"></div></div><strong>16.384</strong></div></div></div><div class="group"><span class="seed">Seed 2</span><div><div class="series"><span>수정 전</span><div class="track"><div class="bar before" style="--position:84.6154%"></div></div><strong>8,388.608</strong></div><div class="series"><span>수정 후</span><div class="track"><div class="bar after" style="--position:15.3846%"></div></div><strong>16.384</strong></div></div></div><div class="group"><span class="seed">Seed 3</span><div><div class="series"><span>수정 전</span><div class="track"><div class="bar before" style="--position:30.7692%"></div></div><strong>65.536</strong></div><div class="series"><span>수정 후</span><div class="track"><div class="bar after" style="--position:15.3846%"></div></div><strong>16.384</strong></div></div></div><div class="group"><span class="seed">Seed 4</span><div><div class="series"><span>수정 전</span><div class="track"><div class="bar before" style="--position:92.3077%"></div></div><strong>16,777.216</strong></div><div class="series"><span>수정 후</span><div class="track"><div class="bar after" style="--position:15.3846%"></div></div><strong>16.384</strong></div></div></div><div class="group"><span class="seed">Seed 5</span><div><div class="series"><span>수정 전</span><div class="track"><div class="bar before" style="--position:92.3077%"></div></div><strong>16,777.216</strong></div><div class="series"><span>수정 후</span><div class="track"><div class="bar after" style="--position:15.3846%"></div></div><strong>16.384</strong></div></div></div>
+<div class="axis" aria-hidden="true"><span style="--position:0.0000%">4.1</span><span style="--position:23.0769%">32.8</span><span style="--position:46.1538%">262</span><span style="--position:69.2308%">2,097</span><span style="--position:92.3077%">16,777</span></div><p class="note">로그 축 (ms) · 점선은 송신 대기 기준 16.384ms</p>
+</figure>
+<div class="table-wrap" tabindex="0" aria-label="주요 지표 표">
+<table><thead><tr><th scope="col">지표</th><th scope="col">수정 전</th><th scope="col">수정 후</th><th scope="col">단위와 판정 기준</th></tr></thead>
+<tbody><tr><th scope="row">송신 대기 p99 상한 (ms)</th><td>8,388.608 <small>(65.536–16,777.216)</small></td><td>16.384 <small>(16.384–16.384)</small></td><td>실행별 histogram 상한의 중앙값</td></tr><tr><th scope="row">송신 대기 평균 (ms)</th><td>346.575 <small>(13.495–6,586.510)</small></td><td>3.774 <small>(3.147–3.943)</small></td><td>실행별 평균의 중앙값</td></tr><tr><th scope="row">16.384ms 초과 (%)</th><td>55.87 <small>(30.20–99.99)</small></td><td>0.09 <small>(0.01–0.12)</small></td><td>실행별 전체 송신 context에서 차지한 비율</td></tr><tr><th scope="row">송신 바이트 (MiB/s)</th><td>25.94 <small>(2.34–33.26)</small></td><td>31.41 <small>(30.87–32.39)</small></td><td>Winsock 완료 바이트 차분</td></tr><tr><th scope="row">송신 작업 객체 (개/s)</th><td>70,331 <small>(19,611–77,325)</small></td><td>30,138 <small>(29,356–32,369)</small></td><td>하나의 작업 객체에 이동 패킷을 여러 개 담을 수 있음</td></tr><tr><th scope="row">배치당 첫 객체를 뺀 수 (개/s)</th><td>51,137 <small>(19,305–62,161)</small></td><td>4,793 <small>(3,723–6,748)</small></td><td>완료 게시 수의 직접 계측값과 구분</td></tr><tr><th scope="row">처리한 이동·정지 입력 (개/s)</th><td>1,454 <small>(1,327–1,609)</small></td><td>1,604 <small>(1,584–1,606)</small></td><td>같은 400명·250ms 부하</td></tr><tr><th scope="row">호스트 CPU (%)</th><td>72.3 <small>(52.0–90.3)</small></td><td>60.0 <small>(50.8–71.6)</small></td><td>호스트 전체 평균 사용률</td></tr></tbody></table>
+</div>
+<p class="note">각 셀은 5개 실행의 중앙값 (최소–최대)이다. p99는 histogram 버킷 상한이다. 측정 창 내부의 첫·마지막 서버 리포터 차분을 사용했다.</p>
+<details open><summary>Seed별 지연·송신량·호스트 CPU</summary>
+<div class="table-wrap" tabindex="0" aria-label="Seed별 결과 표">
+<table class="detail"><thead><tr><th scope="col">실행</th><th scope="col">송신 p99 (ms)</th><th scope="col">송신 평균 (ms)</th><th scope="col">초과 (%)</th><th scope="col">입력 p99 (ms)</th><th scope="col">이동 p99 (ms)</th><th scope="col">MiB/s</th><th scope="col">객체/s</th><th scope="col">CPU (%)</th></tr></thead>
+<tbody><tr><th scope="row">1 · 수정 전</th><td class="miss">131.072</td><td>18.519</td><td>35.56</td><td>16.384</td><td>32.768</td><td>33.26</td><td>77,325</td><td>52.0</td></tr><tr><th scope="row">1 · 수정 후</th><td class="pass">16.384</td><td>3.147</td><td>0.01</td><td>32.768</td><td>32.768</td><td>31.38</td><td>30,138</td><td>50.8</td></tr><tr><th scope="row">2 · 수정 전</th><td class="miss">8,388.608</td><td>346.575</td><td>55.87</td><td>65.536</td><td>65.536</td><td>25.94</td><td>73,711</td><td>72.3</td></tr><tr><th scope="row">2 · 수정 후</th><td class="pass">16.384</td><td>3.895</td><td>0.10</td><td>32.768</td><td>32.768</td><td>32.21</td><td>32,369</td><td>60.0</td></tr><tr><th scope="row">3 · 수정 전</th><td class="miss">65.536</td><td>13.495</td><td>30.20</td><td>16.384</td><td>32.768</td><td>32.89</td><td>70,331</td><td>52.5</td></tr><tr><th scope="row">3 · 수정 후</th><td class="pass">16.384</td><td>3.774</td><td>0.09</td><td>32.768</td><td>32.768</td><td>31.41</td><td>29,745</td><td>57.9</td></tr><tr><th scope="row">4 · 수정 전</th><td class="miss">16,777.216</td><td>2,095.106</td><td>71.23</td><td>262.144</td><td>65.536</td><td>11.30</td><td>37,898</td><td>90.3</td></tr><tr><th scope="row">4 · 수정 후</th><td class="pass">16.384</td><td>3.943</td><td>0.12</td><td>32.768</td><td>32.768</td><td>32.39</td><td>30,810</td><td>71.6</td></tr><tr><th scope="row">5 · 수정 전</th><td class="miss">16,777.216</td><td>6,586.510</td><td>99.99</td><td>65.536</td><td>65.536</td><td>2.34</td><td>19,611</td><td>75.8</td></tr><tr><th scope="row">5 · 수정 후</th><td class="pass">16.384</td><td>3.287</td><td>0.09</td><td>65.536</td><td>65.536</td><td>30.87</td><td>29,356</td><td>64.0</td></tr></tbody></table>
+</div></details>
+<p>배치의 첫 객체를 뺀 수는 수정 전 중앙값 51,137개/s였다. 기존 경로에서는 각 객체가 배치 완료 때 개별 게시 대상이었다. 새 경로의 배치 추가 게시 수는 0건이다. 수정 전 값은 배치 발행 창의 카운터로 계산했다. 게시 시점의 직접 계측값과 창 경계에서 차이가 날 수 있다.</p>
+<p>고정 부하 10/10회에서 이동·최종 정지·대기열 정리가 통과했다. 주변 최종 정지 비교 363,528건, 측정 창 로비 I/O 오류 0건, 두 서버 종료 자원 정리 10/10회 통과. 생성기 지각 p99 최대 93.0ms, 관측기 CPU는 한 코어 기준 최대 76.6%였다.</p>
+<p>Debug·Release 서버 빌드, ServerCore·Protocol 회귀, 구성별 네트워크 12건·4인 스킬 선택·초기화 실패 4건을 통과했다. 1명 이탈과 128명 동시 종료는 별도 실행에서도 통과했다. 느린 수신자(17명, 중단 15초)는 이동 상태 병합 6,926건과 주변 16명 최종 정지를 확인했다. 32명·중단 20초 시도는 테스트 도구의 수신 기록 한도에 도달해 실패했다.</p>
+</section>
+<section class="section">
+<h2>남은 지연과 측정 범위</h2>
+<p>수정 후 가장 느린 실행의 송신 p99는 16.384ms였다. 이동 갱신 간격 p99 상한은 32.768–65.536ms였다. 기준은 각각 16.384ms와 32.768ms다.</p>
+<p>입력 대기 기준 통과는 2/5회 → 0/5회였다. 수정 후 입력 p99 범위는 32.768–65.536ms였다.</p><p>더미 연결을 닫은 시점 이후 로비는 Receive 오류 64를 수정 전 74건, 수정 후 150건 보고했다. 같은 구간 송신 오류 10054는 0 → 1건이었다. 이 오류가 있던 실행도 최종 자원 회수를 통과했다.</p><p>수정 전 최댓값 16,777.216ms를 비교에 포함했다. 기존 최신 상태 병합은 수정 전 48,278,822건, 수정 후 0건이었다.</p><p>호스트 CPU와 실제 송신량은 실행마다 달랐다. 송신 객체 수에는 기존 로비 <code>PacketBatch</code>가 한 객체에 여러 이동 패킷을 넣는 동작도 반영된다. 위 수치는 같은 입력 부하에서 두 버전의 전체 동작을 비교한 결과다. 클라이언트까지의 왕복 지연, 외부망·운영 DB, 추가 채널은 이번 측정 범위 밖이다.</p><p>과거 4채널×100명은 같은 기존 로비 EXE로 송신 p99 상한 중앙값 32.768ms를 기록했다. 호스트 상태가 달라질 수 있으므로 과거 실행은 이번 감소율 계산에서 제외했다. <a href="LOBBY_CHANNEL_100.html">이전 채널 부하 보고서</a></p>
+</section>
+<footer class="note">
+<p><a href="evidence/lobby-send-batch-20261129/result.json">실행별 근거 JSON · 버킷·부하·해시</a> · <a href="../../tasks/todo.md">검증 기록과 원시 로그 경로</a></p>
+<details><summary>재현 명령</summary><pre>python scripts/Measure-LobbyMovementLoad.py compare --before &lt;수정 전 snapshot&gt; --after &lt;수정 후 snapshot&gt; --output &lt;새 출력 경로&gt; --distributions 4x100 --repeats 5</pre></details>
+</footer>
+</main>
+</body>
+</html>

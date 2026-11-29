@@ -1,0 +1,190 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "로비 시야 처리 · 전체 조회와 Cell 배치 비교",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1390,
+      610
+    ]
+  },
+  "components": [
+    {
+      "id": "legacy-move",
+      "type": "backend",
+      "tag": "기존 1",
+      "label": "유저 이동 처리",
+      "sublabel": "이동마다 시야 갱신 시작",
+      "pos": [
+        30,
+        75
+      ],
+      "size": [
+        220,
+        110
+      ]
+    },
+    {
+      "id": "legacy-scan",
+      "type": "database",
+      "tag": "기존 2",
+      "label": "채널 전체 슬롯 조회",
+      "sublabel": "A도 전체 · B도 다시 전체",
+      "pos": [
+        400,
+        75
+      ],
+      "size": [
+        220,
+        110
+      ]
+    },
+    {
+      "id": "legacy-view",
+      "type": "backend",
+      "tag": "기존 3",
+      "label": "개인 시야 갱신",
+      "sublabel": "거리 판정과 ADD / REMOVE",
+      "pos": [
+        770,
+        75
+      ],
+      "size": [
+        220,
+        110
+      ]
+    },
+    {
+      "id": "legacy-send",
+      "type": "messagebus",
+      "tag": "기존 4",
+      "label": "해당 유저 이동 발행",
+      "sublabel": "유저마다 판정과 발행 반복",
+      "pos": [
+        1140,
+        75
+      ],
+      "size": [
+        220,
+        110
+      ]
+    },
+    {
+      "id": "cell-membership",
+      "type": "database",
+      "tag": "Cell 1",
+      "label": "위치별 Cell 소속 갱신",
+      "sublabel": "XZ 크기30 · 채널별 소유",
+      "pos": [
+        30,
+        400
+      ],
+      "size": [
+        220,
+        110
+      ]
+    },
+    {
+      "id": "cell-dirty",
+      "type": "messagebus",
+      "tag": "Cell 2",
+      "label": "dirty 등록과 flush 예약",
+      "sublabel": "변경 유저 중복 등록 방지",
+      "pos": [
+        400,
+        400
+      ],
+      "size": [
+        220,
+        110
+      ]
+    },
+    {
+      "id": "cell-pairs",
+      "type": "backend",
+      "tag": "Cell 3",
+      "label": "후보와 쌍 일괄 판정",
+      "sublabel": "셀별 재사용 · 개인 시야 유지",
+      "pos": [
+        770,
+        400
+      ],
+      "size": [
+        220,
+        110
+      ]
+    },
+    {
+      "id": "cell-publish",
+      "type": "messagebus",
+      "tag": "Cell 4",
+      "label": "배치 후 최신 이동 발행",
+      "sublabel": "추가 고정 타이머 없음",
+      "pos": [
+        1140,
+        400
+      ],
+      "size": [
+        220,
+        110
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "legacy-trigger",
+      "from": "legacy-move",
+      "to": "legacy-scan",
+      "label": "각자 전체 조회"
+    },
+    {
+      "id": "legacy-check",
+      "from": "legacy-scan",
+      "to": "legacy-view",
+      "label": "유저별 반복"
+    },
+    {
+      "id": "legacy-publish",
+      "from": "legacy-view",
+      "to": "legacy-send",
+      "label": "곧바로 발행"
+    },
+    {
+      "id": "cell-enqueue",
+      "from": "cell-membership",
+      "to": "cell-dirty",
+      "label": "주기 발행 요청"
+    },
+    {
+      "id": "cell-flush",
+      "from": "cell-dirty",
+      "to": "cell-pairs",
+      "label": "한 번 예약"
+    },
+    {
+      "id": "cell-order",
+      "from": "cell-pairs",
+      "to": "cell-publish",
+      "label": "ADD/REMOVE 먼저"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "바꾼 이유",
+      "items": [
+        "같은 셀의 후보를 배치 안에서 재사용",
+        "둘 다 dirty인 쌍은 한 번 판정 · 이전 시야로 이탈 정리"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "계약과 남는 비용",
+      "items": [
+        "Cell은 후보 색인 · 최종3D 거리30과 개인 시야는 유지",
+        "밀집 방송량은 남음 · 실측 CPU 절감은 미확인"
+      ]
+    }
+  ]
+}

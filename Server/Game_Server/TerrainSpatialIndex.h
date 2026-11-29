@@ -82,6 +82,16 @@ class TerrainSpatialIndex
             return {m_count, 0, 0, this};
         }
 
+        std::span<const size_t> Local() const
+        {
+            return m_local;
+        }
+
+        bool Indexed() const
+        {
+            return m_indexed;
+        }
+
         size_t Size() const
         {
             return m_count;
@@ -274,6 +284,11 @@ class TerrainSpatialIndex
     size_t References() const
     {
         return m_indices.size();
+    }
+
+    std::span<const size_t> GlobalIndices() const
+    {
+        return m_global;
     }
 
     size_t GlobalCandidates() const

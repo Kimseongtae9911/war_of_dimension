@@ -10,7 +10,45 @@ namespace wod_server
 // 여러 채널의 가변 상태에 접근하는 기존 기능은 전역 배타 작업으로 격리한다.
 class LobbyDispatcher
 {
+  private:
+    // 실행 worker가 바뀌어도 소유권은 현재 callback에만 있다. 전역 소유자는 target이 nullptr이다.
+    class ExecutionScope
+    {
+      public:
+        ExecutionScope(const LobbyDispatcher& _dispatcher, const void* _target) : m_previousDispatcher(m_currentDispatcher), m_previousTarget(m_currentTarget)
+        {
+            m_currentDispatcher = &_dispatcher;
+            m_currentTarget = _target;
+        }
+
+        ~ExecutionScope()
+        {
+            m_currentDispatcher = m_previousDispatcher;
+            m_currentTarget = m_previousTarget;
+        }
+
+        ExecutionScope(const ExecutionScope&) = delete;
+        ExecutionScope& operator=(const ExecutionScope&) = delete;
+
+      private:
+        const LobbyDispatcher* m_previousDispatcher;
+        const void* m_previousTarget;
+    };
+
   public:
+    class GlobalGuard
+    {
+      public:
+        explicit GlobalGuard(LobbyDispatcher& _dispatcher) : m_lock(_dispatcher.m_world), m_scope(_dispatcher, nullptr)
+        {
+        }
+
+      private:
+        // 역순 소멸: 소유권 표식을 복구한 후 실제 배타 잠금을 해제한다.
+        std::unique_lock<std::shared_mutex> m_lock;
+        ExecutionScope m_scope;
+    };
+
     struct Work
     {
         bool m_global;
@@ -70,6 +108,7 @@ class LobbyDispatcher
         ++m_global.m_pending;
         m_global.GetJobQueue()->PushJob([this, work = std::move(_work), queued = Timestamp()] {
             std::unique_lock gate(m_world);
+            ExecutionScope owner(*this, nullptr);
             --m_global.m_pending;
             const auto start = Timestamp();
             work();
@@ -91,9 +130,15 @@ class LobbyDispatcher
         m_scheduler.ProcessJob();
     }
 
-    std::unique_lock<std::shared_mutex> LockGlobal()
+    GlobalGuard LockGlobal()
     {
-        return std::unique_lock(m_world);
+        return GlobalGuard(*this);
+    }
+
+    // 진단용 thread-local 표식이며 동기화 수단이 아니다. 실제 보호는 채널 직렬 큐와 m_world다.
+    bool CanAccessChannel(int _channel) const
+    {
+        return m_currentDispatcher == this && (m_currentTarget == nullptr || (_channel >= 0 && static_cast<size_t>(_channel) < m_channels.size() && m_currentTarget == m_channels[_channel].get()));
     }
 
     void Stop()
@@ -201,6 +246,7 @@ class LobbyDispatcher
         if (_global)
         {
             std::unique_lock gate(m_world);
+            ExecutionScope owner(*this, nullptr);
             const auto start = Timestamp();
             work.m_execute();
             if (work.m_enqueuedUs)
@@ -214,6 +260,7 @@ class LobbyDispatcher
         else
         {
             std::shared_lock gate(m_world);
+            ExecutionScope owner(*this, &_target);
             const auto start = Timestamp();
             if (_target.m_active.fetch_add(1) != 0)
             {
@@ -264,5 +311,7 @@ class LobbyDispatcher
     std::atomic_uint64_t m_violations = 0;
     std::atomic_uint64_t m_globalJobs = 0;
     std::atomic_uint64_t m_pending = 0;
+    inline static thread_local const LobbyDispatcher* m_currentDispatcher = nullptr;
+    inline static thread_local const void* m_currentTarget = nullptr;
 };
 }
