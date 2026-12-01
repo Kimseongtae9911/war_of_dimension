@@ -53,7 +53,8 @@ def main():
             stream.sendall(rtt*12)  # 로비 5개 budget보다 많은 batch
             stream.sendall(bytes([3]))
             time.sleep(.01)
-            stream.sendall(bytes([40,0]))
+            boss = repeat % 2 == 0
+            stream.sendall(bytes([40, boss]))
             for _ in range(32):
                 response = frame(stream)
                 if response is None:
@@ -62,6 +63,7 @@ def main():
                 if kind == 63:
                     slot, ip, port = struct.unpack('<i22sh',data)
                     assert ip.split(b'\0')[0] == b'127.0.0.1' and port == 8911
+                    assert slot == (3 if boss else 0), (boss, slot)
                     break
             else:
                 raise AssertionError('budget remainder lost')

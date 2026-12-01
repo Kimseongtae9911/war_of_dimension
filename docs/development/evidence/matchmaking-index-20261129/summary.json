@@ -1,0 +1,1017 @@
+{
+  "schema_version": 1,
+  "metadata": {
+    "commit": "018f4ca54b0217aa0d27f231217782b36b820b4b",
+    "configuration": "Release x64 LOCAL_TEST, database disabled",
+    "msbuild": "18.10.1.42706",
+    "sdk": "10.0.26100.0",
+    "cpu": "AMD Ryzen 5 7500F 6-Core Processor             ",
+    "os": "Microsoft Windows NT 10.0.26300.0",
+    "logical_processors": 12,
+    "game_executable_sha256": "3a9ad584cfd9205c9ac8f6db5005ed0d39baa2df015fa144609cde46a9242424",
+    "resources": {
+      "Resource/NavMeshData2.obj": "fe9d150f083f3a0cc2689ae97d5ce194cae237b20f74d28ad6353bf08e5c7d86",
+      "Resource/HeightMesh2.obj": "4b62743043f5f504b333fa5fc9e99de86c18bbe689a4e9e8fc2724869d837949",
+      "Resource/Map.txt": "c5d493e1f2e21686c0b529398c7c815c66dda2a6da00c563e7d98c45f797ee6b"
+    },
+    "variants": {
+      "before": {
+        "exe_sha256": "f5042bafc6165d67d23a0864b776dbba9ddd156802bdcda6ef21b1739edc33be",
+        "source": {
+          "Server/Lobby_Server/CMatchMgr.h": "37b477ae10b076a8ee23fa68377563ac7f57a5440ede9ef17073a39851586d13",
+          "Server/Lobby_Server/CMatchMgr.cpp": "51c8abb3178a41e155be0f01517d350f36a4c2e02e46f601aef043ed94061245"
+        }
+      },
+      "after": {
+        "exe_sha256": "523973845f820f2d9feae50bbe4eaba3f95841f189f899ff7043e84f8f6c1daf",
+        "source": {
+          "Server/Lobby_Server/CMatchMgr.h": "61b81ffc8b5cdd01b4d1f00b32a29c27e9a7f5d66e6f9c8ab7a3937021c31615",
+          "Server/Lobby_Server/CMatchMgr.cpp": "c53fb2ba4b0a3a4b65e35f89cac808edb45d3e4334716023369ab71cb2251fc1"
+        }
+      }
+    },
+    "common_source_sha256": "e1c2fedd7c9b9235ed9614d1c6981e14c435a266b25c739328810bff66501bf7",
+    "python": "3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)]",
+    "baseline_reverse_patch_sha256": "c47ed04e487d7d95bfd4af258d0fff72e26ff641fa187b047f0a7fd02293233e",
+    "benchmark_initial_sha256": "7f68e6218717888f4bc6c1547dda0fe7733c02c80f3432cda35eb79137ff2868",
+    "benchmark_sha256": "ffbca30a87ca9439ece3376921d6d29f89d67d053ac103857b3cf0cb82f2701c",
+    "benchmark_change": "TCP connect retry on WinError 52 during setup only"
+  },
+  "medians": {
+    "16": {
+      "global_busy_us": {
+        "before": 17.855794270833332,
+        "after": 17.5078125,
+        "change_percent": -1.9488450950722824,
+        "pairs_lower": 3,
+        "before_range": [
+          16.315755208333332,
+          19.089192708333332
+        ],
+        "after_range": [
+          15.519856770833334,
+          23.2822265625
+        ]
+      },
+      "global_wait_us": {
+        "before": 957.4248046875,
+        "after": 946.5335286458334,
+        "change_percent": -1.1375594185928262,
+        "pairs_lower": 3,
+        "before_range": [
+          864.451171875,
+          1936.458984375
+        ],
+        "after_range": [
+          763.1155598958334,
+          1406.2939453125
+        ]
+      },
+      "rtt_p50_ms": {
+        "before": 1.88645,
+        "after": 1.89635,
+        "change_percent": 0.5247952503379283,
+        "pairs_lower": 2,
+        "before_range": [
+          1.771,
+          2.0427
+        ],
+        "after_range": [
+          1.7599,
+          2.0949
+        ]
+      },
+      "rtt_p99_ms": {
+        "before": 5.2676,
+        "after": 4.3468,
+        "change_percent": -17.480446503151338,
+        "pairs_lower": 2,
+        "before_range": [
+          3.1825,
+          18.3079
+        ],
+        "after_range": [
+          3.4841,
+          16.5356
+        ]
+      },
+      "rtt_p95_ms": {
+        "before": 3.9933,
+        "after": 3.4036,
+        "change_percent": -14.76723511882403,
+        "pairs_lower": 2,
+        "before_range": [
+          2.6716,
+          6.9092
+        ],
+        "after_range": [
+          2.9541,
+          14.5173
+        ]
+      },
+      "cancel_rtt_p99_ms": {
+        "before": 5.2627,
+        "after": 4.2897,
+        "change_percent": -18.488608508940274,
+        "pairs_lower": 2,
+        "before_range": [
+          3.1034,
+          18.2811
+        ],
+        "after_range": [
+          3.4712,
+          16.5335
+        ]
+      },
+      "apply_rtt_p99_ms": {
+        "before": 5.2676,
+        "after": 4.369,
+        "change_percent": -17.059002202141393,
+        "pairs_lower": 2,
+        "before_range": [
+          3.2954,
+          18.324
+        ],
+        "after_range": [
+          3.5055,
+          16.5382
+        ]
+      }
+    },
+    "400": {
+      "global_busy_us": {
+        "before": 33.659830729166664,
+        "after": 17.1083984375,
+        "change_percent": -49.17265456514801,
+        "pairs_lower": 5,
+        "before_range": [
+          33.199869791666664,
+          34.802408854166664
+        ],
+        "after_range": [
+          16.9287109375,
+          18.25
+        ]
+      },
+      "global_wait_us": {
+        "before": 2229.0478515625,
+        "after": 981.7197265625,
+        "change_percent": -55.95788911061994,
+        "pairs_lower": 5,
+        "before_range": [
+          2128.2005208333335,
+          2476.5084635416665
+        ],
+        "after_range": [
+          850.6429036458334,
+          1165.5953776041667
+        ]
+      },
+      "rtt_p50_ms": {
+        "before": 2.6469500000000004,
+        "after": 1.8454,
+        "change_percent": -30.282022705377898,
+        "pairs_lower": 5,
+        "before_range": [
+          2.4221000000000004,
+          2.7933
+        ],
+        "after_range": [
+          1.7723499999999999,
+          2.16455
+        ]
+      },
+      "rtt_p99_ms": {
+        "before": 6.467,
+        "after": 4.3924,
+        "change_percent": -32.079789701561765,
+        "pairs_lower": 3,
+        "before_range": [
+          4.5283,
+          13.3248
+        ],
+        "after_range": [
+          3.173,
+          12.8319
+        ]
+      },
+      "rtt_p95_ms": {
+        "before": 5.1887,
+        "after": 3.4688,
+        "change_percent": -33.14703104823944,
+        "pairs_lower": 4,
+        "before_range": [
+          4.0684,
+          6.2973
+        ],
+        "after_range": [
+          2.7461,
+          9.9089
+        ]
+      },
+      "cancel_rtt_p99_ms": {
+        "before": 6.41,
+        "after": 4.3868,
+        "change_percent": -31.56318252730109,
+        "pairs_lower": 3,
+        "before_range": [
+          4.4276,
+          13.3197
+        ],
+        "after_range": [
+          3.107,
+          12.8287
+        ]
+      },
+      "apply_rtt_p99_ms": {
+        "before": 6.7865,
+        "after": 4.4286,
+        "change_percent": -34.743977013187944,
+        "pairs_lower": 3,
+        "before_range": [
+          4.8889,
+          13.3275
+        ],
+        "after_range": [
+          3.2459,
+          12.8327
+        ]
+      }
+    }
+  },
+  "runs": [
+    {
+      "pair": 1,
+      "variant": "before",
+      "passed": true,
+      "error": "",
+      "cleanup": {
+        "GameServer": true,
+        "LobbyServer": true
+      },
+      "sample": {
+        "passed": true,
+        "population": [
+          100,
+          100,
+          100,
+          100
+        ],
+        "actors": 16,
+        "period_ms": 125.0,
+        "cycles_per_burst": 4,
+        "warmup_bursts": 4,
+        "measure_bursts": 24,
+        "cases": [
+          {
+            "seconds": 3.2020502999948803,
+            "generator_one_core_percent": 2.4398429968487663,
+            "generator_interval_p50_ms": 139.2958000069484,
+            "generator_interval_p99_ms": 141.37890000711195,
+            "queue_depth_before_burst": 16,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 1.88645,
+            "rtt_p95_ms": 2.943,
+            "rtt_p99_ms": 3.328,
+            "cancel_rtt_p99_ms": 3.2355,
+            "apply_rtt_p99_ms": 3.3566,
+            "global_busy_us": 17.855794270833332,
+            "global_wait_us": 1009.337890625,
+            "global_busy_us_total": 54853,
+            "global_wait_us_total": 3100686,
+            "metrics_sequences": [
+              9,
+              13
+            ]
+          },
+          {
+            "seconds": 3.1874962000001688,
+            "generator_one_core_percent": 2.4509833141133113,
+            "generator_interval_p50_ms": 138.25810002163053,
+            "generator_interval_p99_ms": 147.08650001557544,
+            "queue_depth_before_burst": 400,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 2.6469500000000004,
+            "rtt_p95_ms": 5.2017,
+            "rtt_p99_ms": 7.7711,
+            "cancel_rtt_p99_ms": 7.4562,
+            "apply_rtt_p99_ms": 7.8007,
+            "global_busy_us": 33.402994791666664,
+            "global_wait_us": 2229.0478515625,
+            "global_busy_us_total": 102614,
+            "global_wait_us_total": 6847635,
+            "metrics_sequences": [
+              14,
+              18
+            ]
+          }
+        ],
+        "slots": [
+          0,
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "pair": 1,
+      "variant": "after",
+      "passed": true,
+      "error": "",
+      "cleanup": {
+        "GameServer": true,
+        "LobbyServer": true
+      },
+      "sample": {
+        "passed": true,
+        "population": [
+          100,
+          100,
+          100,
+          100
+        ],
+        "actors": 16,
+        "period_ms": 125.0,
+        "cycles_per_burst": 4,
+        "warmup_bursts": 4,
+        "measure_bursts": 24,
+        "cases": [
+          {
+            "seconds": 3.161678699980257,
+            "generator_one_core_percent": 2.4709974483013672,
+            "generator_interval_p50_ms": 137.61130001512356,
+            "generator_interval_p99_ms": 140.52230000379495,
+            "queue_depth_before_burst": 16,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 1.89635,
+            "rtt_p95_ms": 3.1989,
+            "rtt_p99_ms": 4.3468,
+            "cancel_rtt_p99_ms": 4.2897,
+            "apply_rtt_p99_ms": 4.369,
+            "global_busy_us": 17.745768229166668,
+            "global_wait_us": 946.5335286458334,
+            "global_busy_us_total": 54515,
+            "global_wait_us_total": 2907751,
+            "metrics_sequences": [
+              10,
+              14
+            ]
+          },
+          {
+            "seconds": 3.1856666000094265,
+            "generator_one_core_percent": 2.942869162759298,
+            "generator_interval_p50_ms": 138.77280001179315,
+            "generator_interval_p99_ms": 140.94219999969937,
+            "queue_depth_before_burst": 400,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 1.7723499999999999,
+            "rtt_p95_ms": 3.7336,
+            "rtt_p99_ms": 9.6592,
+            "cancel_rtt_p99_ms": 9.6554,
+            "apply_rtt_p99_ms": 9.6596,
+            "global_busy_us": 17.1083984375,
+            "global_wait_us": 934.6136067708334,
+            "global_busy_us_total": 52557,
+            "global_wait_us_total": 2871133,
+            "metrics_sequences": [
+              15,
+              19
+            ]
+          }
+        ],
+        "slots": [
+          0,
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "pair": 2,
+      "variant": "after",
+      "passed": true,
+      "error": "",
+      "cleanup": {
+        "GameServer": true,
+        "LobbyServer": true
+      },
+      "sample": {
+        "passed": true,
+        "population": [
+          100,
+          100,
+          100,
+          100
+        ],
+        "actors": 16,
+        "period_ms": 125.0,
+        "cycles_per_burst": 4,
+        "warmup_bursts": 4,
+        "measure_bursts": 24,
+        "cases": [
+          {
+            "seconds": 3.162704999995185,
+            "generator_one_core_percent": 1.4821173647264403,
+            "generator_interval_p50_ms": 138.6101999960374,
+            "generator_interval_p99_ms": 143.88289998169057,
+            "queue_depth_before_burst": 16,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 1.7603,
+            "rtt_p95_ms": 2.9541,
+            "rtt_p99_ms": 3.4841,
+            "cancel_rtt_p99_ms": 3.4712,
+            "apply_rtt_p99_ms": 3.5055,
+            "global_busy_us": 15.519856770833334,
+            "global_wait_us": 763.1155598958334,
+            "global_busy_us_total": 47677,
+            "global_wait_us_total": 2344291,
+            "metrics_sequences": [
+              10,
+              14
+            ]
+          },
+          {
+            "seconds": 3.1798991999821737,
+            "generator_one_core_percent": 1.965471106768113,
+            "generator_interval_p50_ms": 138.54149999679066,
+            "generator_interval_p99_ms": 141.04950000182725,
+            "queue_depth_before_burst": 400,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 1.8454,
+            "rtt_p95_ms": 3.099,
+            "rtt_p99_ms": 3.5927,
+            "cancel_rtt_p99_ms": 3.3586,
+            "apply_rtt_p99_ms": 3.6464,
+            "global_busy_us": 16.9970703125,
+            "global_wait_us": 850.6429036458334,
+            "global_busy_us_total": 52215,
+            "global_wait_us_total": 2613175,
+            "metrics_sequences": [
+              15,
+              19
+            ]
+          }
+        ],
+        "slots": [
+          0,
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "pair": 2,
+      "variant": "before",
+      "passed": true,
+      "error": "",
+      "cleanup": {
+        "GameServer": true,
+        "LobbyServer": true
+      },
+      "sample": {
+        "passed": true,
+        "population": [
+          100,
+          100,
+          100,
+          100
+        ],
+        "actors": 16,
+        "period_ms": 125.0,
+        "cycles_per_burst": 4,
+        "warmup_bursts": 4,
+        "measure_bursts": 24,
+        "cases": [
+          {
+            "seconds": 3.1749708999996074,
+            "generator_one_core_percent": 1.9685219792095647,
+            "generator_interval_p50_ms": 138.29430000623688,
+            "generator_interval_p99_ms": 146.8077000172343,
+            "queue_depth_before_burst": 16,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 2.0427,
+            "rtt_p95_ms": 6.9092,
+            "rtt_p99_ms": 18.3079,
+            "cancel_rtt_p99_ms": 18.2811,
+            "apply_rtt_p99_ms": 18.324,
+            "global_busy_us": 19.089192708333332,
+            "global_wait_us": 1936.458984375,
+            "global_busy_us_total": 58642,
+            "global_wait_us_total": 5948802,
+            "metrics_sequences": [
+              11,
+              15
+            ]
+          },
+          {
+            "seconds": 3.1633860000001732,
+            "generator_one_core_percent": 1.975731067912565,
+            "generator_interval_p50_ms": 138.2037000148557,
+            "generator_interval_p99_ms": 140.50740000675432,
+            "queue_depth_before_burst": 400,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 2.4880500000000003,
+            "rtt_p95_ms": 4.3942,
+            "rtt_p99_ms": 5.1026,
+            "cancel_rtt_p99_ms": 4.8407,
+            "apply_rtt_p99_ms": 5.2199,
+            "global_busy_us": 33.659830729166664,
+            "global_wait_us": 2266.8649088541665,
+            "global_busy_us_total": 103403,
+            "global_wait_us_total": 6963809,
+            "metrics_sequences": [
+              16,
+              20
+            ]
+          }
+        ],
+        "slots": [
+          0,
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "pair": 3,
+      "variant": "before",
+      "passed": true,
+      "error": "",
+      "cleanup": {
+        "GameServer": true,
+        "LobbyServer": true
+      },
+      "sample": {
+        "passed": true,
+        "population": [
+          100,
+          100,
+          100,
+          100
+        ],
+        "actors": 16,
+        "period_ms": 125.0,
+        "cycles_per_burst": 4,
+        "warmup_bursts": 4,
+        "measure_bursts": 24,
+        "cases": [
+          {
+            "seconds": 3.197655099997064,
+            "generator_one_core_percent": 2.443196578645137,
+            "generator_interval_p50_ms": 138.90609997906722,
+            "generator_interval_p99_ms": 142.99299998674542,
+            "queue_depth_before_burst": 16,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 1.7886,
+            "rtt_p95_ms": 3.9933,
+            "rtt_p99_ms": 5.2676,
+            "cancel_rtt_p99_ms": 5.2627,
+            "apply_rtt_p99_ms": 5.2676,
+            "global_busy_us": 16.315755208333332,
+            "global_wait_us": 864.451171875,
+            "global_busy_us_total": 50122,
+            "global_wait_us_total": 2655594,
+            "metrics_sequences": [
+              12,
+              16
+            ]
+          },
+          {
+            "seconds": 3.195097200019518,
+            "generator_one_core_percent": 4.890305058608092,
+            "generator_interval_p50_ms": 139.2760000017006,
+            "generator_interval_p99_ms": 144.4828999810852,
+            "queue_depth_before_burst": 400,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 2.6942500000000003,
+            "rtt_p95_ms": 6.2973,
+            "rtt_p99_ms": 13.3248,
+            "cancel_rtt_p99_ms": 13.3197,
+            "apply_rtt_p99_ms": 13.3275,
+            "global_busy_us": 34.364908854166664,
+            "global_wait_us": 2128.2005208333335,
+            "global_busy_us_total": 105569,
+            "global_wait_us_total": 6537832,
+            "metrics_sequences": [
+              17,
+              21
+            ]
+          }
+        ],
+        "slots": [
+          0,
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "pair": 3,
+      "variant": "after",
+      "passed": true,
+      "error": "",
+      "cleanup": {
+        "GameServer": true,
+        "LobbyServer": true
+      },
+      "sample": {
+        "passed": true,
+        "population": [
+          100,
+          100,
+          100,
+          100
+        ],
+        "actors": 16,
+        "period_ms": 125.0,
+        "cycles_per_burst": 4,
+        "warmup_bursts": 4,
+        "measure_bursts": 24,
+        "cases": [
+          {
+            "seconds": 3.218570400000317,
+            "generator_one_core_percent": 1.9418559246053417,
+            "generator_interval_p50_ms": 139.91909998003393,
+            "generator_interval_p99_ms": 147.11230000830255,
+            "queue_depth_before_burst": 16,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 2.0949,
+            "rtt_p95_ms": 5.9655,
+            "rtt_p99_ms": 9.5029,
+            "cancel_rtt_p99_ms": 9.3787,
+            "apply_rtt_p99_ms": 9.7812,
+            "global_busy_us": 23.2822265625,
+            "global_wait_us": 1406.2939453125,
+            "global_busy_us_total": 71523,
+            "global_wait_us_total": 4320135,
+            "metrics_sequences": [
+              19,
+              23
+            ]
+          },
+          {
+            "seconds": 3.179548899992369,
+            "generator_one_core_percent": 2.4571095604218414,
+            "generator_interval_p50_ms": 139.236000017263,
+            "generator_interval_p99_ms": 142.18690001871437,
+            "queue_depth_before_burst": 400,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 1.8758,
+            "rtt_p95_ms": 3.4688,
+            "rtt_p99_ms": 4.3924,
+            "cancel_rtt_p99_ms": 4.3868,
+            "apply_rtt_p99_ms": 4.4286,
+            "global_busy_us": 18.25,
+            "global_wait_us": 981.7197265625,
+            "global_busy_us_total": 56064,
+            "global_wait_us_total": 3015843,
+            "metrics_sequences": [
+              24,
+              28
+            ]
+          }
+        ],
+        "slots": [
+          0,
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "pair": 4,
+      "variant": "after",
+      "passed": true,
+      "error": "",
+      "cleanup": {
+        "GameServer": true,
+        "LobbyServer": true
+      },
+      "sample": {
+        "passed": true,
+        "population": [
+          100,
+          100,
+          100,
+          100
+        ],
+        "actors": 16,
+        "period_ms": 125.0,
+        "cycles_per_burst": 4,
+        "warmup_bursts": 4,
+        "measure_bursts": 24,
+        "cases": [
+          {
+            "seconds": 3.3044944999855943,
+            "generator_one_core_percent": 1.4185225607185712,
+            "generator_interval_p50_ms": 138.6536000063643,
+            "generator_interval_p99_ms": 192.45040000532754,
+            "queue_depth_before_burst": 16,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 2.03325,
+            "rtt_p95_ms": 14.5173,
+            "rtt_p99_ms": 16.5356,
+            "cancel_rtt_p99_ms": 16.5335,
+            "apply_rtt_p99_ms": 16.5382,
+            "global_busy_us": 17.5078125,
+            "global_wait_us": 764.2060546875,
+            "global_busy_us_total": 53784,
+            "global_wait_us_total": 2347641,
+            "metrics_sequences": [
+              14,
+              18
+            ]
+          },
+          {
+            "seconds": 3.292364599998109,
+            "generator_one_core_percent": 2.3729145915384,
+            "generator_interval_p50_ms": 140.62779999221675,
+            "generator_interval_p99_ms": 166.78180001326837,
+            "queue_depth_before_burst": 400,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 2.16455,
+            "rtt_p95_ms": 9.9089,
+            "rtt_p99_ms": 12.8319,
+            "cancel_rtt_p99_ms": 12.8287,
+            "apply_rtt_p99_ms": 12.8327,
+            "global_busy_us": 17.4267578125,
+            "global_wait_us": 1165.5953776041667,
+            "global_busy_us_total": 53535,
+            "global_wait_us_total": 3580709,
+            "metrics_sequences": [
+              19,
+              23
+            ]
+          }
+        ],
+        "slots": [
+          0,
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "pair": 4,
+      "variant": "before",
+      "passed": true,
+      "error": "",
+      "cleanup": {
+        "GameServer": true,
+        "LobbyServer": true
+      },
+      "sample": {
+        "passed": true,
+        "population": [
+          100,
+          100,
+          100,
+          100
+        ],
+        "actors": 16,
+        "setup_connect_retries": 0,
+        "period_ms": 125.0,
+        "cycles_per_burst": 4,
+        "warmup_bursts": 4,
+        "measure_bursts": 24,
+        "cases": [
+          {
+            "seconds": 3.144248199998401,
+            "generator_one_core_percent": 0.993878282255704,
+            "generator_interval_p50_ms": 138.60339997336268,
+            "generator_interval_p99_ms": 141.39939998858608,
+            "queue_depth_before_burst": 16,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 1.771,
+            "rtt_p95_ms": 2.6716,
+            "rtt_p99_ms": 3.1825,
+            "cancel_rtt_p99_ms": 3.1034,
+            "apply_rtt_p99_ms": 3.2954,
+            "global_busy_us": 16.76171875,
+            "global_wait_us": 951.8697916666666,
+            "global_busy_us_total": 51492,
+            "global_wait_us_total": 2924144,
+            "metrics_sequences": [
+              8,
+              12
+            ]
+          },
+          {
+            "seconds": 3.1760104999993928,
+            "generator_one_core_percent": 3.4437858439076607,
+            "generator_interval_p50_ms": 138.6101999960374,
+            "generator_interval_p99_ms": 141.40429999679327,
+            "queue_depth_before_burst": 400,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 2.4221000000000004,
+            "rtt_p95_ms": 4.0684,
+            "rtt_p99_ms": 4.5283,
+            "cancel_rtt_p99_ms": 4.4276,
+            "apply_rtt_p99_ms": 4.8889,
+            "global_busy_us": 33.199869791666664,
+            "global_wait_us": 2195.7613932291665,
+            "global_busy_us_total": 101990,
+            "global_wait_us_total": 6745379,
+            "metrics_sequences": [
+              13,
+              17
+            ]
+          }
+        ],
+        "slots": [
+          0,
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "pair": 5,
+      "variant": "before",
+      "passed": true,
+      "error": "",
+      "cleanup": {
+        "GameServer": true,
+        "LobbyServer": true
+      },
+      "sample": {
+        "passed": true,
+        "population": [
+          100,
+          100,
+          100,
+          100
+        ],
+        "actors": 16,
+        "setup_connect_retries": 0,
+        "period_ms": 125.0,
+        "cycles_per_burst": 4,
+        "warmup_bursts": 4,
+        "measure_bursts": 24,
+        "cases": [
+          {
+            "seconds": 3.198373299994273,
+            "generator_one_core_percent": 0.977059181930263,
+            "generator_interval_p50_ms": 139.27159999730065,
+            "generator_interval_p99_ms": 145.75449997209944,
+            "queue_depth_before_burst": 16,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 1.9671,
+            "rtt_p95_ms": 4.4354,
+            "rtt_p99_ms": 8.0631,
+            "cancel_rtt_p99_ms": 8.0612,
+            "apply_rtt_p99_ms": 8.064,
+            "global_busy_us": 18.221028645833332,
+            "global_wait_us": 957.4248046875,
+            "global_busy_us_total": 55975,
+            "global_wait_us_total": 2941209,
+            "metrics_sequences": [
+              9,
+              13
+            ]
+          },
+          {
+            "seconds": 3.170268300018506,
+            "generator_one_core_percent": 2.4643024692750437,
+            "generator_interval_p50_ms": 138.78129998920485,
+            "generator_interval_p99_ms": 140.88799999444745,
+            "queue_depth_before_burst": 400,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 2.7933,
+            "rtt_p95_ms": 5.1887,
+            "rtt_p99_ms": 6.467,
+            "cancel_rtt_p99_ms": 6.41,
+            "apply_rtt_p99_ms": 6.7865,
+            "global_busy_us": 34.802408854166664,
+            "global_wait_us": 2476.5084635416665,
+            "global_busy_us_total": 106913,
+            "global_wait_us_total": 7607834,
+            "metrics_sequences": [
+              14,
+              18
+            ]
+          }
+        ],
+        "slots": [
+          0,
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "pair": 5,
+      "variant": "after",
+      "passed": true,
+      "error": "",
+      "cleanup": {
+        "GameServer": true,
+        "LobbyServer": true
+      },
+      "sample": {
+        "passed": true,
+        "population": [
+          100,
+          100,
+          100,
+          100
+        ],
+        "actors": 16,
+        "setup_connect_retries": 0,
+        "period_ms": 125.0,
+        "cycles_per_burst": 4,
+        "warmup_bursts": 4,
+        "measure_bursts": 24,
+        "cases": [
+          {
+            "seconds": 3.184542400005739,
+            "generator_one_core_percent": 2.4532567065164277,
+            "generator_interval_p50_ms": 138.86149998870678,
+            "generator_interval_p99_ms": 140.3516000136733,
+            "queue_depth_before_burst": 16,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 1.7599,
+            "rtt_p95_ms": 3.4036,
+            "rtt_p99_ms": 4.1355,
+            "cancel_rtt_p99_ms": 4.122,
+            "apply_rtt_p99_ms": 4.1419,
+            "global_busy_us": 17.158854166666668,
+            "global_wait_us": 1027.0611979166667,
+            "global_busy_us_total": 52712,
+            "global_wait_us_total": 3155132,
+            "metrics_sequences": [
+              10,
+              14
+            ]
+          },
+          {
+            "seconds": 3.195048499997938,
+            "generator_one_core_percent": 2.934227758985834,
+            "generator_interval_p50_ms": 139.14529999601655,
+            "generator_interval_p99_ms": 141.21969998814166,
+            "queue_depth_before_burst": 400,
+            "ordered_replies": 3072,
+            "rtt_p50_ms": 1.7859500000000001,
+            "rtt_p95_ms": 2.7461,
+            "rtt_p99_ms": 3.173,
+            "cancel_rtt_p99_ms": 3.107,
+            "apply_rtt_p99_ms": 3.2459,
+            "global_busy_us": 16.9287109375,
+            "global_wait_us": 988.423828125,
+            "global_busy_us_total": 52005,
+            "global_wait_us_total": 3036438,
+            "metrics_sequences": [
+              15,
+              19
+            ]
+          }
+        ],
+        "slots": [
+          0,
+          1,
+          2,
+          3
+        ]
+      }
+    }
+  ],
+  "setup_failures": [
+    {
+      "pair": 4,
+      "variant": "before",
+      "passed": false,
+      "error": "client 399 / lobby-login: TCP connect failed before queue load (WinError 52)",
+      "cleanup": {
+        "GameServer": true,
+        "LobbyServer": true
+      },
+      "sample": null
+    },
+    {
+      "pair": 4,
+      "variant": "before",
+      "passed": false,
+      "error": "client 154 / lobby-login: TCP connect failed before queue load (WinError 52)",
+      "cleanup": {
+        "GameServer": true,
+        "LobbyServer": true
+      },
+      "sample": null
+    }
+  ],
+  "pilot": {
+    "runs": 1,
+    "included_in_comparison": false,
+    "maximum_scheduled_lateness_ms": 92.7276,
+    "reason": "sender schedule missed the initial threshold"
+  }
+}

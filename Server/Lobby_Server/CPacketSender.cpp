@@ -150,6 +150,12 @@ namespace wod_server {
 		m_session->Send(&p);
 	}
 
+	void CPacketSender::SendMatchQueuePacket(bool _waiting)
+	{
+		SC_MATCH_QUEUE_PACKET packet = {{sizeof(SC_MATCH_QUEUE_PACKET), SC_MATCH_QUEUE}, static_cast<unsigned char>(_waiting)};
+		m_session->Send(&packet);
+	}
+
 	void CPacketSender::SendModelCustomizePacket(int _id, const ModelCustomize& _model) const
 	{
 		SC_MODEL_CUSTOMIZE_PACKET p;

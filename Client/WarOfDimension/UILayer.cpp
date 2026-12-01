@@ -98,20 +98,22 @@ HRESULT UILayer::Initialize(UINT nFrames, UINT nTextBlocks, ID3D12Device* pd3dDe
     //Lobby Matching
     m_uiRects[1].push_back(UIRect(D2D1::RectF(FRAME_BUFFER_WIDTH * 0.7740625f, FRAME_BUFFER_HEIGHT * 0.8f, FRAME_BUFFER_WIDTH * 0.75f + FRAME_BUFFER_RESIZE * 0.2f, FRAME_BUFFER_HEIGHT * 0.9f), [this]() -> bool {
         cout << "매칭 눌림" << endl;
-        if (!(m_bBossClick || m_bHeroClick) || m_bMatchingClick) {
+        auto* network = NetworkManager::GetInstance();
+        const auto state = network->GetMatchQueueState();
+        if (state == MatchQueueState::Waiting)
+            return network->SendMatchPacket(m_role, false);
+
+        if (state != MatchQueueState::Idle || !(m_bBossClick || m_bHeroClick))
             return false;
-        }
-        else {
-            m_bMatchingClick = true;
-            CTextureShader::GetInstance()->Click(2, true);
-            NetworkManager::GetInstance()->SendMatchPacket(UILayer::GetInstance()->GetRole(), true);
-            return true;
-        }
+
+        return network->SendMatchPacket(m_role, true);
         }));
 
     //Lobby Hero
     m_uiRects[1].push_back(UIRect(D2D1::RectF(FRAME_BUFFER_WIDTH * 0.7740625f, FRAME_BUFFER_HEIGHT * 0.75f, FRAME_BUFFER_WIDTH * 0.7740625f + FRAME_BUFFER_RESIZE * 0.1f, FRAME_BUFFER_HEIGHT * 0.8f), [this]() -> bool {
-        cout << "영웅 눌림" << endl;
+        if (NetworkManager::GetInstance()->GetMatchQueueState() != MatchQueueState::Idle)
+            return false;
+
         if (!m_bBossClick) {
             m_bHeroClick = !m_bHeroClick;
             CTextureShader::GetInstance()->Click(0, UILayer::GetInstance()->m_bHeroClick);
@@ -125,7 +127,9 @@ HRESULT UILayer::Initialize(UINT nFrames, UINT nTextBlocks, ID3D12Device* pd3dDe
 
     //Lobby Boss
     m_uiRects[1].push_back(UIRect(D2D1::RectF(FRAME_BUFFER_WIDTH * 0.85f, FRAME_BUFFER_HEIGHT * 0.75f, FRAME_BUFFER_WIDTH * 0.85f + FRAME_BUFFER_RESIZE * 0.1f, FRAME_BUFFER_HEIGHT * 0.8f), [this]() -> bool {
-        cout << "보스 눌림" << endl;
+        if (NetworkManager::GetInstance()->GetMatchQueueState() != MatchQueueState::Idle)
+            return false;
+
         if (!m_bHeroClick) {
             m_bBossClick = !m_bBossClick;
             CTextureShader::GetInstance()->Click(1, UILayer::GetInstance()->m_bBossClick);
@@ -375,7 +379,6 @@ void UILayer::Reset()
     m_fPlayerCurMp = 0.f;
     m_bChatting = false;
     m_bFlicker = false;
-    m_bMatchingClick = false;
     m_bHeroClick = false;
     m_bBossClick = false;
     m_bReadyButtonClick = false;
@@ -603,6 +606,37 @@ void UILayer::Render(UINT nFrame, bool LoadingRender)
             }
 
             m_pd2dDeviceContext->BeginDraw();
+
+            const auto matchState = NetworkManager::GetInstance()->GetMatchQueueState();
+            CTextureShader::GetInstance()->Click(2, matchState == MatchQueueState::Requesting || matchState == MatchQueueState::Waiting || matchState == MatchQueueState::Cancelling);
+            const wchar_t* matchStatus = nullptr;
+            switch (matchState)
+            {
+            case MatchQueueState::Requesting:
+                matchStatus = L"매칭 신청 확인 중";
+                break;
+            case MatchQueueState::Waiting:
+                matchStatus = L"매칭 대기 중 · 다시 눌러 취소";
+                break;
+            case MatchQueueState::Cancelling:
+                matchStatus = L"매칭 취소 확인 중";
+                break;
+            case MatchQueueState::Transferring:
+                matchStatus = L"게임 서버 연결 중";
+                break;
+            case MatchQueueState::Unavailable:
+                matchStatus = L"매칭 연결이 끊겼습니다";
+                break;
+            case MatchQueueState::Idle:
+                break;
+            }
+
+            if (matchStatus)
+            {
+                const auto statusRect = D2D1::RectF(FRAME_BUFFER_WIDTH * 0.7740625f, FRAME_BUFFER_HEIGHT * 0.905f,
+                    FRAME_BUFFER_WIDTH * 0.75f + FRAME_BUFFER_RESIZE * 0.2f, FRAME_BUFFER_HEIGHT * 0.97f);
+                m_pd2dDeviceContext->DrawText(matchStatus, static_cast<UINT>(wcslen(matchStatus)), m_textFormats[TEXT_SIZE::SIZE_15], statusRect, m_brushes[BRUSH_COLOR::WHITE]);
+            }
 
             WCHAR wChat[256] = L"";
             WCHAR wChatOption[256] = L"";

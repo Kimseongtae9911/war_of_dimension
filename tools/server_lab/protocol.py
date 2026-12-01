@@ -14,10 +14,10 @@ CONSTANTS['SC_MATCH'] = CONSTANTS['SC_MATCH_PLAYER']
 # chrono time_point는 MSVC system_clock의 100ns 정수 표현이다. 이동 시각을 서버가 사용하지
 # 않는 현재 계약에 한해 0을 전송한다. SC 시각으로 두 프로세스의 지연을 빼서 계산하지 않는다.
 FORMATS = {
-    'CS_LOGIN': '10s10s', 'CS_MATCH': '?BI', 'CS_MOVE': 'Bq',
+    'CS_LOGIN': '10s10s', 'CS_MATCH': '?BI', 'CS_MATCH_QUEUE': 'BB', 'CS_MOVE': 'Bq',
     'CS_JOB_SELECT': 'ih', 'CS_SKILL_SELECT': 'iii', 'CS_READY': 'i?',
     'CS_LOAD_COMPLETE': 'i', 'CS_SKILL': 'iB?', 'CS_SKILL_FINISH': '',
-    'SC_LOGIN_INFO': 'ifff56s', 'SC_MATCH': 'i22sh', 'SC_MOVE_PLAYER': 'ifffBq',
+    'SC_LOGIN_INFO': 'ifff56s', 'SC_MATCH': 'i22sh', 'SC_MATCH_QUEUE': 'B', 'SC_MOVE_PLAYER': 'ifffBq',
     'SC_JOB_SELECT': 'ih', 'SC_SKILL_SELECT': 'iii', 'SC_GAME_START': '',
     'SC_COOLTIME': 'iiiii', 'SC_SKILL': 'iBh?',
     'SC_ADD_NPC': 'ii9f', 'SC_MOVE_NPC': 'ii9f?', 'SC_REMOVE_NPC': 'ii',
@@ -36,6 +36,7 @@ def validate_abi():
     fields = {
         'CS_LOGIN': {'name': (2, 10), 'password': (12, 10)},
         'CS_MATCH': {'match': (2, 1), 'character': (3, 1), 'match_time': (4, 4)},
+        'CS_MATCH_QUEUE': {'match': (2, 1), 'character': (3, 1)},
         'CS_MOVE': {'direction': (2, 1), 'move_time': (3, 8)},
         'CS_JOB_SELECT': {'id': (2, 4), 'job': (6, 2)},
         'CS_SKILL_SELECT': {'id': (2, 4), 'storage': (6, 4), 'skill': (10, 4)},
@@ -44,6 +45,7 @@ def validate_abi():
         'CS_SKILL': {'id': (2, 4), 'skillType': (6, 1), 'onOff': (7, 1)},
         'SC_LOGIN_INFO': {'id': (2, 4), 'z': (14, 4), 'model': (18, 56)},
         'SC_MATCH': {'id': (2, 4), 'gameip': (6, 22), 'gameport': (28, 2)},
+        'SC_MATCH_QUEUE': {'waiting': (2, 1)},
         'SC_MOVE_PLAYER': {'id': (2, 4), 'z': (14, 4), 'direction': (18, 1), 'move_time': (19, 8)},
         'SC_JOB_SELECT': {'id': (2, 4), 'job': (6, 2)},
         'SC_SKILL_SELECT': {'id': (2, 4), 'storage': (6, 4), 'skill': (10, 4)},
