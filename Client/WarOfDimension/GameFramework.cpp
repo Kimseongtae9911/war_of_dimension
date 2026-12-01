@@ -1578,16 +1578,14 @@ void CGameFramework::ProcessInput()
 	{
 		float cxDelta = 0.0f, cyDelta = 0.0f;
 		POINT ptCursorPos;
-		/*if (SceneManager::GetInstance()->m_nCurScene == SCENEKIND::INGAME && !CTextureShader::GetInstance()->IsShopping())
+		HWND capturedWindow = ::GetCapture();
+		if (capturedWindow)
 		{
-			::SetCapture(m_hWnd);
+			::ReleaseCapture();
+			capturedWindow = ::GetCapture();
 		}
-		else if (SceneManager::GetInstance()->m_nCurScene == SCENEKIND::INGAME && CTextureShader::GetInstance()->IsShopping()) {
-			ReleaseCapture();
-		}*/
-		ReleaseCapture();
 
-		if (GetCapture() == m_hWnd && SceneManager::GetInstance()->m_nCurScene != SCENEKIND::TITLE)
+		if (capturedWindow == m_hWnd && SceneManager::GetInstance()->m_nCurScene != SCENEKIND::TITLE)
 		{
 			SetCursor(NULL);
 			GetCursorPos(&ptCursorPos);
@@ -1785,7 +1783,13 @@ void CGameFramework::FrameAdvance()
 		Update();
 
 		HRESULT hResult = m_pd3dCommandAllocator->Reset();
-		hResult = m_pd3dCommandList->Reset(m_pd3dCommandAllocator, NULL);
+		if (FAILED(hResult))
+			throw std::runtime_error("프레임 command allocator 초기화 실패");
+
+		hResult = m_pd3dCommandList->Reset(m_pd3dCommandAllocator, nullptr);
+		if (FAILED(hResult))
+			throw std::runtime_error("프레임 command list 초기화 실패");
+
 		if (m_pScene) m_pScene->BeginObjectConstantFrame(m_nSwapChainBufferIndex);
 
 		D3D12_RESOURCE_BARRIER d3dResourceBarrier;
@@ -1797,17 +1801,6 @@ void CGameFramework::FrameAdvance()
 		d3dResourceBarrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
 		d3dResourceBarrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
 		m_pd3dCommandList->ResourceBarrier(1, &d3dResourceBarrier);
-
-		D3D12_CPU_DESCRIPTOR_HANDLE d3dRtvCPUDescriptorHandle = m_pd3dRtvDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
-		d3dRtvCPUDescriptorHandle.ptr += (m_nSwapChainBufferIndex * ::gnRtvDescriptorIncrementSize);
-
-		//float pfClearColor[4] = { 0.0f, 0.125f, 0.3f, 1.0f };
-		//m_pd3dCommandList->ClearRenderTargetView(d3dRtvCPUDescriptorHandle, pfClearColor/*Colors::Azure*/, 0, NULL);
-
-		//
-
-		//m_pd3dCommandList->OMSetRenderTargets(1, &d3dRtvCPUDescriptorHandle, TRUE, &d3dDsvCPUDescriptorHandle);
-
 
 		if (m_pScene) m_pScene->OnPrepareRender(m_pd3dCommandList, m_pCamera, false);
 		D3D12_VIEWPORT viewport = m_ShadowMap->Viewport();
@@ -1864,7 +1857,6 @@ void CGameFramework::FrameAdvance()
 		::memcpy(&m_pShadowMappedCamera->m_xmf3Position, &pos, sizeof(XMFLOAT3));
 
 		D3D12_GPU_VIRTUAL_ADDRESS d3dGPUVirtualAddress = m_pShadowCamera->GetGPUVirtualAddress();
-		m_pd3dCommandList->SetDescriptorHeaps(1, &m_pScene->m_pd3dCbvSrvDescriptorHeap);
 		m_pd3dCommandList->SetGraphicsRootConstantBufferView(0, d3dGPUVirtualAddress);
 
 
@@ -2053,7 +2045,7 @@ void CGameFramework::FrameAdvance()
 		_stprintf_s(m_pszFrameRate + nLength, 70 - nLength, _T("(%4f, %4f, %4f)"), xmf3Position.x, xmf3Position.y, xmf3Position.z);
 		::SetWindowText(m_hWnd, m_pszFrameRate);
 	}
-	catch (exception ex) {
+	catch (const std::exception& ex) {
 		cout << "Err: " << ex.what() << endl;
 	}
 }

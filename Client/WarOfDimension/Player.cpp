@@ -1083,12 +1083,19 @@ void CGamePlayer::LoadCoolTime()
 
 void CGamePlayer::UpdateRemaingTime()
 {
-	for (int i = 0; i < UILayer::GetInstance()->m_skillCoolRemainingTime.size(); ++i)
+	auto& remaining = UILayer::GetInstance()->m_skillCoolRemainingTime;
+	const auto firstActive = std::find_if(remaining.begin(), remaining.end(), [](int seconds) { return seconds > 0; });
+	if (firstActive == remaining.end())
+		return;
+
+	const auto now = chrono::system_clock::now();
+	const auto& lastSkillTime = NetworkManager::GetInstance()->myInfo->lastSkillTime;
+	for (size_t i = firstActive - remaining.begin(); i < remaining.size(); ++i)
 	{
-		if (UILayer::GetInstance()->m_skillCoolRemainingTime[i] > 0.f)
-		{			
-			auto passedTime = chrono::duration_cast<chrono::milliseconds>(chrono::system_clock::now() - NetworkManager::GetInstance()->myInfo->lastSkillTime[i]).count();
-			UILayer::GetInstance()->m_skillCoolRemainingTime[i] = m_skillCoolTime[i] - static_cast<int>(std::floorf(passedTime / 1000.0f));
+		if (remaining[i] > 0)
+		{
+			const auto passedTime = chrono::duration_cast<chrono::milliseconds>(now - lastSkillTime[i]).count();
+			remaining[i] = m_skillCoolTime[i] - static_cast<int>(std::floorf(passedTime / 1000.0f));
 		}
 	}
 }

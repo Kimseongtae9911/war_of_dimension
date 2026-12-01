@@ -41,6 +41,8 @@ private:
 	unsigned long					m_nFramesPerSecond;					
 	float							m_fFPSTimeElapsed;		
 
+	__int64 m_nextFrameDeadline = 0;
+	__int64 m_framePeriodTicks = 0;
 	HANDLE m_frameTimer = nullptr;
 	bool m_bStopped = false;
 };

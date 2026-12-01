@@ -50,11 +50,6 @@ cbuffer cbFrameworkInfo : register(b6)
 	float gElapsedTime;
 }
 
-cbuffer cbBoneOffsets : register(b7)
-{
-	float4x4 gpmtxBoneOffsets[SKINNED_ANIMATION_BONES];
-};
-
 cbuffer cbBoneTransforms : register(b8)
 {
 	float4x4 gpmtxBoneTransforms[SKINNED_ANIMATION_BONES]; 

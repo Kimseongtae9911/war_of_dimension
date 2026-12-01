@@ -1319,54 +1319,35 @@ void CGameObject::Render(ID3D12GraphicsCommandList* pd3dCommandList, CCamera* pC
 void CGameObject::RenderMesh(ID3D12GraphicsCommandList* pd3dCommandList, CCamera* pCamera, int SharedNum, int nPipelineState)
 {
 	UpdateShaderVariables(pd3dCommandList);
+	if (!m_bIsRender || (!m_pMesh && !m_pSkinnedAnimationController))
+		return;
 
-	bool bCurling = true;
-	switch (SceneManager::GetInstance()->m_nCurScene)
-	{
-	case SCENEKIND::TITLE:
-		break;
-	case SCENEKIND::LOBBY:
-		//bCurling = Frustum::GetInstance()->CheckPoint(GetPosition()) || m_eObjType != OBJ_TYPE::OBJECT;
-		bCurling = true;
-		break;
-	case SCENEKIND::READY:
-		break;
-	case SCENEKIND::INGAME:
-		bCurling = Frustum::GetInstance()->CheckSphere(GetPosition(), m_fMaxRadius * 1.1f) || m_eObjType != OBJ_TYPE::OBJECT;
-		//bCurling = Frustum::GetInstance()->CheckPoint(GetPosition()) || m_eObjType != OBJ_TYPE::OBJECT;
-		//bCurling = true;
-		break;
-	default:
-		break;
-	}
+	if (m_eObjType == OBJ_TYPE::OBJECT && SceneManager::GetInstance()->m_nCurScene == SCENEKIND::INGAME &&
+		!Frustum::GetInstance()->CheckSphere(GetPosition(), m_fMaxRadius * 1.1f))
+		return;
 
-	if(bCurling)
+	if (m_pSkinnedAnimationController)
+		m_pSkinnedAnimationController->UpdateShaderVariables(pd3dCommandList);
+
+	if (!m_pMesh || m_nMaterials <= 0)
+		return;
+
+	UpdateShaderVariable(pd3dCommandList, &m_xmf4x4World, SharedNum);
+	for (int i = 0; i < m_nMaterials; i++)
 	{
-		if (m_bIsRender)
+		if (auto* material = m_ppMaterials[i])
 		{
-			if (m_pSkinnedAnimationController) m_pSkinnedAnimationController->UpdateShaderVariables(pd3dCommandList);
+			if (material->m_pShader)
+				material->m_pShader->Render(pd3dCommandList, pCamera, nPipelineState);
 
-			if (m_pMesh)
-			{
-				UpdateShaderVariable(pd3dCommandList, &m_xmf4x4World, SharedNum);
-
-				if (m_nMaterials > 0)
-				{
-					for (int i = 0; i < m_nMaterials; i++)
-					{
-						if (m_ppMaterials[i])
-						{
-							if (m_ppMaterials[i]->m_pShader) m_ppMaterials[i]->m_pShader->Render(pd3dCommandList, pCamera, nPipelineState);
-							m_ppMaterials[i]->UpdateShaderVariable(pd3dCommandList);
-						}
-
-						if (m_pMesh)m_pMesh->Render(pd3dCommandList, i);
-					}
-				}
-			}
+			material->UpdateShaderVariable(pd3dCommandList);
 		}
-	}
 
+		if (i == 0)
+			m_pMesh->PrepareSubsetDraw(pd3dCommandList);
+
+		m_pMesh->DrawSubset(pd3dCommandList, i);
+	}
 }
 
 void CGameObject::PureRender(ID3D12GraphicsCommandList* pd3dCommandList, CCamera* pCamera, int nPipelineState)
@@ -1411,7 +1392,10 @@ void CGameObject::PureRender(ID3D12GraphicsCommandList* pd3dCommandList, CCamera
 							m_ppMaterials[i]->UpdateShaderVariable(pd3dCommandList);
 						}
 
-						if (m_pMesh)m_pMesh->Render(pd3dCommandList, i);
+						if (i == 0)
+							m_pMesh->PrepareSubsetDraw(pd3dCommandList);
+
+						m_pMesh->DrawSubset(pd3dCommandList, i);
 					}
 				}
 			}

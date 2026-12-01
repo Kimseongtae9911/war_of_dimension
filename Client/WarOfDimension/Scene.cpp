@@ -439,13 +439,16 @@ void CScene::OnPostRenderParticle()
 	}
 }
 
-void CScene::OnPrepareRender(ID3D12GraphicsCommandList* pd3dCommandList, CCamera* pCamera, bool bIsAnimate)
+void CScene::OnPrepareRender(ID3D12GraphicsCommandList* pd3dCommandList, CCamera* pCamera, bool _useCamera)
 {
 	if (m_pd3dGraphicsRootSignature) pd3dCommandList->SetGraphicsRootSignature(m_pd3dGraphicsRootSignature);
 	if (m_pd3dCbvSrvDescriptorHeap) pd3dCommandList->SetDescriptorHeaps(1, &m_pd3dCbvSrvDescriptorHeap);
 
-	pCamera->SetViewportsAndScissorRects(pd3dCommandList);
-	if(bIsAnimate)pCamera->UpdateShaderVariables(pd3dCommandList);
+	if (_useCamera)
+	{
+		pCamera->SetViewportsAndScissorRects(pd3dCommandList);
+		pCamera->UpdateShaderVariables(pd3dCommandList);
+	}
 
 	UpdateShaderVariables(pd3dCommandList);
 
@@ -2264,28 +2267,29 @@ void CIngameScene::ReleaseUploadBuffers()
 
 void CIngameScene::AnimateObjects(float fTimeElapsed)
 {
-	m_fElapsedTime = fTimeElapsed;
 	CScene::AnimateObjects(fTimeElapsed);
-	//reinterpret_cast<CBoundingBoxShader*>(m_ppShaders[0])->Update(m_pPlayer);
-	XMFLOAT3 towerPos = XMFLOAT3();
+	auto* network = NetworkManager::GetInstance();
+	XMFLOAT3 towerPos{};
 	for (int i = 0; i < PATH_NUM; ++i)
 	{
-		auto tower = NetworkManager::GetInstance()->structureInfo[i];
-		if (tower.active)
+		if (network->structureInfo[i].active)
 			towerPos = TOWER_POS[i];
 	}
-	//m_pLights[1].m_bEnable = towerPos.x != 0.f ? true : false;
 	m_pLights[1].m_xmf3Position = towerPos;
 
-
-	for (auto p : SceneManager::GetInstance()->m_ParticleInfo[PARTICLE_SITUATION::FENCEEFFECT][0])
+	const auto& particles = SceneManager::GetInstance()->m_ParticleInfo;
+	const auto fenceEffects = particles.find(PARTICLE_SITUATION::FENCEEFFECT);
+	if (fenceEffects != particles.end())
 	{
-		p->show = NetworkManager::GetInstance()->magneticFenceActive;
+		const bool fenceActive = network->magneticFenceActive;
+		for (auto* effect : fenceEffects->second[0])
+			effect->show = fenceActive;
 	}
 
-	reinterpret_cast<CGamePlayer*>(m_pPlayer)->UpdateRemaingTime();
-	CTextureShader::GetInstance()->AnimateSpeedTexture(fTimeElapsed);
-	CTextureShader::GetInstance()->AnimateGetDamagedTexture(fTimeElapsed);
+	static_cast<CGamePlayer*>(m_pPlayer)->UpdateRemaingTime();
+	auto* textureShader = CTextureShader::GetInstance();
+	textureShader->AnimateSpeedTexture(fTimeElapsed);
+	textureShader->AnimateGetDamagedTexture(fTimeElapsed);
 }
 
 void CIngameScene::Render(ID3D12GraphicsCommandList* pd3dCommandList, CCamera* pCamera, bool bIsAnimated)

@@ -158,13 +158,12 @@ PS_MULTIPLE_RENDER_TARGETS_OUTPUT PSTexturedAnimationObjMultipleRTs(VS_STANDARD_
         output.f4Texture = gtxtAlbedoTexture.Sample(gssWrap, input.uv);
     if (gnObjectID == 3)
         output.f4Texture.xyz = RimLighting(output.f4Texture.xyz, input.positionW, input.normalW, float3(1.0f, 0.0f, 0.0f)); 
-    float4 cColor = gtxtDissolveTexture.Sample(gssWrap, input.uv);
-    float dissolve = smoothstep(0, 1.0, cColor.r);
-		
     output.f4Texture.a = 1;
 
+    [branch]
     if (gnObjectState > 0)
     {
+        float dissolve = smoothstep(0, 1.0, gtxtDissolveTexture.Sample(gssWrap, input.uv).r);
         float4 appearColor = float4(1.0f, 0.0f, 0.0f, 1.0f); // 색상을 원하는 값으로 설정
         float appearFactor = smoothstep(0.0, 1.0, gnObjectState); // 원하는 등장 시간 범위로 설정
         

@@ -94,23 +94,30 @@ void CMesh::OnPreRender(ID3D12GraphicsCommandList *pd3dCommandList, void *pConte
 	pd3dCommandList->IASetVertexBuffers(m_nSlot, 1, &m_d3dPositionBufferView);
 }
 
-void CMesh::Render(ID3D12GraphicsCommandList *pd3dCommandList, int nSubSet)
+void CMesh::PrepareSubsetDraw(ID3D12GraphicsCommandList* _commands)
 {
-	UpdateShaderVariables(pd3dCommandList);
+	UpdateShaderVariables(_commands);
+	OnPreRender(_commands, nullptr);
+	_commands->IASetPrimitiveTopology(m_d3dPrimitiveTopology);
+}
 
-	OnPreRender(pd3dCommandList, NULL);
-
-	pd3dCommandList->IASetPrimitiveTopology(m_d3dPrimitiveTopology);
-
-	if((m_nSubMeshes > 0) && (nSubSet < m_nSubMeshes))
+void CMesh::DrawSubset(ID3D12GraphicsCommandList* _commands, int _subset)
+{
+	if (m_nSubMeshes > 0 && _subset < m_nSubMeshes)
 	{
-		pd3dCommandList->IASetIndexBuffer(&(m_pd3dSubSetIndexBufferViews[nSubSet]));
-		pd3dCommandList->DrawIndexedInstanced(m_pnSubSetIndices[nSubSet], 1, 0, 0, 0);
+		_commands->IASetIndexBuffer(&m_pd3dSubSetIndexBufferViews[_subset]);
+		_commands->DrawIndexedInstanced(m_pnSubSetIndices[_subset], 1, 0, 0, 0);
 	}
 	else
 	{
-		pd3dCommandList->DrawInstanced(m_nVertices, 1, m_nOffset, 0);
+		_commands->DrawInstanced(m_nVertices, 1, m_nOffset, 0);
 	}
+}
+
+void CMesh::Render(ID3D12GraphicsCommandList* _commands, int _subset)
+{
+	PrepareSubsetDraw(_commands);
+	DrawSubset(_commands, _subset);
 }
 
 void CMesh::Render(ID3D12GraphicsCommandList* pd3dCommandList)
@@ -530,8 +537,6 @@ CSkinnedMesh::~CSkinnedMesh()
 		m_pd3dBoneWeightBuffer->Release();
 		m_pd3dBoneWeightBuffer = nullptr;
 	}
-
-	ReleaseShaderVariables();
 }
 
 void CSkinnedMesh::CreateShaderVariables(ID3D12Device *pd3dDevice, ID3D12GraphicsCommandList *pd3dCommandList)
@@ -540,12 +545,6 @@ void CSkinnedMesh::CreateShaderVariables(ID3D12Device *pd3dDevice, ID3D12Graphic
 
 void CSkinnedMesh::UpdateShaderVariables(ID3D12GraphicsCommandList *pd3dCommandList)
 {
-	if (m_pd3dcbBindPoseBoneOffsets)
-	{
-		D3D12_GPU_VIRTUAL_ADDRESS d3dcbBoneOffsetsGpuVirtualAddress = m_pd3dcbBindPoseBoneOffsets->GetGPUVirtualAddress();
-		pd3dCommandList->SetGraphicsRootConstantBufferView(11, d3dcbBoneOffsetsGpuVirtualAddress); //Skinned Bone Offsets
-	}
-
 	if (m_pd3dcbSkinningBoneTransforms)
 	{
 		D3D12_GPU_VIRTUAL_ADDRESS d3dcbBoneTransformsGpuVirtualAddress = m_pd3dcbSkinningBoneTransforms->GetGPUVirtualAddress();
@@ -553,21 +552,11 @@ void CSkinnedMesh::UpdateShaderVariables(ID3D12GraphicsCommandList *pd3dCommandL
 
 		for (int j = 0; j < m_nSkinningBones; j++)
 		{
-			XMStoreFloat4x4(&m_pcbxmf4x4MappedSkinningBoneTransforms[j], XMMatrixTranspose(XMLoadFloat4x4(&m_ppSkinningBoneFrameCaches[j]->m_xmf4x4World)));
+			const auto bindOffset = XMLoadFloat4x4(&m_pxmf4x4BindPoseBoneOffsets[j]);
+			const auto boneWorld = XMLoadFloat4x4(&m_ppSkinningBoneFrameCaches[j]->m_xmf4x4World);
+			XMStoreFloat4x4(&m_pcbxmf4x4MappedSkinningBoneTransforms[j], XMMatrixTranspose(bindOffset * boneWorld));
 		}
 	}
-}
-
-void CSkinnedMesh::ReleaseShaderVariables()
-{
-	if (m_pd3dcbBindPoseBoneOffsets)
-	{
-		m_pd3dcbBindPoseBoneOffsets->Unmap(0, nullptr);
-		m_pd3dcbBindPoseBoneOffsets->Release();
-		m_pd3dcbBindPoseBoneOffsets = nullptr;
-		m_pcbxmf4x4MappedBindPoseBoneOffsets = nullptr;
-	}
-	// SkinningBoneTransforms는 animation controller가 소유한다.
 }
 
 void CSkinnedMesh::ReleaseUploadBuffers()
@@ -633,23 +622,8 @@ void CSkinnedMesh::LoadSkinInfoFromFile(ID3D12Device *pd3dDevice, ID3D12Graphics
 			m_nSkinningBones = ::ReadIntegerFromFile(pInFile);
 			if (m_nSkinningBones > 0)
 			{
-				//m_pxmf4x4BindPoseBoneOffsets = new XMFLOAT4X4[m_nSkinningBones];
-				for (int i = 0; i < m_nSkinningBones; ++i) {
-					m_pxmf4x4BindPoseBoneOffsets.push_back(XMFLOAT4X4());
-				}
-				
-				for (int i = 0; i < m_nSkinningBones; ++i) {
-					nReads = (UINT)::fread((void*)&m_pxmf4x4BindPoseBoneOffsets[i], sizeof(XMFLOAT4X4), 1, pInFile);
-				}
-
-				UINT ncbElementBytes = (((sizeof(XMFLOAT4X4) * SKINNED_ANIMATION_BONES) + 255) & ~255); //256의 배수
-				m_pd3dcbBindPoseBoneOffsets = ::CreateBufferResource(pd3dDevice, pd3dCommandList, NULL, ncbElementBytes, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER, NULL);
-				m_pd3dcbBindPoseBoneOffsets->Map(0, NULL, (void **)&m_pcbxmf4x4MappedBindPoseBoneOffsets);
-
-				for (int i = 0; i < m_nSkinningBones; i++)
-				{
-					XMStoreFloat4x4(&m_pcbxmf4x4MappedBindPoseBoneOffsets[i], XMMatrixTranspose(XMLoadFloat4x4(&m_pxmf4x4BindPoseBoneOffsets[i])));
-				}
+				m_pxmf4x4BindPoseBoneOffsets.resize(m_nSkinningBones);
+				nReads = (UINT)::fread(m_pxmf4x4BindPoseBoneOffsets.data(), sizeof(XMFLOAT4X4), m_nSkinningBones, pInFile);
 			}
 		}
 		else if (!strcmp(pstrToken, "<BoneIndices>:"))

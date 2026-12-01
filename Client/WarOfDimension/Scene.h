@@ -74,7 +74,7 @@ public:
     void BeginObjectConstantFrame(UINT frame) { if (m_objectConstantArena) m_objectConstantArena->BeginFrame(frame); }
     void SubmitObjectConstantFrame(ID3D12CommandQueue* queue) { if (m_objectConstantArena) m_objectConstantArena->SubmitFrame(queue); }
 
-	virtual void OnPrepareRender(ID3D12GraphicsCommandList* pd3dCommandList, CCamera* pCamera, bool bIsAnimate = true);
+	virtual void OnPrepareRender(ID3D12GraphicsCommandList* pd3dCommandList, CCamera* pCamera, bool _useCamera = true);
 	virtual void OnMTPrepareRender(ID3D12GraphicsCommandList* pd3dCommandList);
 
 	virtual void ReleaseUploadBuffers();

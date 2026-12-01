@@ -163,7 +163,7 @@ int RunMeshSharingTests(const wchar_t* reportPath)
         strcpy_s(boneA.m_pstrFrameName, "bone_a"); strcpy_s(boneB.m_pstrFrameName, "bone_b");
         skinA->PrepareSkinning(&boneA); skinB->PrepareSkinning(&boneB);
         Require(skinA->GetGeometryOwner() == original.get() && skinB->GetPositionBufferAddress() == original->GetPositionBufferAddress(), "스킨드 base geometry 공유 실패");
-        Require(skinA->m_pd3dcbBindPoseBoneOffsets != skinB->m_pd3dcbBindPoseBoneOffsets && skinA->m_ppSkinningBoneFrameCaches[0] == &boneA && skinB->m_ppSkinningBoneFrameCaches[0] == &boneB, "본 연결/스킨 상태가 간섭했습니다.");
+        Require(skinA->m_pxmf4x4BindPoseBoneOffsets.data() != skinB->m_pxmf4x4BindPoseBoneOffsets.data() && skinA->m_ppSkinningBoneFrameCaches[0] == &boneA && skinB->m_ppSkinningBoneFrameCaches[0] == &boneB, "본 연결/스킨 상태가 간섭했습니다.");
         Require(strcmp(skinA->m_pstrMeshName, "stone") == 0 && strcmp(skinB->m_pstrMeshName, "stone_copy") == 0, "스킨드 메시 이름이 바뀌었습니다.");
         auto truncated = TemporaryFile(); Write(truncated.get(), 3); Token(truncated.get(), "broken"); rewind(truncated.get());
         bool rejected = false;
