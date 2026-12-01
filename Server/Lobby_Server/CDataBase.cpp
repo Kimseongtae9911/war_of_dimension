@@ -1,4 +1,5 @@
 #include "pch.h"
+#include <ServerCore/PeerManager.h>
 #include "CDataBase.h"
 
 
@@ -30,7 +31,7 @@ namespace wod_server {
         Disconnect();
     }
 
-    bool CDataBase::Connect(const std::wstring& _database)
+    bool CDataBase::Connect(const std::wstring& _database, unsigned int _timeoutSeconds)
     {
         SQLRETURN ret;
 
@@ -55,6 +56,16 @@ namespace wod_server {
             LogPrinter::PrintMsg("Failed to allocate connection handle.");
             Disconnect();
             return false;
+        }
+
+        if (_timeoutSeconds)
+        {
+            const auto timeout = reinterpret_cast<SQLPOINTER>(static_cast<uintptr_t>(_timeoutSeconds));
+            if (!SQL_SUCCEEDED(SQLSetConnectAttr(m_hdbc, SQL_ATTR_LOGIN_TIMEOUT, timeout, 0)))
+            {
+                Disconnect();
+                return false;
+            }
         }
 
         ret = SQLConnect(m_hdbc, (SQLWCHAR*)_database.c_str(), SQL_NTS, (SQLWCHAR*)NULL, 0, NULL, 0);
@@ -153,6 +164,52 @@ namespace wod_server {
     bool CDataBase::SaveToken(const std::string& _id, int _token)
     {
         return ExecuteSP(STORED_PROCEDURE::SAVE_TOKEN, _id, _token);
+    }
+
+    PeerRewardCommit CDataBase::CommitPeerReward(const wod::peer::Reward& _reward)
+    {
+        SQLHSTMT statement;
+        if (!AllocStatementHandle(statement))
+            return PeerRewardCommit::Failed;
+
+        SQLWCHAR query[] = L"{CALL dbo.ApplyPeerMatchReward(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)}";
+        const auto resultId = wod::core::PeerIdText(_reward.id);
+        std::array<std::string, 4> names;
+        std::array<int, 4> tokens{};
+        SQLINTEGER outcome = 0;
+        SQLLEN indicator = SQL_NULL_DATA;
+        bool valid = SQL_SUCCEEDED(SQLSetStmtAttr(statement, SQL_ATTR_QUERY_TIMEOUT, reinterpret_cast<SQLPOINTER>(uintptr_t{5}), 0)) &&
+            SQL_SUCCEEDED(SQLPrepare(statement, query, SQL_NTS)) && BindParameter(statement, 1, resultId);
+        for (size_t i = 0; valid && i < names.size(); ++i)
+        {
+            names[i] = _reward.players[i].name;
+            tokens[i] = _reward.players[i].token;
+            const int parameter = 2 + static_cast<int>(i) * 2;
+            valid = BindParameter(statement, parameter, names[i]) && BindParameter(statement, parameter + 1, tokens[i]);
+        }
+
+        valid = valid && SQL_SUCCEEDED(SQLBindParameter(statement, 10, SQL_PARAM_OUTPUT, SQL_C_LONG, SQL_INTEGER, 0, 0, &outcome, sizeof(outcome), &indicator));
+        if (valid)
+        {
+            auto result = SQLExecute(statement);
+            if (SQL_SUCCEEDED(result))
+            {
+                do
+                {
+                    result = SQLMoreResults(statement);
+                } while (SQL_SUCCEEDED(result));
+            }
+
+            valid = result == SQL_NO_DATA && indicator != SQL_NULL_DATA && (outcome == 1 || outcome == 2);
+            if (!valid)
+                Show_Error(statement, SQL_HANDLE_STMT, result);
+        }
+
+        FreeStatementHandle(statement);
+        if (!valid)
+            return PeerRewardCommit::Failed;
+
+        return outcome == 2 ? PeerRewardCommit::Applied : PeerRewardCommit::Duplicate;
     }
 
     bool CDataBase::RegisterAuction(const std::string& _id, const int _shopType, const int _shopNum, const int _buyPrice, const std::string& _deadLine)

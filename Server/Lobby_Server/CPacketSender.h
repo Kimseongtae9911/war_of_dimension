@@ -29,7 +29,7 @@ namespace wod_server {
         void SendAddPlayerPacket(int _id, int _socketNum, const vec3& _look, const vec3& _right, const ModelCustomize& _model);
 		void SendRemovePlayerPacket(int _id, int _socketNum);
 
-		void SendMatchPacket(int _id);
+		void SendMatchPacket(int _id, uint16_t _gamePort);
 		void SendMatchQueuePacket(bool _waiting);
 
 		void SendModelCustomizePacket(int _id, const ModelCustomize& _model) const;
@@ -52,7 +52,7 @@ namespace wod_server {
 
 		void SendRTTPacket() const;
 
-		void SendServerChangePacket(int _id);
+		void SendServerChangePacket(int _id, uint16_t _gamePort);
 
 		//Dummy Client
 		void SendDummyLoginInfo(int _id, const vec3& _pos);

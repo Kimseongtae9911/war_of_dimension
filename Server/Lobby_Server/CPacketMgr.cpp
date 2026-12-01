@@ -237,51 +237,16 @@ void CPacketMgr::UpdateMatchQueue(CClient* _client, unsigned char _character, bo
         if (_reply)
             _client->GetPacketSender()->SendMatchQueuePacket(false);
 
+        matcher->TryMakeMatch();
         return;
     }
 
     _client->SetState(CL_STATE::ST_MATCHING);
     matcher->RegisterToQueue(socket, _character);
-    std::array<int, 4> players;
-    if (!matcher->TryMakeMatch(players))
-    {
-        if (_reply)
-            _client->GetPacketSender()->SendMatchQueuePacket(true);
-
-        return;
-    }
-
-    struct MatchRoster
-    {
-        LG_MATCH_START_PACKET m_start;
-        std::array<LG_MATCH_PACKET, 4> m_players;
-    };
-    static_assert(sizeof(MatchRoster) == sizeof(LG_MATCH_START_PACKET) + 4 * sizeof(LG_MATCH_PACKET));
-    MatchRoster roster = {{sizeof(LG_MATCH_START_PACKET), LG_MATCH_START, static_cast<short>(m_matchNum)}, {}};
-    std::array<CClient*, 4> clients;
-    for (int i = 0; i < 4; ++i)
-    {
-        auto* client = CUserMgr::GetInstance()->GetClient(players[i]);
-        clients[i] = client;
-        auto& info = roster.m_players[i];
-        info = {sizeof(LG_MATCH_PACKET), LG_MATCH_PLAYER, "", static_cast<short>(m_matchNum), i, client->GetModelCustomize()};
-        memcpy_s(info.name, NAME_SIZE, client->GetName(), NAME_SIZE);
-    }
-
-    const auto gameServer = network::GetInstance()->GetGameServer();
-    const Session::SendFrame frame{gameServer.get(), {reinterpret_cast<const char*>(&roster), sizeof(roster)}, std::nullopt, true};
-    Session::SendMany(std::span(&frame, 1));
-    for (int i = 0; i < 4; ++i)
-    {
-        auto* client = clients[i];
-        client->SetState(CL_STATE::ST_INGAME);
-        CUserMgr::GetInstance()->QueueVisibilityUpdate(client);
-        client->GetPacketSender()->SendMatchPacket(i);
-    }
-
-    ++m_matchNum;
-    if (_reply && _client->GetState() == CL_STATE::ST_MATCHING)
+    if (_reply)
         _client->GetPacketSender()->SendMatchQueuePacket(true);
+
+    matcher->TryMakeMatch();
 }
 
 void CPacketMgr::ChatPacket(BASE_PACKET* _packet, CClient* _client)
@@ -762,14 +727,7 @@ void CPacketMgr::ChangeServerPacket(BASE_PACKET* _packet, CClient* _client)
 
     const auto* packet = reinterpret_cast<const CS_TEST_CHANGE_SERVER_PACKET*>(_packet);
     const int slot = packet->boss ? 3 : 0;
-    LG_MATCH_PACKET info = {sizeof(LG_MATCH_PACKET), LG_MATCH_PLAYER, "", static_cast<short>(m_matchNum), slot};
-    memcpy_s(info.name, NAME_SIZE, _client->GetName(), NAME_SIZE);
-    network::GetInstance()->GetGameServer()->Send(&info);
-    match::GetInstance()->Cancel(_client->GetSocketID());
-    _client->SetState(CL_STATE::ST_INGAME);
-    CUserMgr::GetInstance()->QueueVisibilityUpdate(_client);
-    // 클라이언트가 전환 응답을 받은 뒤 DisconnectEx로 로비 연결을 끊는다.
-    _client->GetPacketSender()->SendServerChangePacket(slot);
+    match::GetInstance()->TestHandoff(_client, slot);
 }
 
 bool CPacketMgr::GetPlayerInfo(char _name[NAME_SIZE], char _password[NAME_SIZE], CClient* _client)

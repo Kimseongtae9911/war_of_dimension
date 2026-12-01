@@ -7,7 +7,8 @@ param(
 try {
     $records = @(Get-Content -LiteralPath (Join-Path $script:RepoRoot '.runtime/processes.json') -Raw | ConvertFrom-Json)
     $game = @($records | Where-Object { $_.Module -eq 'GameServer' })[0]
-    $connection = Get-NetTCPConnection -State Established -RemotePort 8910 -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -eq $game.ProcessId }
+    $peerPort = if ($env:WOD_PEER_PORT) { [int]$env:WOD_PEER_PORT } else { 8912 }
+    $connection = Get-NetTCPConnection -State Established -RemotePort $peerPort -ErrorAction SilentlyContinue | Where-Object { $_.OwningProcess -eq $game.ProcessId }
     if (-not $connection) { throw '로비·게임 서버의 TCP 연결을 확인하지 못했습니다.' }
     if (-not $ServersOnly) {
         $clientRecord = @($records | Where-Object { $_.Module -eq 'Client' })[0]

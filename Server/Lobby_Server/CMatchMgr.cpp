@@ -1,9 +1,12 @@
 #include "pch.h"
 #include "CMatchMgr.h"
 #include "CUserMgr.h"
+#include "CNetworkMgr.h"
 
 namespace wod_server
 {
+using namespace wod::peer;
+
 std::unique_ptr<CMatchMgr> CMatchMgr::m_instance;
 
 bool CMatchMgr::Initialize()
@@ -19,6 +22,12 @@ bool CMatchMgr::Release()
     m_waitingBySocket.clear();
     for (auto& queue : m_waiting)
         queue.clear();
+
+    m_held.clear();
+    m_games.clear();
+    m_transfers.clear();
+    m_retryAfter.clear();
+    m_needsRetry = false;
 
     return true;
 }
@@ -48,13 +57,14 @@ void CMatchMgr::RegisterToQueue(int _id, unsigned char _character)
 
         queue.splice(queue.end(), m_waiting[position.m_role], position.m_entry);
         position.m_entry->m_generation = generation;
+        position.m_entry->m_ticket = ++m_nextTicket;
         position.m_role = _character;
         return;
     }
 
     try
     {
-        position = {_character, queue.emplace(queue.end(), Entry{_id, generation})};
+        position = {_character, queue.emplace(queue.end(), Entry{_id, generation, ++m_nextTicket})};
     }
     catch (...)
     {
@@ -63,14 +73,20 @@ void CMatchMgr::RegisterToQueue(int _id, unsigned char _character)
     }
 }
 
-bool CMatchMgr::SelectCandidates(Queue& _queue, std::span<int> _candidates)
+bool CMatchMgr::SelectCandidates(Queue& _queue, std::span<Entry> _candidates)
 {
     auto entry = _queue.begin();
     for (auto& candidate : _candidates)
     {
         while (entry != _queue.end())
         {
-            auto* client = CUserMgr::GetInstance()->GetClient(entry->m_id);
+            if (m_held.contains(entry->m_id))
+            {
+                ++entry;
+                continue;
+            }
+
+            const auto* client = CUserMgr::GetInstance()->GetClient(entry->m_id);
             if (!client->IsDisconnected() && client->GetState() == CL_STATE::ST_MATCHING && client->GetPacketSender()->GetSession()->Generation() == entry->m_generation)
                 break;
 
@@ -82,28 +98,230 @@ bool CMatchMgr::SelectCandidates(Queue& _queue, std::span<int> _candidates)
         if (entry == _queue.end())
             return false;
 
-        candidate = entry->m_id;
+        candidate = *entry;
         ++entry;
     }
 
     return true;
 }
 
-bool CMatchMgr::TryMakeMatch(std::array<int, 4>& _players)
+const wod::core::PeerConnection* CMatchMgr::SelectGame() const
 {
-    if (m_waiting[0].size() < 3 || m_waiting[1].empty())
-        return false;
+    const auto now = GetTickCount64();
+    for (const auto& [id, peer] : m_games)
+    {
+        const auto retry = m_retryAfter.find(id);
+        if (!m_transfers.contains(id) && (retry == m_retryAfter.end() || retry->second <= now))
+            return &peer;
+    }
 
-    std::array<int, 4> players;
-    const std::span candidates{players};
-    if (!SelectCandidates(m_waiting[0], candidates.first<3>()) || !SelectCandidates(m_waiting[1], candidates.last<1>()))
-        return false;
+    return nullptr;
+}
 
-    for (const int id : players)
-        Cancel(id);
+void CMatchMgr::TryMakeMatch()
+{
+    while (m_waiting[0].size() >= 3 && !m_waiting[1].empty())
+    {
+        const auto* peer = SelectGame();
+        if (!peer)
+            return;
 
-    _players = players;
+        std::array<Entry, 4> players{};
+        const std::span candidates{players};
+        if (!SelectCandidates(m_waiting[0], candidates.first<3>()) || !SelectCandidates(m_waiting[1], candidates.last<1>()) || !StartTransfer(*peer, players, 15))
+            return;
+    }
+}
+
+void CMatchMgr::TestHandoff(CClient* _client, int _slot)
+{
+    const auto* peer = SelectGame();
+    const int socket = _client->GetSocketID();
+    if (!peer || m_held.contains(socket))
+        return;
+
+    std::array<Entry, 4> players{};
+    players[_slot] = {socket, _client->GetPacketSender()->GetSession()->Generation(), 0};
+    if (StartTransfer(*peer, players, static_cast<uint8_t>(1 << _slot)))
+        Cancel(socket);
+}
+
+bool CMatchMgr::StartTransfer(const wod::core::PeerConnection& _peer, const std::array<Entry, 4>& _players, uint8_t _slots)
+{
+    const auto now = GetTickCount64();
+    Transfer transfer{_peer, {wod::core::NewPeerId(), now + 8000, now + 30000, _slots, {}}, _players};
+    for (size_t i = 0; i < _players.size(); ++i)
+    {
+        if (!(_slots & (1 << i)))
+            continue;
+
+        const auto* client = CUserMgr::GetInstance()->GetClient(_players[i].m_id);
+        auto& player = transfer.m_roster.players[i];
+        memcpy_s(player.name, NAME_SIZE, client->GetName(), NAME_SIZE);
+        if (!ValidRosterName(player.name, _slots))
+            return false;
+
+        player.model = client->GetModelCustomize();
+    }
+
+    auto& pending = m_transfers.emplace(_peer.m_instance, std::move(transfer)).first->second;
+    for (size_t i = 0; i < _players.size(); ++i)
+    {
+        if (_slots & (1 << i))
+            m_held.insert(_players[i].m_id);
+    }
+
+    m_needsRetry = true;
+    SendTransfer(pending);
 
     return true;
+}
+
+bool CMatchMgr::IsCurrent(const Transfer& _transfer) const
+{
+    for (size_t i = 0; i < _transfer.m_players.size(); ++i)
+    {
+        if (!(_transfer.m_roster.slots & (1 << i)))
+            continue;
+
+        const auto& player = _transfer.m_players[i];
+        const auto* client = CUserMgr::GetInstance()->GetClient(player.m_id);
+        if (client->IsDisconnected() || client->GetState() == CL_STATE::ST_INGAME ||
+            client->GetPacketSender()->GetSession()->Generation() != player.m_generation ||
+            std::strcmp(client->GetName(), _transfer.m_roster.players[i].name) != 0)
+            return false;
+
+        if (player.m_ticket)
+        {
+            const auto queued = m_waitingBySocket.find(player.m_id);
+            if (client->GetState() != CL_STATE::ST_MATCHING ||
+                queued == m_waitingBySocket.end() || queued->second.m_entry->m_ticket != player.m_ticket)
+                return false;
+        }
+    }
+
+    return true;
+}
+
+void CMatchMgr::SendTransfer(Transfer& _transfer)
+{
+    const auto now = GetTickCount64();
+    const auto& roster = _transfer.m_roster;
+    _transfer.m_cancel |= now >= roster.registerUntil || !IsCurrent(_transfer);
+    const auto game = m_games.find(_transfer.m_peer.m_instance);
+    if (game == m_games.end() || now < _transfer.m_nextSend)
+        return;
+
+    _transfer.m_peer = game->second;
+    _transfer.m_nextSend = now + 400;
+    auto frame = _transfer.m_cancel ? Encode(wod::peer::Cancel{roster.id, roster.registerUntil}) : Encode(roster);
+    network::GetInstance()->SendPeer(_transfer.m_peer, std::move(frame));
+}
+
+void CMatchMgr::ReleaseTransfer(uint16_t _instance)
+{
+    const auto& transfer = m_transfers.at(_instance);
+    for (size_t i = 0; i < transfer.m_players.size(); ++i)
+    {
+        if (transfer.m_roster.slots & (1 << i))
+            m_held.erase(transfer.m_players[i].m_id);
+    }
+
+    m_transfers.erase(_instance);
+}
+
+void CMatchMgr::PeerState(const wod::core::PeerConnection& _peer, bool _ready)
+{
+    if (!_ready)
+    {
+        const auto game = m_games.find(_peer.m_instance);
+        if (game != m_games.end() && game->second == _peer)
+            m_games.erase(game);
+
+        return;
+    }
+
+    m_games.insert_or_assign(_peer.m_instance, _peer);
+    m_retryAfter.erase(_peer.m_instance);
+    if (auto transfer = m_transfers.find(_peer.m_instance); transfer != m_transfers.end())
+    {
+        if (transfer->second.m_peer.m_boot != _peer.m_boot)
+            ReleaseTransfer(_peer.m_instance);
+        else
+        {
+            transfer->second.m_nextSend = 0;
+            SendTransfer(transfer->second);
+        }
+    }
+
+    TryMakeMatch();
+}
+
+void CMatchMgr::PeerAck(const wod::core::PeerConnection& _peer, const RosterAck& _ack)
+{
+    const auto found = m_transfers.find(_peer.m_instance);
+    if (found == m_transfers.end())
+        return;
+
+    auto& transfer = found->second;
+    const auto game = m_games.find(_peer.m_instance);
+    if (game == m_games.end() || game->second != _peer || transfer.m_peer != _peer || transfer.m_roster.id != _ack.id)
+        return;
+
+    if (_ack.status == RosterStatus::Admitted)
+    {
+        transfer.m_admitted = true;
+        return;
+    }
+
+    if (_ack.status == RosterStatus::Registered)
+    {
+        if (transfer.m_cancel || GetTickCount64() >= transfer.m_roster.registerUntil || !IsCurrent(transfer))
+        {
+            transfer.m_cancel = true;
+            transfer.m_nextSend = 0;
+            SendTransfer(transfer);
+            return;
+        }
+
+        for (size_t i = 0; i < transfer.m_players.size(); ++i)
+        {
+            if (!(transfer.m_roster.slots & (1 << i)))
+                continue;
+
+            const int socket = transfer.m_players[i].m_id;
+            auto* client = CUserMgr::GetInstance()->GetClient(socket);
+            Cancel(socket);
+            client->SetState(CL_STATE::ST_INGAME);
+            CUserMgr::GetInstance()->QueueVisibilityUpdate(client);
+            if (transfer.m_roster.slots == 15)
+                client->GetPacketSender()->SendMatchPacket(static_cast<int>(i), _peer.m_instance);
+            else
+                client->GetPacketSender()->SendServerChangePacket(static_cast<int>(i), _peer.m_instance);
+        }
+    }
+    else if (_ack.status == RosterStatus::Busy || _ack.status == RosterStatus::Rejected)
+        m_retryAfter[_peer.m_instance] = GetTickCount64() + 1000;
+
+    ReleaseTransfer(_peer.m_instance);
+    TryMakeMatch();
+}
+
+void CMatchMgr::RetryTransfers()
+{
+    const auto now = GetTickCount64();
+    for (auto entry = m_transfers.begin(); entry != m_transfers.end();)
+    {
+        auto current = entry++;
+        auto& transfer = current->second;
+        if (!transfer.m_admitted && now >= transfer.m_roster.admitUntil)
+            ReleaseTransfer(current->first);
+        else
+            SendTransfer(transfer);
+    }
+
+    std::erase_if(m_retryAfter, [now](const auto& _entry) { return _entry.second <= now; });
+    TryMakeMatch();
+    m_needsRetry = !m_transfers.empty() || !m_retryAfter.empty();
 }
 }

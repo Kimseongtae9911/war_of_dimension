@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "서버 간 매치 등록과 보상 확인",
+    "viewBox": [1080, 540],
+    "column_fit": "spread",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {"id": "client", "type": "frontend", "label": "클라이언트"},
+    {"id": "lobby", "type": "backend", "label": "로비 서버"},
+    {"id": "game", "type": "backend", "label": "게임 서버"}
+  ],
+  "segments": [
+    {"from": 147, "to": 278, "label": "매치 등록"},
+    {"from": 294, "to": 448, "label": "보상 반영과 재전송"}
+  ],
+  "messages": [
+    {"from": "lobby", "to": "game", "y": 168, "label": "Roster · 인계 ID와 참가자 명단", "variant": "emphasis"},
+    {"from": "game", "to": "lobby", "y": 213, "label": "RosterAck · 등록 완료와 슬롯", "variant": "return"},
+    {"from": "lobby", "to": "client", "y": 257, "label": "SC_MATCH_PLAYER · 입장 안내"},
+    {"from": "game", "to": "lobby", "y": 312, "label": "Reward · 메모리 큐에서 전송", "variant": "emphasis"},
+    {"from": "lobby", "to": "game", "y": 348, "label": "DB 반영 · 첫 RewardAck 유실", "variant": "dashed"},
+    {"from": "game", "to": "lobby", "y": 386, "label": "같은 결과 ID로 보상 재전송", "variant": "emphasis"},
+    {"from": "lobby", "to": "game", "y": 430, "label": "RewardAck · 처리 확인 후 큐 제거", "variant": "return"}
+  ],
+  "cards": [
+    {"dot": "cyan", "title": "매치 등록", "items": ["등록 응답을 받은 참가자에게 게임 주소를 보낸다."]},
+    {"dot": "emerald", "title": "보상 반영", "items": ["게임 프로세스가 살아 있는 동안 미확인 보상을 재전송한다."]}
+  ]
+}

@@ -2,8 +2,10 @@
 
 #include <sqlext.h>
 #include <sql.h>
+#include <Protocol/Peer.h>
 
 namespace wod_server {
+    enum class PeerRewardCommit { Failed, Duplicate, Applied };
 
 	class CDataBase
 	{
@@ -11,7 +13,7 @@ namespace wod_server {
 		CDataBase();
 		~CDataBase();
 
-		bool Connect(const std::wstring& _database);
+		bool Connect(const std::wstring& _database, unsigned int _timeoutSeconds = 0);
 		void Disconnect();
 
 		bool GetPlayerInfo(const std::string& _id, const std::string& _password, PlayerInfo& _playerInfo);
@@ -25,6 +27,7 @@ namespace wod_server {
 
 		bool SavePlayerInfo(const std::string& _id, const PlayerInfo& _playerInfo);
 		bool SaveToken(const std::string& _id, int _token);
+        PeerRewardCommit CommitPeerReward(const wod::peer::Reward& _reward);
 		bool SaveShopBuyInfo(const std::string& _id, const int _shopType, const int _shopNum);
 		bool RegisterAuction(const std::string& _id, const int _shopType, const int _shopNum, const int _buyPrice, const std::string& _deadline);
 		bool BuyAuction(const std::string& _seller, const std::string& _myID, short _type, short _num, unsigned short _price);

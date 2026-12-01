@@ -5,6 +5,8 @@
 #include "CNpc.h"
 #include "CMonster.h"
 #include "CMinion.h"
+#include <Protocol/Peer.h>
+#include <map>
 
 namespace wod_server {
 
@@ -25,7 +27,13 @@ namespace wod_server {
 		void DisconnectClient(int _key);
 		bool InitializeClient(const SOCKET& _socket, int _socketID);
 
-		void RegisterClientToServer(char _name[NAME_SIZE], int _id, int _matchNum, const ModelCustomize& _model);
+        wod::peer::RosterAck RegisterRoster(uint16_t _lobby, const wod::peer::Roster& _roster);
+        wod::peer::RosterAck CancelRoster(uint16_t _lobby, const wod::peer::Cancel& _cancel);
+        void ExpireRosters();
+        UserDataFromLobby Admit(const std::string& _name, int _client);
+        bool CompleteAdmission(int _match, int _slot);
+        std::optional<wod::peer::Reward> MatchReward(int _match, short _base, bool _heroWon) const;
+        uint16_t ReturnLobbyPort(int _match) const;
 		void RemoveClientFromServer(int _socketID);
 		void RemoveClientFromServerByID(int _id);
 
@@ -36,10 +44,31 @@ namespace wod_server {
 		const std::shared_ptr<CNpc> GetNpc(int _matchNum, int _index) const { return m_npcs[_matchNum][_index]; }
 
 	public:
-		std::shared_mutex m_namelock;
+		mutable std::shared_mutex m_namelock;
 		std::array<std::shared_mutex, MAX_SOCKET> m_infolock;
 
 	private:
+        struct Reservation
+        {
+            wod::peer::Roster m_roster{};
+            uint16_t m_lobby = 0;
+            uint8_t m_admitted = 0;
+            uint8_t m_confirmed = 0;
+            std::array<int, MAX_PLAYER> m_clients{-1, -1, -1, -1};
+            bool m_retired = false;
+        };
+
+        struct RosterResult
+        {
+            uint16_t m_lobby;
+            wod::peer::RosterAck m_ack;
+            uint64_t m_forgetAt;
+        };
+
+        void RemoveRosterNames(const Reservation& _slot);
+        std::array<Reservation, MAX_MATCH> m_reservations;
+        std::map<wod::peer::Id, RosterResult> m_rosterResults;
+
 		concurrency::concurrent_unordered_map<int, std::shared_ptr<CClient>> m_clients;
 		std::array<std::array<std::shared_ptr<CNpc>, MAX_MINION + MONSTER_NUM>, MAX_MATCH> m_npcs;
 

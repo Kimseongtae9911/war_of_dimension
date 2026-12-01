@@ -1,6 +1,8 @@
 #include <ServerCore/DeadlineWait.h>
 #include <ServerCore/Concurrency.h>
 #include <ServerCore/Diagnostics.h>
+#include <ServerCore/PeerManager.h>
+#include <ServerCore/PeerRewards.h>
 #include <ServerCore/Session.h>
 #include <ServerCore/Telemetry.h>
 #include <algorithm>
@@ -86,6 +88,40 @@ void Frames()
             throw std::runtime_error("long stream");
     }
     ++checks;
+}
+
+void MemoryPeerRewards()
+{
+    using wod::peer::Reward;
+    const auto legacyPath = std::filesystem::temp_directory_path() / ("wod-test-memory-reward-" + PeerIdText(NewPeerId()));
+    Reward reward{NewPeerId(), 8910, 1, 15, {{{"P0", 10}, {"P1", 11}, {"P2", 12}, {"P3", 13}}}};
+    PeerRewardQueue queue;
+    queue.LoadLegacy(legacyPath);
+    Check(queue.Enqueue(reward) && queue.Enqueue(reward), "memory reward and duplicate accepted");
+    auto conflict = reward;
+    ++conflict.players[0].token;
+    Check(!queue.Enqueue(conflict), "conflicting result ID rejected");
+
+    std::vector<Reward> attempts;
+    const auto send = [&](const Reward& _reward) {
+        attempts.push_back(_reward);
+
+        return true;
+    };
+    queue.SendAvailable([](const Reward&) { return false; });
+    queue.SendAvailable(send);
+    Check(!queue.Acknowledge(reward.id, 8914), "reward ACK from another lobby ignored");
+    queue.SendAvailable(send);
+    Check(attempts.size() == 2 && std::memcmp(&attempts[0], &reward, sizeof(reward)) == 0 &&
+        std::memcmp(&attempts[1], &reward, sizeof(reward)) == 0, "reward sent with original ID and data after reconnect and ACK loss");
+    Check(queue.Acknowledge(reward.id, reward.lobby), "origin lobby ACK removed reward");
+    queue.SendAvailable(send);
+    Check(attempts.size() == 2, "acknowledged reward was not resent");
+
+    Check(queue.Enqueue(reward) && queue.Clear() == 1, "unacknowledged reward lives for the process lifetime");
+    queue.LoadLegacy(legacyPath);
+    queue.SendAvailable(send);
+    Check(attempts.size() == 2 && !std::filesystem::exists(legacyPath), "new rewards do not create a disk outbox");
 }
 
 void Jobs()
@@ -1133,6 +1169,7 @@ int main(int argc, char** argv)
 
         WinsockRuntime runtime;
         Frames();
+        MemoryPeerRewards();
         Jobs();
         Pool();
         DeadlineWakeups();

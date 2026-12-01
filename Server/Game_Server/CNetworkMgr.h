@@ -3,6 +3,9 @@
 #include <DirectXMath.h>
 #include "TCPSocket.h"
 #include "CSkillTimer.h"
+#include <ServerCore/PeerManager.h>
+#include <ServerCore/PeerRewards.h>
+#include <map>
 
 namespace wod_server {
 	class Session;
@@ -33,10 +36,11 @@ namespace wod_server {
 		bool Release() override;
 
 		void IOCPFunc();
-        void PrepareStop() { m_stopping.store(true); }
+        void PrepareStop();
         bool WorkerFailed() const { return m_workerFailed.load(); }
         bool IsStopping() const { return m_stopping.load(); }
 		void TimerFunc();
+        void PeerFunc() { m_peers->Run(); }
 
 		const HANDLE& GetHandle() const { return m_handle->GetHandle(); }
 
@@ -45,7 +49,7 @@ namespace wod_server {
 
 		void InitializeMonster(int _matchNum);
 
-		void SendPacketToLobby(BASE_PACKET* _pkt) { m_LobbyServer->Send(_pkt); }
+        void QueueReward(const wod::peer::Reward& _reward);
 
 	private:
 		void ProcessTimerEvent(const TIMER_EVENT& _ev);
@@ -63,8 +67,9 @@ namespace wod_server {
 		void MatchFinish(int _id, int _bytes, OverlapEx* _overEx);
 		void HealthManaChange(int _id, int _bytes, OverlapEx* _overEx);
 
-		//Packet Func
-		void Packet_Exec(BASE_PACKET* _packet);
+        bool PeerMessage(const wod::core::PeerConnection& _peer, wod::peer::Type _type, std::span<const char> _body);
+        void PeerState(const wod::core::PeerConnection& _peer, bool _ready);
+        void PeerPulse();
 
 	public:
 		std::string m_lobbyIP;
@@ -73,7 +78,10 @@ namespace wod_server {
 		std::atomic_bool m_stopping = false;
         std::atomic_bool m_workerFailed = false;
         std::shared_ptr<TCPSocket> m_handle = nullptr;
-		std::shared_ptr<Session> m_LobbyServer = nullptr;
+        std::unique_ptr<wod::core::PeerManager> m_peers;
+        std::map<uint16_t, wod::core::PeerConnection> m_readyLobbies;
+        wod::core::PeerRewardQueue m_rewards;
+        uint64_t m_nextRewardCheck = 0;
 
 		std::atomic<int> m_clientID;
 		std::atomic<int> m_clientnum;

@@ -42,10 +42,22 @@ def main():
                 address = address.split(b'\0', 1)[0].decode('ascii')
                 if slot != 0 or address != '127.0.0.1' or port != 8911:
                     raise RuntimeError('서버 전환 대상/플레이어 슬롯 오류')
+                # 타이틀에서 바로 입장하면 양쪽 로그인 이름이 모두 비어 있다.
+                with socket.create_connection((address, port), timeout=5) as game:
+                    game.sendall(bytes([22, 1]) + bytes(20))
+                    for _ in range(16):
+                        game_header = read_exact(game, 2)
+                        if game_header[0] < 2:
+                            raise RuntimeError('게임 응답 패킷 길이 오류')
+                        read_exact(game, game_header[0] - 2)
+                        if game_header[1] == 1:
+                            break
+                    else:
+                        raise RuntimeError('게임 로그인 응답 미수신')
                 args.output.parent.mkdir(parents=True, exist_ok=True)
                 args.output.write_text(json.dumps({'ok': True, 'splitHeader': True,
                     'packetTypes': types, 'heroSlot': slot, 'gameAddress': address,
-                    'gamePort': port}, indent=2) + '\n', encoding='utf-8')
+                    'gamePort': port, 'gameLogin': True}, indent=2) + '\n', encoding='utf-8')
                 print('로비 작업 큐·분할 테스트 전환 응답: PASS')
                 return
         raise RuntimeError('서버 전환 응답 미수신')

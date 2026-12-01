@@ -60,14 +60,22 @@ namespace wod_server {
 	{
 		CS_LOGIN_PACKET* p = reinterpret_cast<CS_LOGIN_PACKET*>(_packet);
 
-		UserDataFromLobby data = CObjectMgr::GetInstance()->GetUserData(p->name);
+        if (_client->GetMatchId() >= 0)
+            return;
+
+		if (!std::memchr(p->name, 0, NAME_SIZE)) {
+			_client->Disconnect();
+			return;
+		}
+
+		const auto data = CObjectMgr::GetInstance()->Admit(p->name, _client->GetID());
         if (data.m_matchNum < 0 || data.m_matchNum >= MAX_MATCH || data.m_id < 0 || data.m_id >= MAX_PLAYER) {
             _client->Disconnect(); return;
         }
 		_client->SetMatchNum(data.m_matchNum);
 
 		auto& match = CMatchMgr::GetInstance()->GetMatch(data.m_matchNum);
-		match.ClientConnect(p, _client);
+		match.ClientConnect(p, data, _client);
 	}
 
 	void CPacketMgr::SkillSelectPacket(BASE_PACKET* _packet, std::shared_ptr<CClient> _client)

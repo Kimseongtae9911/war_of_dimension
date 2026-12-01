@@ -34,12 +34,13 @@ foreach ($case in @('network','boss4','boss5')) {
 # 네트워크를 시작하기 전·도중 실패해도 Core 소유 자원은 모두 회수해야 한다.
 $empty = Join-Path $script:RepoRoot 'artifacts/server-core-empty-workdir'
 New-Item -ItemType Directory -Force -Path $empty | Out-Null
-foreach ($case in @('LobbyServer-missing-resource','GameServer-missing-resource','GameServer-lobby-offline','LobbyServer-bind-conflict')) {
+foreach ($case in @('LobbyServer-missing-resource','GameServer-missing-resource','LobbyServer-bind-conflict','LobbyServer-peer-bind-conflict')) {
     $module = $case.Split('-')[0]
     $working = if ($case.EndsWith('missing-resource')) { $empty } else { Join-Path $script:RepoRoot ($(if ($module -eq 'GameServer') {'Server/Game_Server'} else {'Server/Lobby_Server'})) }
     $listener = $null
     if ($case.EndsWith('bind-conflict')) {
-        $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Any,8910)
+        $port = if ($case -eq 'LobbyServer-peer-bind-conflict') { 8912 } else { 8910 }
+        $listener=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Any,$port)
         $listener.Server.ExclusiveAddressUse = $true
         $listener.Start()
     }

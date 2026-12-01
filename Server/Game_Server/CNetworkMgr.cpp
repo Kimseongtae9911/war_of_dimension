@@ -14,7 +14,6 @@ namespace wod_server {
 	{
 		try {
 			m_handle = std::make_shared<TCPSocket>();
-			m_LobbyServer = std::make_shared<Session>(true);
 			m_skillTimer = new CSkillTimer;
 
 			m_iocpfunc.insert({ OP_TYPE::OP_ACCEPT, [this](int _id, int _bytes, OverlapEx* _over_ex) {Accept(_id, _bytes, _over_ex); } });
@@ -46,18 +45,23 @@ namespace wod_server {
 				Resource::m_overExPool.push(overEx);
 			}
 
-#ifndef LOCAL_TEST
-			std::cout << "Input Lobby Server IP: " << std::endl;
-			std::cin >> lobbyIP;
-#else
 			m_lobbyIP = "127.0.0.1";
+            auto config = wod::core::PeerConfig::Load(wod::peer::Role::Game);
+#ifdef WITH_DATABASE
+            config.m_databaseRewards = true;
 #endif
+            const auto port = config.m_instance;
+            m_peers = std::make_unique<wod::core::PeerManager>(std::move(config),
+                [this](const auto& _peer, auto _type, auto _body) { return PeerMessage(_peer, _type, _body); },
+                [this](const auto& _peer, bool _ready) { PeerState(_peer, _ready); }, [this] { PeerPulse(); });
+#ifdef WITH_DATABASE
+            constexpr auto rewardDirectory = L"game-db";
+#else
+            constexpr auto rewardDirectory = L"game-local";
+#endif
+            m_rewards.LoadLegacy(wod::core::PeerStateDirectory(rewardDirectory, port));
 
-			m_LobbyServer->Connect(m_lobbyIP);	// Connect To Lobby Server
-			NetworkRuntime::Get().Attach(m_LobbyServer->GetSocket(), LOBBY_SERVER_ID);
-			m_LobbyServer->Recv();
-
-			m_handle->Bind(SockAddr(GAME_PORT));
+			m_handle->Bind(SockAddr(port));
 			m_handle->Listen();
 
 			std::shared_ptr<Session> session;
@@ -76,7 +80,7 @@ namespace wod_server {
 
 	bool CNetworkMgr::Release()
 	{
-        m_stopping.store(true);
+        PrepareStop();
         NetworkRuntime::Get().RequestStop(1);
         wod::core::Completion completion;
         while (NetworkRuntime::Get().Stats().m_pending && NetworkRuntime::Get().Poll(completion)) {
@@ -94,8 +98,14 @@ namespace wod_server {
         std::shared_ptr<Session> session;
         while(Resource::m_acceptSessionPool.try_pop(session)) {}
         while(Resource::m_sessionPool.try_pop(session)) {}
-        m_LobbyServer.reset();
-        m_handle.reset(); return true;
+        if (const auto pending = m_rewards.Clear())
+            LogPrinter::PrintMsg("Peer rewards awaiting ACK at shutdown=" + std::to_string(pending));
+
+        m_peers.reset();
+        m_readyLobbies.clear();
+        m_handle.reset();
+
+        return true;
 	}
 
 	void CNetworkMgr::IOCPFunc()
@@ -122,7 +132,6 @@ namespace wod_server {
                     wod::core::ProcessStopSignal::Request(GetCurrentProcessId()); continue;
                 }
                 if (operation != wod::core::IoOperation::Disconnect) {
-                    if (completion.m_key == LOBBY_SERVER_ID) { LogPrinter::PrintMsg("Server link closed"); continue; }
                     CObjectMgr::GetInstance()->DisconnectClient(static_cast<int>(completion.m_key));
                     continue;
                 }
@@ -293,17 +302,8 @@ namespace wod_server {
 	void CNetworkMgr::Recv(int _id, int _bytes, OverlapEx* _overEx)
 	{
 
-        if (_id != LOBBY_SERVER_ID) {
-            int client = CObjectMgr::GetInstance()->GetUserIDFromSocket(_id);
-            CObjectMgr::GetInstance()->GetClient(client)->Receive(_bytes, _overEx); return;
-        }
-        std::vector<wod::core::FrameDecoder::Frame> frames;
-        if (!m_LobbyServer->Decode(_bytes, *_overEx, frames)) { LogPrinter::PrintMsg("Invalid lobby frame"); NetworkRuntime::Get().Close(m_LobbyServer->GetSocket()); return; }
-        for (auto& frame : frames) {
-            if (!wod::protocol::Validate(frame, wod::protocol::Endpoint::LobbyToGame)) { LogPrinter::PrintMsg("Invalid lobby packet"); NetworkRuntime::Get().Close(m_LobbyServer->GetSocket()); return; }
-            Packet_Exec(reinterpret_cast<BASE_PACKET*>(frame.data()));
-        }
-        m_LobbyServer->Recv();
+        const int client = CObjectMgr::GetInstance()->GetUserIDFromSocket(_id);
+        CObjectMgr::GetInstance()->GetClient(client)->Receive(_bytes, _overEx);
 
 	}
 
@@ -395,13 +395,14 @@ namespace wod_server {
 		const auto& playerIDs = CMatchMgr::GetInstance()->GetMatchPlayers(_id);
 		//Reset Objects, Send MatchEnd Packet
 		bool heroWin = static_cast<bool>(CGameMgr::GetInstance()->IsGameOver(_id));
+        const auto lobbyPort = CObjectMgr::GetInstance()->ReturnLobbyPort(_id);
 		for (int i = 0; i < MAX_PLAYER - 1; ++i) {
 			if (-1 == playerIDs[i])
 				continue;
-			CObjectMgr::GetInstance()->GetClient(playerIDs[i])->GetPacketSender()->SendMatchEndPacket(heroWin);
+			CObjectMgr::GetInstance()->GetClient(playerIDs[i])->GetPacketSender()->SendMatchEndPacket(heroWin, lobbyPort);
 		}
 		if (-1 != playerIDs[3]) {
-			CObjectMgr::GetInstance()->GetClient(playerIDs[3])->GetPacketSender()->SendMatchEndPacket(!heroWin);
+			CObjectMgr::GetInstance()->GetClient(playerIDs[3])->GetPacketSender()->SendMatchEndPacket(!heroWin, lobbyPort);
 		}
 
 		for (int clientID : playerIDs) {
@@ -433,30 +434,72 @@ namespace wod_server {
 		Resource::m_overExPool.push(_overEx);
 	}
 
-	void CNetworkMgr::Packet_Exec(BASE_PACKET* _packet)
-	{
-		switch (_packet->type) {
-		case LG_MATCH_START: {
-			LG_MATCH_START_PACKET* p = reinterpret_cast<LG_MATCH_START_PACKET*>(_packet);
-			if (p->match_num < 0 || p->match_num >= MAX_MATCH) {
-				LogPrinter::PrintMsg("Invalid lobby match index"); return;
-			}
-			m_timerQueue.push({ p->match_num, TimeUtil::PassedTimeMSec(1000), EVENT_TYPE::EV_CONNECT_UPDATE, -1 });
-			break;
-		}
-		case LG_MATCH_PLAYER: {
-			LG_MATCH_PACKET* p = reinterpret_cast<LG_MATCH_PACKET*>(_packet);
-			if (p->match_num < 0 || p->match_num >= MAX_MATCH || p->id < 0 || p->id >= MAX_PLAYER) {
-				LogPrinter::PrintMsg("Invalid lobby player index"); return;
-			}
-			CObjectMgr::GetInstance()->RegisterClientToServer(p->name, p->id, p->match_num, p->model);
-			break;
-		}
-		default:
-			LogPrinter::PrintMsg(static_cast<int>(_packet->type) + ": Undefined Packet From Lobby Server");
-			break;
-		}
-	}
+    void CNetworkMgr::PrepareStop()
+    {
+        m_stopping = true;
+        if (m_peers)
+            m_peers->Stop();
+    }
+
+    bool CNetworkMgr::PeerMessage(const wod::core::PeerConnection& _peer, wod::peer::Type _type, std::span<const char> _body)
+    {
+        using namespace wod::peer;
+        if (const auto roster = Read<Roster>(_type, _body))
+        {
+            const auto ack = CObjectMgr::GetInstance()->RegisterRoster(_peer.m_instance, *roster);
+            m_peers->Send(_peer, Encode(ack));
+
+            return true;
+        }
+
+        if (const auto cancel = Read<Cancel>(_type, _body))
+        {
+            const auto ack = CObjectMgr::GetInstance()->CancelRoster(_peer.m_instance, *cancel);
+            m_peers->Send(_peer, Encode(ack));
+
+            return true;
+        }
+
+        if (const auto ack = Read<RewardAck>(_type, _body))
+        {
+            m_rewards.Acknowledge(ack->id, _peer.m_instance);
+
+            return true;
+        }
+
+        return false;
+    }
+
+    void CNetworkMgr::PeerState(const wod::core::PeerConnection& _peer, bool _ready)
+    {
+        if (_ready)
+            m_readyLobbies.insert_or_assign(_peer.m_instance, _peer);
+        else
+            m_readyLobbies.erase(_peer.m_instance);
+
+        LogPrinter::PrintMsg(std::string(_ready ? "Peer ready lobby=" : "Peer down lobby=") + std::to_string(_peer.m_instance));
+    }
+
+    void CNetworkMgr::PeerPulse()
+    {
+        CObjectMgr::GetInstance()->ExpireRosters();
+        const auto now = GetTickCount64();
+        if (now < m_nextRewardCheck)
+            return;
+
+        m_nextRewardCheck = now + 1000;
+        m_rewards.SendAvailable([this](const auto& _reward) {
+            const auto ready = m_readyLobbies.find(_reward.lobby);
+
+            return ready != m_readyLobbies.end() && m_peers->Send(ready->second, wod::peer::Encode(_reward));
+        });
+    }
+
+    void CNetworkMgr::QueueReward(const wod::peer::Reward& _reward)
+    {
+        if (!m_rewards.Enqueue(_reward))
+            LogPrinter::PrintMsg("Peer reward has invalid or conflicting data");
+    }
 
 	void CNetworkMgr::InitializeMonster(int _matchNum)
 	{

@@ -28,7 +28,9 @@ UI 압축 검사는 `./scripts/Capture-UiTextures.ps1 -Configuration Release -Ro
 
 기본 빌드는 `NewWod.slnx`를 사용한다. 실행 프로젝트 3개와 ServerCore 정적 라이브러리·테스트를 포함한다. `Build.ps1 -Module Servers`는 서버·Core·테스트가 들어 있는 `NewWod.Servers.slnf`를 빌드한다. `-Module Client`, `-Module LobbyServer`, `-Module GameServer`는 해당 프로젝트와 의존성을 빌드한다. `-Configuration Release`와 `-Rebuild`도 지원한다. 빌드 결과는 `artifacts/bin/<Configuration>/<Module>`에, 중간 결과는 `artifacts/obj`에, 빌드·서버 실행 로그는 `artifacts/logs`에 둔다. 클라이언트용 FMOD DLL은 실행 파일 옆으로 복사한다.
 
-실행 순서는 로비 서버 → 게임 서버 → 클라이언트다. 서버는 숨긴 백그라운드 프로세스, 클라이언트는 조작 가능한 게임 창으로 시작한다. 모델과 CSV의 상대 경로를 유지하기 위해 작업 디렉터리는 각 모듈 원본 폴더로 지정한다. 다른 프로세스가 8910/8911 포트를 사용하면 시작을 중단한다.
+로컬 실행 스크립트는 로비 서버 → 게임 서버 → 클라이언트 순으로 시작한다. 서버는 숨긴 백그라운드 프로세스, 클라이언트는 조작 가능한 게임 창으로 시작한다. 모델과 CSV의 상대 경로를 유지하기 위해 작업 디렉터리는 각 모듈 원본 폴더로 지정한다. 다른 프로세스가 8910·8911·8912 중 하나를 사용하면 시작을 중단한다.
+
+게임 서버를 단독으로 시작하면 로비 내부 포트에 연결을 재시도한다. 직접 여러 인스턴스를 실행할 때는 로비의 `WOD_LOBBY_PORT`와 `WOD_PEER_PORT`, 게임의 `WOD_GAME_PORT`에 각기 다른 포트를 지정한다. 게임의 `WOD_LOBBY_PEERS`에는 로비의 내부 포트들을 쉼표로 구분해 지정한다. 기본 클라이언트 포트는 로비 8910, 게임 8911이며, 내부 연결은 `127.0.0.1:8912`를 사용한다. `WOD_PEER_STATE`는 로컬 무DB 검증 영수증과 이전 게임 보상 파일이 있는 위치를 지정한다. 게임의 신규 보상 대기는 메모리에 둔다. [서버 간 ACK 구현 결과](SERVER_PEER_ACK.html)
 
 같은 PC에서 실행할 때는 `./scripts/Start-Local.ps1 -Configuration Debug -LoopbackOnly`로 두 서버의 listener를 `127.0.0.1`에 바인딩할 수 있다. Server Lab이 직접 시작하는 서버에는 이 옵션을 적용한다. 다른 PC에서 접속할 때에는 일반 실행 명령을 사용한다.
 
@@ -49,7 +51,7 @@ ServerCore 검사는 다음 순서로 실행한다. Python 3.12 이상의 실행
 ./scripts/Test-ServerCoreIntegration.ps1 -Configuration Debug -Python <python.exe>
 ```
 
-Release도 같은 순서로 검사한다. 통합 검사는 8910/8911 포트를 사용하므로 동시에 실행하지 않는다. 네트워크 참가자 4개의 매칭·로딩 전환을 검사하며 게임 창 4개를 렌더링하는 검사는 아니다. Core·테스트는 실행 프로필의 서버가 아니다.
+Release도 같은 순서로 검사한다. 통합 검사는 8910·8911·8912 포트를 사용하므로 동시에 실행하지 않는다. 네트워크 참가자 4개의 매칭·로딩 전환을 검사한다. Core·테스트는 서버 실행 프로필에서 제외한다.
 
 ## Visual Studio 통합 개발
 

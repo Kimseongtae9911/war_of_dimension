@@ -2,6 +2,7 @@
 
 namespace wod_server
 {
+struct UserDataFromLobby;
 class CMatch
 {
     enum class ESceneType
@@ -22,7 +23,7 @@ class CMatch
 
     //Connecting
     void ConnectUpdate(int _matchNum);
-    void ClientConnect(const CS_LOGIN_PACKET *_packet, std::shared_ptr<CClient> _client);
+    void ClientConnect(const CS_LOGIN_PACKET* _packet, const UserDataFromLobby& _data, std::shared_ptr<CClient> _client);
 
     //ReadyScene
     void RegisterClient(int _matchID, int _id)

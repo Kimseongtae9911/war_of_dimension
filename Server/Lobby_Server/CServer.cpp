@@ -135,6 +135,8 @@ void CServer::Run()
     producers.Launch([] {
         network::GetInstance()->TimerFunc();
     });
+    producers.Launch([] { network::GetInstance()->PeerFunc(); });
+    producers.Launch([] { network::GetInstance()->PeerRewardFunc(); });
     for (int i = 0; i < LOBBY_WORKERS; ++i)
         producers.Launch([] {
             GLobbyDispatcher->ProcessJob();

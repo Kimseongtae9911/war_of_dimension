@@ -188,19 +188,19 @@ namespace wod_server {
 		network::GetInstance()->RegisterTimerEvent({ _matchNum, TimeUtil::PassedTimeMSec(1000), EVENT_TYPE::EV_CONNECT_UPDATE, -1 });
 	}
 
-	void CMatch::ClientConnect(const CS_LOGIN_PACKET* _packet, std::shared_ptr<CClient> _client)
+	void CMatch::ClientConnect(const CS_LOGIN_PACKET* _packet, const UserDataFromLobby& _data, std::shared_ptr<CClient> _client)
 	{
-		UserDataFromLobby data = CObjectMgr::GetInstance()->GetUserData(_packet->name);
-
 		_client->SetName(_packet->name);
-		_client->SetMatchNum(data.m_matchNum);
-		RegisterClient(data.m_id, _client->GetID());
-		_client->SetMatchId(data.m_id);
-		_client->SetModelCustomize(data.m_model);
+		_client->SetMatchNum(_data.m_matchNum);
+		RegisterClient(_data.m_id, _client->GetID());
+		_client->SetMatchId(_data.m_id);
+		_client->SetModelCustomize(_data.m_model);
 
 		LogPrinter::PrintMsg(std::string(_packet->name) + " Connected");
 
 		_client->GetPacketSender()->SendLoginPacket();
+        if (CObjectMgr::GetInstance()->CompleteAdmission(_data.m_matchNum, _data.m_id))
+            network::GetInstance()->RegisterTimerEvent({_data.m_matchNum, TimeUtil::PassedTimeMSec(1000), EVENT_TYPE::EV_CONNECT_UPDATE, -1});
 	}
 
 	void CMatch::ReadyUpdate(int _matchNum)
@@ -294,34 +294,10 @@ namespace wod_server {
 			CNetworkMgr::GetInstance()->RegisterTimerEvent({ _matchNum, std::chrono::system_clock::now() + std::chrono::seconds(10), EVENT_TYPE::EV_MATCH_FINISH, -1 });
 			PublishTelemetry(_matchNum, TimeUtil::CurTime(), true);
 
-			constexpr short INIT_EARN_TOKEN = 10;
-
-			bool heroWin = static_cast<bool>(CGameMgr::GetInstance()->IsGameOver(_matchNum));
-			short earnToken = INIT_EARN_TOKEN + static_cast<int>(CGameMgr::GetInstance()->GetGameTime(_matchNum) / 30.0f);
-
-			std::time_t t = time(nullptr);
-			std::tm time;
-			gmtime_s(&time, &t);
-			char curTime[TIME_SIZE];
-			strftime(curTime, sizeof(curTime), "%Y-%m-%d %X", &time);
-
-			for (int i = 0; i < MAX_PLAYER - 1; ++i) {
-				GL_TRANSACTIONS_PACKET p;
-				p.size = sizeof(p);
-				p.type = GL_TRANSACTIONS;
-				memcpy_s(p.name, NAME_SIZE, CObjectMgr::GetInstance()->GetClient(m_clientid[i])->GetName().c_str(), NAME_SIZE);
-				p.token = earnToken + INIT_EARN_TOKEN * heroWin;
-				memcpy_s(p.time, TIME_SIZE, curTime, TIME_SIZE);
-				network::GetInstance()->SendPacketToLobby(&p);
-			}
-
-			GL_TRANSACTIONS_PACKET p;
-			p.size = sizeof(p);
-			p.type = GL_TRANSACTIONS;
-			memcpy_s(p.name, NAME_SIZE, CObjectMgr::GetInstance()->GetClient(m_clientid[3])->GetName().c_str(), NAME_SIZE);
-			p.token = earnToken + INIT_EARN_TOKEN * !heroWin;
-			memcpy_s(p.time, TIME_SIZE, curTime, TIME_SIZE);
-			network::GetInstance()->SendPacketToLobby(&p);
+            const auto heroWon = static_cast<bool>(CGameMgr::GetInstance()->IsGameOver(_matchNum));
+            const auto earnToken = static_cast<short>(10 + CGameMgr::GetInstance()->GetGameTime(_matchNum) / 30.0f);
+            if (const auto reward = CObjectMgr::GetInstance()->MatchReward(_matchNum, earnToken, heroWon))
+                network::GetInstance()->QueueReward(*reward);
 
 			return;
 		}

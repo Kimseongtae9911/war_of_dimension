@@ -3,6 +3,7 @@
 서버 공통 기반은 [ServerCore 구현](SERVER_CORE.md)과
 [현재 의존성 구조도](../diagrams/server-core/README.md)에 정리했다.
 로비·게임 서버가 공통 정적 라이브러리를 사용하고 Protocol은 Shared로 분리했다.
+다중 서버 인스턴스의 내부 연결·준비와 매치·보상 확인은 [서버 간 ACK 구현 결과](../development/SERVER_PEER_ACK.html)에서 다룬다. C4 모델과 장기 구조는 [서버 간 연결 설계안](../development/SERVER_PEER_DESIGN.html)에 있다.
 [구현 계획](SERVER_CORE_PLAN.md)과 [계획 설계도](../diagrams/server-core-plan/README.md)는 구현 전 기록이다.
 새 더미·agent/GUI 제어·월드 관찰·상세 서버 문서·콘텐츠 데이터화는 1~6단계로 순차 진행한다.
 시나리오 더미·로컬 웹 관측의 [첫 구현](../development/SERVER_LAB.md)과 [구조도](../diagrams/server-lab/README.md)를 추가했다.
@@ -15,7 +16,7 @@
 [인터랙티브 구성도](../diagrams/local-runtime/runtime.architecture.html), [JSON 원본](../diagrams/local-runtime/runtime.architecture.json), [근거와 재생성](../diagrams/local-runtime/README.md)을 함께 관리한다.
 
 - 클라이언트는 로비에 TCP 8910으로 연결한다. DirectX 12·Direct2D로 화면과 UI를 그리며 FMOD로 음원을 재생한다.
-- 게임 서버도 로비에 연결하고 TCP 8911 listener를 준비한다.
+- 게임 서버는 클라이언트용 TCP 8911 listener를 준비하고, 별도 내부 포트인 로비의 `127.0.0.1:8912`에 연결한다.
 - 매칭 후 클라이언트는 전달받은 게임 서버 주소로 전환한다. listener·서버 연결·로그인 화면 시작과 DB 없는 Title 영웅 테스트의 8910→8911 전환 및 실제 인게임 렌더링을 확인했다. 멀티플레이 전투 전체는 검증하지 않았다.
 - 일반 매칭의 신청·취소는 로비의 대기 상태 응답으로 확인한다. 역할별 [대기열과 통신 순서](../diagrams/matchmaking-queue/README.md)를 따른다.
 - 로비는 매칭·사용자·거래·DB 관련 코드를 포함한다. 현재 개발 모드는 DB 없이 실행한다.

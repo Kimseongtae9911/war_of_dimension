@@ -219,13 +219,13 @@ async def exercise():
         await channel(first, 7)
         await queue(first, 1)
 
-        # 로비가 네 자리를 채운 직후 도착한 같은 세션의 취소는 매치 결과를 되돌리지 않는다.
+        # 게임 서버 ACK 뒤 이동이 안내된 세션의 취소는 매치를 되돌리지 않는다.
         boss_marker = boss.sequence
-        boss.writer.write(packet('CS_MATCH_QUEUE', 1, 1) + packet('CS_MATCH_QUEUE', 0, 1))
-        await boss.writer.drain()
+        await queue(boss, 1, 1)
         selected = (legacy_hero, second, third, boss)
         slots = [unpack('SC_MATCH', await peer.expect('SC_MATCH'))[0] for peer in selected]
         assert slots == [0, 1, 2, 3], slots
+        await boss.send('CS_MATCH_QUEUE', 0, 1)
 
         marker = first.sequence
         await first.send('CS_MOVE', 0, 0)
@@ -233,7 +233,8 @@ async def exercise():
         assert all(peer.error is None for peer in group)
         assert not any(kind == CONSTANTS['SC_MATCH_PLAYER'] for _, kind, _ in first.history)
         assert not any(kind == CONSTANTS['SC_MATCH_QUEUE'] for _, kind, _ in legacy_hero.history)
-        assert not any(seq > boss_marker and kind == CONSTANTS['SC_MATCH_QUEUE'] for seq, kind, _ in boss.history)
+        assert [unpack('SC_MATCH_QUEUE', body)[0] for seq, kind, body in boss.history
+                if seq > boss_marker and kind == CONSTANTS['SC_MATCH_QUEUE']] == [1]
         rows.append({'case': 'cross-channel-fifo-legacy-cancel-and-match-wins', 'slots': slots, 'rejoined_stays_waiting': True})
 
         a, b, c, next_boss = [await login() for _ in range(4)]

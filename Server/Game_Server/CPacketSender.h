@@ -17,7 +17,7 @@ namespace wod_server {
 
 	public:
 		void SendMovePacket(const int _matchID, const vec3& _pos, char _dir) const;
-		void SendMatchEndPacket(bool _win);
+		void SendMatchEndPacket(bool _win, uint16_t _lobbyPort);
 		void SendAddPlayerPacket(int _id, const vec3& _look, const vec3& _right, const ModelCustomize& _model) const;
 		void SendAddNpcPacket(int _id, const vec3& _pos, const vec3& _look, const vec3& _right, NPC_TYPE _npcType = NPC_TYPE::MINION) const;
 		void SendRotatePacket(int _id, const vec3& _look, const vec3& _right) const;
