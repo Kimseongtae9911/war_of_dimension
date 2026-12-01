@@ -15,7 +15,8 @@ foreach ($case in @('network','boss4','boss5')) {
             & $Python "$PSScriptRoot/Test-ServerCoreNetwork.py" --output $output
         } else {
             $boss = [int]$case.Substring(4)
-            & $Python "$PSScriptRoot/Test-ParticleSelectionNetwork.py" --boss-job $boss --load-complete --output $output
+            $matchQueue = @(if ($case -eq 'boss4') { '--match-queue' })
+            & $Python "$PSScriptRoot/Test-ParticleSelectionNetwork.py" --boss-job $boss --load-complete --output $output @matchQueue
         }
         if ($LASTEXITCODE -ne 0) { throw "ServerCore 통합 회귀 실패: $case" }
         # 첫 NPC 생성 예약 이후에도 서버가 살아 있는지 확인한다.

@@ -161,41 +161,110 @@ async def exercise():
         for peer in peers:
             await peer.close()
         await asyncio.sleep(.15)
+        async def queue(peer, waiting, role=0):
+            marker = peer.sequence
+            await peer.send('CS_MATCH_QUEUE', waiting, role)
+            body = await peer.expect('SC_MATCH_QUEUE', marker)
+            assert unpack('SC_MATCH_QUEUE', body) == (waiting,), (waiting, body)
+
         abandoned = await login()
-        await abandoned.send('CS_MATCH', True, 0, 0)
-        marker = abandoned.sequence
-        await abandoned.send('CS_MOVE', 0, 0)
-        await abandoned.expect('SC_MOVE_PLAYER', marker)
+        await queue(abandoned, 1, 1)
+        # 같은 채널에서 제거 통지를 받은 뒤 새 요청을 시작해 서버 정리까지 기다린다.
+        observer = await login()
+        marker = observer.sequence
         await abandoned.close()
-        await asyncio.sleep(.05)
-        group = [await login() for _ in range(4)]
+        await observer.expect('SC_REMOVE_PLAYER', marker, lambda body: struct.unpack('<i', body)[0] == abandoned.player_id)
+        await observer.close()
+        group = [await login() for _ in range(5)]
         for index, peer in enumerate(group):
             await channel(peer, index + 2)
-        first = group[0]
-        for _ in range(6):
-            await first.send('CS_MATCH', True, 0, 0)
-            await first.send('CS_MATCH', False, 0, 0)
-        await first.send('CS_MATCH', True, 0, 0)
-        await first.send('CS_MATCH', True, 0, 0)
+
+        first, legacy_hero, second, third, boss = group
+        cycles = 32
+        marker = first.sequence
+        # TCP 프레임 합쳐서 보내기. 마지막 요청은 한 바이트 뒤에서 분할한다.
+        data = (packet('CS_MATCH_QUEUE', 1, 0) + packet('CS_MATCH_QUEUE', 0, 0)) * cycles
+        final = packet('CS_MATCH_QUEUE', 1, 0)
+        first.writer.write(data + final[:1])
+        await first.writer.drain()
+        expected = [1, 0] * cycles
+        deadline = asyncio.get_running_loop().time() + 4
+        while True:
+            actual = [unpack('SC_MATCH_QUEUE', body)[0] for seq, kind, body in first.history
+                      if seq > marker and kind == CONSTANTS['SC_MATCH_QUEUE']]
+            if len(actual) >= len(expected):
+                break
+            assert asyncio.get_running_loop().time() < deadline, ('queue replies missing', len(actual))
+            await asyncio.sleep(.005)
+        assert actual == expected, actual
+        last = next(seq for seq, kind, _ in reversed(first.history) if seq > marker and kind == CONSTANTS['SC_MATCH_QUEUE'])
+        first.writer.write(final[1:])
+        await first.writer.drain()
+        body = await first.expect('SC_MATCH_QUEUE', last)
+        assert unpack('SC_MATCH_QUEUE', body) == (1,), (last, body)
+        actual.append(1)
+        rows.append({'case': 'repeated-queue-toggle-with-split-frame', 'cycles': cycles, 'ordered_replies': len(actual)})
+
+        # 이전 클라이언트는 기존 요청과 기존 응답만 받는다.
+        marker = legacy_hero.sequence
+        await legacy_hero.send('CS_MATCH', True, 0, 0xffffffff)
+        await legacy_hero.send('CS_MOVE', 0, 0)
+        await legacy_hero.expect('SC_MOVE_PLAYER', marker)
+        await queue(second, 1)
+        await queue(third, 1)
+        await queue(second, 1)
+        await channel(first, 7, False)
+        await queue(first, 0)
+        await queue(first, 0)
+        await channel(first, 7)
+        await queue(first, 1)
+
+        # 로비가 네 자리를 채운 직후 도착한 같은 세션의 취소는 매치 결과를 되돌리지 않는다.
+        boss_marker = boss.sequence
+        boss.writer.write(packet('CS_MATCH_QUEUE', 1, 1) + packet('CS_MATCH_QUEUE', 0, 1))
+        await boss.writer.drain()
+        selected = (legacy_hero, second, third, boss)
+        slots = [unpack('SC_MATCH', await peer.expect('SC_MATCH'))[0] for peer in selected]
+        assert slots == [0, 1, 2, 3], slots
+
         marker = first.sequence
         await first.send('CS_MOVE', 0, 0)
         await first.expect('SC_MOVE_PLAYER', marker)
-        await channel(first, 7, False)
-        for index, peer in enumerate(group[1:], 1):
-            await peer.send('CS_MATCH', True, int(index == 3), index)
-        slots = [unpack('SC_MATCH', await peer.expect('SC_MATCH'))[0] for peer in group]
-        assert sorted(slots) == [0, 1, 2, 3], slots
         assert all(peer.error is None for peer in group)
-        rows.append({'case': 'cross-channel-match-cancel-reregister-duplicate-disconnect', 'slots': slots})
+        assert not any(kind == CONSTANTS['SC_MATCH_PLAYER'] for _, kind, _ in first.history)
+        assert not any(kind == CONSTANTS['SC_MATCH_QUEUE'] for _, kind, _ in legacy_hero.history)
+        assert not any(seq > boss_marker and kind == CONSTANTS['SC_MATCH_QUEUE'] for seq, kind, _ in boss.history)
+        rows.append({'case': 'cross-channel-fifo-legacy-cancel-and-match-wins', 'slots': slots, 'rejoined_stays_waiting': True})
 
-        bad = await login()
-        await bad.send('CS_MATCH', True, 255, 0)
-        deadline = asyncio.get_running_loop().time() + 3
-        while bad.error is None:
-            assert asyncio.get_running_loop().time() < deadline, '잘못된 매칭 역할 거부 누락'
-            await asyncio.sleep(.005)
-        await bad.close()
-        rows.append({'case': 'invalid-match-role-rejected', 'passed': True})
+        a, b, c, next_boss = [await login() for _ in range(4)]
+        await queue(first, 1, 1)
+        await queue(a, 1)
+        await queue(b, 1)
+        await queue(first, 1, 0)
+        await queue(c, 1)
+        await next_boss.send('CS_MATCH_QUEUE', 1, 1)
+        slots = [unpack('SC_MATCH', await peer.expect('SC_MATCH'))[0] for peer in (a, b, first, next_boss)]
+        assert slots == [0, 1, 2, 3], slots
+
+        # 역할을 바꾼 뒤 취소 요청의 역할 필드가 달라도 현재 노드를 제거한다.
+        await queue(c, 1, 1)
+        await queue(c, 0, 0)
+        await queue(c, 0, 1)
+        rows.append({'case': 'role-changes-keep-destination-fifo-and-indexed-cancel', 'slots': slots, 'passed': True})
+
+        for name, fields in (
+            ('CS_MATCH', (True, 255, 0)),
+            ('CS_MATCH_QUEUE', (1, 255)),
+            ('CS_MATCH_QUEUE', (2, 0)),
+        ):
+            bad = await login()
+            await bad.send(name, *fields)
+            deadline = asyncio.get_running_loop().time() + 3
+            while bad.error is None:
+                assert asyncio.get_running_loop().time() < deadline, ('invalid match request accepted', name, fields)
+                await asyncio.sleep(.005)
+            await bad.close()
+        rows.append({'case': 'invalid-match-requests-rejected', 'cases': 3})
 
         legacy = await login()
         marker = legacy.sequence

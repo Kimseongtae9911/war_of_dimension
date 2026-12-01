@@ -17,6 +17,8 @@ class CPacketMgr : public TSingleton<CPacketMgr>
     void LoginPacket(BASE_PACKET* _packet, CClient* _client);
     void MovePacket(BASE_PACKET* _packet, CClient* _client);
     void MatchPacket(BASE_PACKET* _packet, CClient* _client);
+    void MatchQueuePacket(BASE_PACKET* _packet, CClient* _client);
+    void UpdateMatchQueue(CClient* _client, unsigned char _character, bool _match, bool _reply);
     void ChatPacket(BASE_PACKET* _packet, CClient* _client);
     void RotatePacket(BASE_PACKET* _packet, CClient* _client);
     void CustomizePacket(BASE_PACKET* _packet, CClient* _client);
@@ -49,9 +51,6 @@ class CPacketMgr : public TSingleton<CPacketMgr>
 
     std::mt19937 m_randomEngine;
     std::array<int, static_cast<int>(SHOP_TYPE::COUNT)> m_shopMaxNums;
-
-    //For Test
-    std::atomic_int m_matchId = 0;
 };
 
 }

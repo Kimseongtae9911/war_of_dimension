@@ -42,6 +42,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--boss-job', type=int, choices=(4, 5), default=4)
     parser.add_argument('--load-complete', action='store_true', help='로딩 완료와 초기 NPC/쿨타임 응답까지 검사')
+    parser.add_argument('--match-queue', action='store_true', help='신규 매칭 요청과 대기 확인으로 입장')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     with ExitStack() as stack:
@@ -55,7 +56,13 @@ def main():
             logins.append(login)
             lobbies.append(stream)
         for index, stream in enumerate(lobbies):
-            stream.sendall(packet(4, struct.pack('<?BI', True, int(index == 3), index)))
+            role = int(index == 3)
+            if args.match_queue:
+                stream.sendall(packet(43, bytes((1, role))))
+                if index < 3:
+                    assert until(stream, 61) == b'\x01'
+            else:
+                stream.sendall(packet(4, struct.pack('<?BI', True, role, index)))
         slots = {}
         for login, stream in zip(logins, lobbies):
             data = until(stream, 5)

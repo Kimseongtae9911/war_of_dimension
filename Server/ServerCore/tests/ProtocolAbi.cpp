@@ -474,6 +474,13 @@ void DumpAbi()
     std::cout << ",{\"name\":\"gameip\",\"offset\":" << offsetof(SC_TEST_CHANGE_SERVER_PACKET, gameip) << ",\"size\":" << sizeof(SC_TEST_CHANGE_SERVER_PACKET::gameip) << "}";
     std::cout << ",{\"name\":\"gameport\",\"offset\":" << offsetof(SC_TEST_CHANGE_SERVER_PACKET, gameport) << ",\"size\":" << sizeof(SC_TEST_CHANGE_SERVER_PACKET::gameport) << "}";
     std::cout << "]}";
+    std::cout << ",{\"name\":\"CS_MATCH_QUEUE_PACKET\",\"size\":" << sizeof(CS_MATCH_QUEUE_PACKET) << ",\"align\":" << alignof(CS_MATCH_QUEUE_PACKET) << ",\"fields\":[";
+    std::cout << "{\"name\":\"match\",\"offset\":" << offsetof(CS_MATCH_QUEUE_PACKET, match) << ",\"size\":" << sizeof(CS_MATCH_QUEUE_PACKET::match) << "}";
+    std::cout << ",{\"name\":\"character\",\"offset\":" << offsetof(CS_MATCH_QUEUE_PACKET, character) << ",\"size\":" << sizeof(CS_MATCH_QUEUE_PACKET::character) << "}";
+    std::cout << "]}";
+    std::cout << ",{\"name\":\"SC_MATCH_QUEUE_PACKET\",\"size\":" << sizeof(SC_MATCH_QUEUE_PACKET) << ",\"align\":" << alignof(SC_MATCH_QUEUE_PACKET) << ",\"fields\":[";
+    std::cout << "{\"name\":\"waiting\",\"offset\":" << offsetof(SC_MATCH_QUEUE_PACKET, waiting) << ",\"size\":" << sizeof(SC_MATCH_QUEUE_PACKET::waiting) << "}";
+    std::cout << "]}";
     std::cout << "],\"constants\":{";
     std::cout << "\"CS_LOGIN\":" << int(CS_LOGIN);
     std::cout << ",\"CS_MOVE\":" << int(CS_MOVE);
@@ -581,5 +588,7 @@ void DumpAbi()
     std::cout << ",\"CS_TEST_INGAME\":" << int(CS_TEST_INGAME);
     std::cout << ",\"CS_TEST_INGAME2\":" << int(CS_TEST_INGAME2);
     std::cout << ",\"SC_TEST_CHANGE_SERVER\":" << int(SC_TEST_CHANGE_SERVER);
+    std::cout << ",\"CS_MATCH_QUEUE\":" << int(CS_MATCH_QUEUE);
+    std::cout << ",\"SC_MATCH_QUEUE\":" << int(SC_MATCH_QUEUE);
     std::cout << "}}\n";
 }

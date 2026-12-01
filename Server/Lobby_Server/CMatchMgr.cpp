@@ -8,59 +8,101 @@ std::unique_ptr<CMatchMgr> CMatchMgr::m_instance;
 
 bool CMatchMgr::Initialize()
 {
-    m_waiting = {};
+    Release();
+    m_waitingBySocket.reserve(MAX_CLIENT);
 
     return true;
 }
 
 bool CMatchMgr::Release()
 {
-    m_waiting = {};
+    m_waitingBySocket.clear();
+    for (auto& queue : m_waiting)
+        queue.clear();
 
     return true;
 }
 
 void CMatchMgr::Cancel(int _id)
 {
-    for (auto& queue : m_waiting)
-        std::erase_if(queue, [_id](const Entry& _entry) {
-            return _entry.m_id == _id;
-        });
-}
-
-void CMatchMgr::RegisterToQue(int _id, char _character, unsigned int _time)
-{
-    if (_character < 0 || _character > 1)
+    const auto indexed = m_waitingBySocket.find(_id);
+    if (indexed == m_waitingBySocket.end())
         return;
 
-    Cancel(_id);
+    const auto& position = indexed->second;
+    m_waiting[position.m_role].erase(position.m_entry);
+    m_waitingBySocket.erase(indexed);
+}
+
+void CMatchMgr::RegisterToQueue(int _id, unsigned char _character)
+{
     auto* client = CUserMgr::GetInstance()->GetClient(_id);
-    m_waiting[_character].push_back({_id, _time, client->GetPacketSender()->GetSession()->Generation()});
+    const auto generation = client->GetPacketSender()->GetSession()->Generation();
+    auto& queue = m_waiting[_character];
+    const auto [indexed, inserted] = m_waitingBySocket.try_emplace(_id);
+    auto& position = indexed->second;
+    if (!inserted)
+    {
+        if (position.m_role == _character && position.m_entry->m_generation == generation)
+            return;
+
+        queue.splice(queue.end(), m_waiting[position.m_role], position.m_entry);
+        position.m_entry->m_generation = generation;
+        position.m_role = _character;
+        return;
+    }
+
+    try
+    {
+        position = {_character, queue.emplace(queue.end(), Entry{_id, generation})};
+    }
+    catch (...)
+    {
+        m_waitingBySocket.erase(indexed);
+        throw;
+    }
+}
+
+bool CMatchMgr::SelectCandidates(Queue& _queue, std::span<int> _candidates)
+{
+    auto entry = _queue.begin();
+    for (auto& candidate : _candidates)
+    {
+        while (entry != _queue.end())
+        {
+            auto* client = CUserMgr::GetInstance()->GetClient(entry->m_id);
+            if (!client->IsDisconnected() && client->GetState() == CL_STATE::ST_MATCHING && client->GetPacketSender()->GetSession()->Generation() == entry->m_generation)
+                break;
+
+            const int id = entry->m_id;
+            ++entry;
+            Cancel(id);
+        }
+
+        if (entry == _queue.end())
+            return false;
+
+        candidate = entry->m_id;
+        ++entry;
+    }
+
+    return true;
 }
 
 bool CMatchMgr::TryMakeMatch(std::array<int, 4>& _players)
 {
-    for (auto& queue : m_waiting)
-    {
-        std::erase_if(queue, [](const Entry& _entry) {
-            auto* client = CUserMgr::GetInstance()->GetClient(_entry.m_id);
-
-            return client->IsDisconnected() || client->GetState() != CL_STATE::ST_MATCHING || client->GetPacketSender()->GetSession()->Generation() != _entry.m_generation;
-        });
-        std::stable_sort(queue.begin(), queue.end(), [](const Entry& _left, const Entry& _right) {
-            return _left.m_time < _right.m_time;
-        });
-    }
-
     if (m_waiting[0].size() < 3 || m_waiting[1].empty())
         return false;
 
-    for (int i = 0; i < 3; ++i)
-        _players[i] = m_waiting[0][i].m_id;
+    std::array<int, 4> players;
+    const std::span candidates{players};
+    if (!SelectCandidates(m_waiting[0], candidates.first<3>()) || !SelectCandidates(m_waiting[1], candidates.last<1>()))
+        return false;
 
-    _players[3] = m_waiting[1].front().m_id;
-    m_waiting[0].erase(m_waiting[0].begin(), m_waiting[0].begin() + 3);
-    m_waiting[1].erase(m_waiting[1].begin());
+    for (const int id : players)
+        Cancel(id);
+
+    _players = players;
 
     return true;
 }

@@ -30,6 +30,7 @@ namespace wod_server {
 		void SendRemovePlayerPacket(int _id, int _socketNum);
 
 		void SendMatchPacket(int _id);
+		void SendMatchQueuePacket(bool _waiting);
 
 		void SendModelCustomizePacket(int _id, const ModelCustomize& _model) const;
 		void SendShopPacket(int _customizePart, int _customizeDetail) const;

@@ -50,6 +50,7 @@ inline bool ValidateShape(std::span<const char> bytes, Endpoint endpoint) {
         case CS_GET_AUCTION_INFO: return bytes.size() == sizeof(CS_GET_AUCTION_INFO_PACKET);
         case CS_LOGIN: return bytes.size() == sizeof(CS_LOGIN_PACKET);
         case CS_MATCH: return bytes.size() == sizeof(CS_MATCH_PACKET);
+        case CS_MATCH_QUEUE: return bytes.size() == sizeof(CS_MATCH_QUEUE_PACKET);
         case CS_MOVE: return bytes.size() == sizeof(CS_MOVE_PACKET);
         case CS_OPEN_AUCTION: return bytes.size() == sizeof(CS_OPEN_AUCTION_PACKET);
         case CS_OPEN_BLOCKCHAIN: return bytes.size() == sizeof(CS_OPEN_BLOCKCHAIN_PACKET);
@@ -96,7 +97,8 @@ inline bool Validate(std::span<const char> bytes, Endpoint endpoint) {
     switch(type) {
     case CS_LOGIN: { auto p=Read<CS_LOGIN_PACKET>(bytes); return Terminated(p.name) && Terminated(p.password); }
     case CS_SIGN_UP: { auto p=Read<CS_SIGN_UP_PACKET>(bytes); return Terminated(p.name) && Terminated(p.password); }
-    case CS_MATCH: { auto p=Read<CS_MATCH_PACKET>(bytes); return p.character>=0 && p.character<=1; }
+    case CS_MATCH:
+    case CS_MATCH_QUEUE: return static_cast<unsigned char>(bytes[2]) <= 1 && static_cast<unsigned char>(bytes[3]) <= 1;
     case CS_CHAT: { auto p=Read<CS_CHAT_PACKET>(bytes); return Terminated(p.name) && std::find(std::begin(p.chat),std::end(p.chat),L'\0')!=std::end(p.chat) && p.chatType>=0 && p.chatType<=(endpoint==Endpoint::LobbyClient?2:3); }
     case CS_JOB_SELECT: { auto p=Read<CS_JOB_SELECT_PACKET>(bytes); return p.id>=0 && p.id<4 && p.job>=0 && p.job<6; }
     case CS_READY: { auto p=Read<CS_READY_PACKET>(bytes); return p.id>=0 && p.id<4; }
