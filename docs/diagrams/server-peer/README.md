@@ -4,6 +4,8 @@
 
 [ACK 구현 보고서](../../development/SERVER_PEER_ACK.html) · [ACK 순서도](ack.sequence.html) · [JSON 원본](ack.sequence.json)
 
+[일부 입장 슬롯 회수 보고서](../../development/SERVER_PARTIAL_ADMISSION.html) · [회수 순서도](partial-admission.sequence.html) · [JSON 원본](partial-admission.sequence.json)
+
 2026-12-01 기준 코드 `a5b9a8fd`를 검토했다. 문서와 다이어그램은 구현 제안이다. 하나의 [Structurizr DSL 모델](workspace.dsl)에서 실행 단위, 2×2 배치, [로비 내부](lobby-components.svg), [게임 내부](game-components.svg)를 내보낸다. 연결과 복구의 시간 순서는 Archify 2.16 순서도로 보여준다. 순서도의 그림 본문은 한글이고 뷰어의 고정 UI는 영어다.
 
 ## 현행 코드
@@ -62,5 +64,6 @@ node .agents/skills/archify/bin/archify.mjs visual-check docs/diagrams/server-pe
 - 기존 Archify 순서도는 showcase 9/9, 오류·경고 0을 통과했다. 현재 보고서에서도 동일한 HTML을 사용한다. 원본 SHA-256은 `82ea1e674f9ac800c8d35e6a2fc2e36cdb22ef5d9f9a087b58773ef483fd49d6`, HTML SHA-256은 `f85cc23cca81b67ea491be14d4c79d69d4c8930c21609e73d3246adc38c44e91`이다.
 - 보고서의 시간·큐 한도는 초기 제안값이다. 구현 후 검증 조건은 [검증 계획](../../development/SERVER_PEER_DESIGN.html#validation)에 정리했다.
 - ACK 순서도는 위 명령의 `recovery.sequence`를 `ack.sequence`로 바꿔 재생성한다. Archify showcase 9/9, 오류·경고 0을 통과했다. 1440×900부터 2048×1320까지 네 화면 크기에서 렌더링을 검사했고, 1440×900의 밝은 화면과 2048×1320의 어두운 화면을 확인했다. 시각 검토 통과, 수정 0회다. JSON SHA-256은 `db548b5ff9a28ccd71ed59c8393a6ef2876afe62579ee42eda9e6b2dd0869bc1`, HTML SHA-256은 `35f5a06d73d45684984cb30d108667b7d395528c9e73f68b5b2da3c9a2199884`다.
+- 일부 입장 회수 순서도는 같은 명령에서 `partial-admission.sequence`를 사용한다. 종료 완료를 기다리는 동안 예약을 유지하고, 마지막 완료 뒤 기존 입장 작업을 버린다. 적용 경계와 검증은 [일부 입장 슬롯 회수 보고서](../../development/SERVER_PARTIAL_ADMISSION.html)에 있다. Showcase 9/9와 네 화면 크기 검사를 통과했고, 밝은 화면 1440×900과 어두운 화면 2048×1320을 확인했다. 시각 수정은 1회 진행했다. JSON SHA-256은 `ffcc6b4e3031f89ecc11d04e21e22fe98c753de508f8d04cc2dbba3a52e18dc6`, HTML SHA-256은 `143921e909338c111f2090188acbedda5d5cdea02086305b35350b9efabe1621`다.
 
 내부 연결은 `WSAPoll`을 사용하며, 동일 호스트의 매치 등록 기한은 `GetTickCount64`로 계산한다. 보상 DB 호출은 `SQLMoreResults`로 결과를 모두 읽은 뒤 출력 매개변수에서 커밋 결과를 확인한다. [WSAPoll](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsapoll) · [GetTickCount64](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-gettickcount64) · [SQLMoreResults](https://learn.microsoft.com/en-us/sql/odbc/reference/syntax/sqlmoreresults-function)

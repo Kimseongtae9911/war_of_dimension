@@ -15,6 +15,7 @@ namespace wod_server {
 	bool CObjectMgr::Initialize()
 	{
 		try {
+			m_idInfo.fill(-1);
 			for (int i = 0; i < MAX_CLIENT; ++i) {
 				m_clientIDQueue.push(i);
 			}
@@ -84,9 +85,10 @@ namespace wod_server {
 
 	void CObjectMgr::DisconnectClient(int _key)
 	{
-		m_infolock[_key].lock_shared();
-		m_clients[m_idInfo[_key]]->Disconnect();
-		m_infolock[_key].unlock_shared();
+		std::shared_lock lock(m_infolock[_key]);
+		const int client = m_idInfo[_key];
+		if (client >= 0)
+			GetClient(client)->Disconnect();
 	}
 
 	bool CObjectMgr::InitializeClient(const SOCKET& _socket, int _socketID)
@@ -98,11 +100,11 @@ namespace wod_server {
 		m_clients[clientID]->GetPacketSender()->GetSession()->SetSocket(_socket);
 		m_clients[clientID]->Initialize();
 		m_clients[clientID]->SetID(clientID);
-		m_clients[clientID]->GetPacketSender()->GetSession()->Recv();
 
 		m_infolock[_socketID].lock();
 		m_idInfo[_socketID] = clientID;
 		m_infolock[_socketID].unlock();
+		m_clients[clientID]->GetPacketSender()->GetSession()->Recv();
 		m_clients[clientID]->GetPacketSender()->SendRTTPacket();
 
 		return true;
@@ -158,7 +160,7 @@ namespace wod_server {
         }
 
         const auto slot = std::ranges::find_if(m_reservations, [](const Reservation& _slot) {
-            return !_slot.m_roster.id && !_slot.m_retired;
+            return !_slot.m_roster.id;
         });
         if (slot == m_reservations.end())
         {
@@ -259,7 +261,7 @@ namespace wod_server {
         const auto data = found->second;
         auto& slot = m_reservations[data.m_matchNum];
         const auto bit = static_cast<uint8_t>(1 << data.m_id);
-        if (!slot.m_roster.id || GetTickCount64() >= slot.m_roster.admitUntil || (slot.m_admitted & bit))
+        if (!slot.m_roster.id || slot.m_closingAdmission || GetTickCount64() >= slot.m_roster.admitUntil || (slot.m_admitted & bit))
             return {};
 
         slot.m_admitted |= bit;
@@ -272,7 +274,7 @@ namespace wod_server {
     {
         std::unique_lock lock(m_namelock);
         auto& reservation = m_reservations[_match];
-        if (!reservation.m_roster.id || GetTickCount64() >= reservation.m_roster.admitUntil)
+        if (!reservation.m_roster.id || reservation.m_closingAdmission || GetTickCount64() >= reservation.m_roster.admitUntil)
             return false;
 
         reservation.m_confirmed |= static_cast<uint8_t>(1 << _slot);
@@ -280,31 +282,69 @@ namespace wod_server {
         return reservation.m_confirmed == 15;
     }
 
+    bool CObjectMgr::CanRunSoloTest(int _match, int _client) const
+    {
+        if (_match < 0 || _match >= MAX_MATCH)
+            return false;
+
+        std::shared_lock lock(m_namelock);
+        const auto& slot = m_reservations[_match];
+
+        return slot.m_roster.id && !slot.m_closingAdmission && (slot.m_roster.slots == 1 || slot.m_roster.slots == 8) &&
+            slot.m_confirmed == slot.m_roster.slots && std::ranges::find(slot.m_clients, _client) != slot.m_clients.end();
+    }
+
+    void CObjectMgr::BeginAdmissionClose(Reservation& _slot)
+    {
+        _slot.m_closingAdmission = true;
+        RemoveRosterNames(_slot);
+        const auto result = m_rosterResults.find(_slot.m_roster.id);
+        if (result != m_rosterResults.end())
+            result->second.m_ack = {_slot.m_roster.id, RosterStatus::Cancelled, NoSlot};
+    }
+
+    void CObjectMgr::ReleaseClosedAdmission(Reservation& _slot)
+    {
+        if (_slot.m_disconnected != _slot.m_admitted)
+            return;
+
+        const auto index = static_cast<int>(&_slot - m_reservations.data());
+        if (_slot.m_admitted)
+            CMatchMgr::GetInstance()->GetMatch(index).ResetAdmission();
+
+        _slot = {};
+    }
+
     void CObjectMgr::ExpireRosters()
     {
-        std::vector<int> disconnected;
+        std::vector<std::pair<std::shared_ptr<CClient>, uint64_t>> disconnect;
         {
             std::unique_lock lock(m_namelock);
             const auto now = GetTickCount64();
             for (auto& slot : m_reservations)
             {
-                if (!slot.m_roster.id || slot.m_confirmed == slot.m_roster.slots || now < slot.m_roster.admitUntil)
+                if (!slot.m_roster.id || slot.m_confirmed == slot.m_roster.slots)
                     continue;
 
-                RemoveRosterNames(slot);
-                const auto result = m_rosterResults.find(slot.m_roster.id);
-                if (result != m_rosterResults.end())
-                    result->second.m_ack = {slot.m_roster.id, RosterStatus::Cancelled, NoSlot};
-
-                for (const int client : slot.m_clients)
+                if (!slot.m_closingAdmission && now >= slot.m_roster.admitUntil)
                 {
-                    if (client >= 0)
-                        disconnected.push_back(client);
+                    BeginAdmissionClose(slot);
+                    ReleaseClosedAdmission(slot);
                 }
 
-                const bool used = slot.m_admitted != 0;
-                slot = {};
-                slot.m_retired = used;
+                if (!slot.m_closingAdmission || slot.m_disconnectRequested)
+                    continue;
+
+                slot.m_disconnectRequested = true;
+                for (size_t i = 0; i < slot.m_clients.size(); ++i)
+                {
+                    const auto clientId = slot.m_clients[i];
+                    if (clientId >= 0 && !(slot.m_disconnected & (1 << i)))
+                    {
+                        const auto client = GetClient(clientId);
+                        disconnect.emplace_back(client, client->GetPacketSender()->GetSession()->Generation());
+                    }
+                }
             }
 
             std::erase_if(m_rosterResults, [now](const auto& _entry) {
@@ -312,8 +352,16 @@ namespace wod_server {
                 return _entry.second.m_ack.status != RosterStatus::Registered && _entry.second.m_forgetAt <= now;
             });
         }
-        for (const int client : disconnected)
-            GetClient(client)->Disconnect();
+        for (const auto& [client, generation] : disconnect)
+        {
+            const auto session = client->GetPacketSender()->GetSession();
+            session->WithGeneration(generation, [&] {
+                client->Disconnect();
+                // 종료된 입장 예약은 TCP 상대의 종료 응답을 기다리지 않는다.
+                // ServerCore는 기존 I/O를 회수한 뒤 Disconnect 완료를 전달한다.
+                NetworkRuntime::Get().Close(session->GetSocket());
+            });
+        }
     }
 
     std::optional<Reward> CObjectMgr::MatchReward(int _match, short _base, bool _heroWon) const
@@ -342,20 +390,40 @@ namespace wod_server {
         return m_reservations[_match].m_lobby ? m_reservations[_match].m_lobby : LOBBY_PORT;
     }
 
-	void CObjectMgr::RemoveClientFromServer(int _socketID)
-	{
-        RemoveClientFromServerByID(GetUserIDFromSocket(_socketID));
-	}
+    bool CObjectMgr::RemoveClientFromServer(int _socketID)
+    {
+        int id;
+        {
+            std::unique_lock lock(m_infolock[_socketID]);
+            id = std::exchange(m_idInfo[_socketID], -1);
+        }
+        if (id < 0)
+            return false;
 
-	void CObjectMgr::RemoveClientFromServerByID(int _id)
-	{
-        const auto& client = GetClient(_id);
+        const auto client = GetClient(id);
         Resource::m_sessionPool.push(client->GetPacketSender()->GetSession());
         std::unique_lock lock(m_namelock);
+        const int match = client->GetMatchNum();
         const auto entry = m_clientnames.find(client->GetName());
-        if (entry != m_clientnames.end() && entry->second.m_matchNum == client->GetMatchNum())
+        if (entry != m_clientnames.end() && entry->second.m_matchNum == match)
             m_clientnames.erase(entry);
-	}
+
+        const int position = client->GetMatchId();
+        if (match >= 0 && match < MAX_MATCH && position >= 0 && position < MAX_PLAYER)
+        {
+            auto& slot = m_reservations[match];
+            if (slot.m_roster.id && slot.m_confirmed != slot.m_roster.slots && slot.m_clients[position] == id)
+            {
+                slot.m_disconnected |= static_cast<uint8_t>(1 << position);
+                if (!slot.m_closingAdmission)
+                    BeginAdmissionClose(slot);
+
+                ReleaseClosedAdmission(slot);
+            }
+        }
+
+        return true;
+    }
 
 	const UserDataFromLobby CObjectMgr::GetUserData(const std::string& _name)
 	{

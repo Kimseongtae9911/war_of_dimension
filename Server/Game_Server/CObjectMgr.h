@@ -32,10 +32,10 @@ namespace wod_server {
         void ExpireRosters();
         UserDataFromLobby Admit(const std::string& _name, int _client);
         bool CompleteAdmission(int _match, int _slot);
+        bool CanRunSoloTest(int _match, int _client) const;
         std::optional<wod::peer::Reward> MatchReward(int _match, short _base, bool _heroWon) const;
         uint16_t ReturnLobbyPort(int _match) const;
-		void RemoveClientFromServer(int _socketID);
-		void RemoveClientFromServerByID(int _id);
+		bool RemoveClientFromServer(int _socketID);
 
 		int GetUserIDFromSocket(int _socketID) { m_infolock[_socketID].lock_shared(); int clid = m_idInfo[_socketID]; m_infolock[_socketID].unlock_shared(); return clid; }
 		const UserDataFromLobby GetUserData(const std::string& _name);
@@ -54,8 +54,10 @@ namespace wod_server {
             uint16_t m_lobby = 0;
             uint8_t m_admitted = 0;
             uint8_t m_confirmed = 0;
+            uint8_t m_disconnected = 0;
             std::array<int, MAX_PLAYER> m_clients{-1, -1, -1, -1};
-            bool m_retired = false;
+            bool m_closingAdmission = false;
+            bool m_disconnectRequested = false;
         };
 
         struct RosterResult
@@ -66,6 +68,8 @@ namespace wod_server {
         };
 
         void RemoveRosterNames(const Reservation& _slot);
+        void BeginAdmissionClose(Reservation& _slot);
+        void ReleaseClosedAdmission(Reservation& _slot);
         std::array<Reservation, MAX_MATCH> m_reservations;
         std::map<wod::peer::Id, RosterResult> m_rosterResults;
 

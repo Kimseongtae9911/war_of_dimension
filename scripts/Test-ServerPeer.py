@@ -199,34 +199,149 @@ async def admitted_group(group, port, clients):
         await expect_client(game_reader, 1)
 
 
-async def roster_reuse(reader, writer, observed_roster):
-    # All participants remain unadmitted, so the game can release the reservation.
+async def roster_reply(reader, writer):
+    async with asyncio.timeout(4):
+        while True:
+            kind, body = await peer_frame(reader)
+            if kind == 2:
+                writer.write(packet(3))
+            elif kind == 17:
+                return ROSTER_ACK.unpack(body)
+
+
+def roster_template(observed_roster):
     kernel = ctypes.windll.kernel32
     kernel.GetTickCount64.restype = ctypes.c_ulonglong
     player_size, remainder = divmod(len(observed_roster) - ROSTER_HEAD.size, 4)
     assert remainder == 0 and player_size > 10
 
-    async def reply():
-        async with asyncio.timeout(4):
-            while True:
-                kind, body = await peer_frame(reader)
-                if kind == 2:
-                    writer.write(packet(3))
-                elif kind == 17:
-                    return ROSTER_ACK.unpack(body)
+    return kernel.GetTickCount64, player_size
 
+
+async def roster_reuse(reader, writer, observed_roster):
+    tick_count, player_size = roster_template(observed_roster)
     base_slot = None
     for _ in range(251):
         identity = uuid.uuid4().bytes
-        now = kernel.GetTickCount64()
+        now = tick_count()
         request = ROSTER_HEAD.pack(identity, now + 4000, now + 5000, 1) + b"REUSE".ljust(10, b"\0") + bytes(4 * player_size - 10)
         writer.write(packet(16, request))
-        response, status, slot = await reply()
+        response, status, slot = await roster_reply(reader, writer)
         if base_slot is None:
             base_slot = slot
         assert (response, status, slot) == (identity, 1, base_slot)
         writer.write(packet(18, struct.pack("<16sQ", identity, now + 4000)))
-        assert await reply() == (identity, 4, 65535)
+        assert await roster_reply(reader, writer) == (identity, 4, 65535)
+
+
+async def partial_admission_reuse(reader, writer, observed_roster, game_port, clients):
+    tick_count, player_size = roster_template(observed_roster)
+    names = [f"REUSE{i}".encode().ljust(10, b"\0") for i in range(4)]
+    players = b"".join(name + bytes(player_size - 10) for name in names)
+
+    async def reserve(admission_ms=5000, expected_slot=None):
+        async with asyncio.timeout(4):
+            while True:
+                identity, request, slot = await request_slot(admission_ms)
+                if expected_slot is None or slot == expected_slot:
+                    return identity, request, slot
+
+                _, register_until, _, _ = ROSTER_HEAD.unpack_from(request)
+                writer.write(packet(18, struct.pack("<16sQ", identity, register_until)))
+                assert await roster_reply(reader, writer) == (identity, 4, 65535)
+                await asyncio.sleep(0.02)
+
+    async def request_slot(admission_ms):
+        identity = uuid.uuid4().bytes
+        now = tick_count()
+        request = ROSTER_HEAD.pack(identity, now + admission_ms - 500, now + admission_ms, 15) + players
+        writer.write(packet(16, request))
+        response, status, slot = await roster_reply(reader, writer)
+        assert (response, status) == (identity, 1), (status, slot)
+        return identity, request, slot
+
+    async def login(index):
+        stream, connection = await asyncio.open_connection("127.0.0.1", game_port)
+        clients.append(connection)
+        connection.write(bytes([22, 1]) + names[index] + bytes(10))
+        await expect_client(stream, 1)
+        return stream, connection
+
+    async def await_cancelled(identity, request, slot):
+        async with asyncio.timeout(4):
+            while True:
+                writer.write(packet(16, request))
+                ack = await roster_reply(reader, writer)
+                if ack == (identity, 4, 65535):
+                    return
+                assert ack == (identity, 1, slot), ack
+                await asyncio.sleep(0.01)
+
+    async def expect_closed(stream):
+        try:
+            await asyncio.wait_for(stream.read(), timeout=4)
+            assert stream.at_eof()
+        except ConnectionResetError:
+            pass
+
+    def user_packet(kind, fields):
+        return bytes([len(fields) + 2, kind]) + fields
+
+    slot = None
+    start = time.perf_counter()
+    for _ in range(251):
+        identity, request, reserved = await reserve()
+        if slot is None:
+            slot = reserved
+        assert slot == reserved, (slot, reserved)
+        _, departed = await login(0)
+        departed.write(user_packet(11, struct.pack("<ih", 0, 2)))
+        await departed.drain()
+        departed.close()
+        await departed.wait_closed()
+        await await_cancelled(identity, request, slot)
+
+    elapsed_ms = round((time.perf_counter() - start) * 1000, 1)
+    identity, request, reserved = await reserve()
+    assert reserved == slot
+    _, departed = await login(0)
+    survivor, _ = await login(1)
+    departed.close()
+    await departed.wait_closed()
+    await await_cancelled(identity, request, slot)
+    await expect_closed(survivor)
+
+    await reserve(admission_ms=2000, expected_slot=slot)
+    expiring_reader, _ = await login(0)
+    await expect_closed(expiring_reader)
+
+    await reserve(expected_slot=slot)
+    participants = [await login(index) for index in range(4)]
+    for stream, _ in participants:
+        assert await expect_client(stream, 13)
+
+    jobs = (0, 1, 3, 4)
+    for index, (_, connection) in enumerate(participants):
+        connection.write(user_packet(11, struct.pack("<ih", index, jobs[index])))
+    for stream, _ in participants:
+        received = {}
+        for _ in jobs:
+            index, job = struct.unpack("<ih", await expect_client(stream, 15))
+            received[index] = job
+        assert received == dict(enumerate(jobs)), received
+
+    for index, (_, connection) in enumerate(participants):
+        connection.write(user_packet(10, struct.pack("<i?", index, True)))
+    for stream, _ in participants:
+        assert await expect_client(stream, 16) == b""
+    for index, (_, connection) in enumerate(participants):
+        connection.write(user_packet(8, struct.pack("<i", index)))
+    for stream, _ in participants:
+        assert await expect_client(stream, 9)
+        assert await expect_client(stream, 11)
+
+    return {"case": "partial-admission-slot-reuse", "slot": slot, "disconnect_cycles": 251,
+            "remaining_clients_closed": 1, "expiry_cases": 1, "next_match_loaded": 4, "disconnect_cycles_ms": elapsed_ms}
 
 
 async def run(configuration, work):
@@ -295,6 +410,7 @@ async def run(configuration, work):
 
         await roster_reuse(reader, fake_writer, a.selected("lobby", 16)[0])
         results.append({"case": "unused-slot-reused", "reservations": 251})
+        results.append(await partial_admission_reuse(reader, fake_writer, a.selected("lobby", 16)[0], game_port, clients))
 
         lobby2_env = {"WOD_LOBBY_PORT": str(lobby2_port), "WOD_PEER_PORT": str(peer2_port)}
         lobby2 = start("LobbyServer", "lobby2", lobby2_env)
@@ -384,7 +500,7 @@ def main():
     args = parser.parse_args()
     work = args.output.resolve().parent / ("peer-verification-" + uuid.uuid4().hex[:8])
     work.mkdir(parents=True)
-    cases = asyncio.run(run(args.configuration, work))
+    cases = asyncio.run(run(args.configuration, work), loop_factory=asyncio.SelectorEventLoop)
     args.output.write_text(json.dumps({"ok": True, "cases": cases}, indent=2) + "\n", encoding="utf-8")
     print(f"Server peer regression: PASS ({len(cases)} cases)")
 

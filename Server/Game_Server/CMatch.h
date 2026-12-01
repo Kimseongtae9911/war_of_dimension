@@ -73,7 +73,7 @@ class CMatch
             m_minionSpawns[_id].store(0);
     }
 
-    void Reset();
+    void ResetAdmission();
 
     template <typename Func> void PushJob(Func&& _f)
     {

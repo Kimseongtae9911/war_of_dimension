@@ -429,6 +429,9 @@ namespace wod_server {
 
 	void CPacketMgr::TestIngamePacket(BASE_PACKET* _packet, std::shared_ptr<CClient> _client)
 	{
+		if (!CObjectMgr::GetInstance()->CanRunSoloTest(_client->GetMatchNum(), _client->GetID()))
+			return;
+
 		LogPrinter::PrintMsg("TestIngamePacket");
 		CS_TEST_INGAME_PACKET* p = reinterpret_cast<CS_TEST_INGAME_PACKET*>(_packet);
 
@@ -496,6 +499,9 @@ namespace wod_server {
 
 	void CPacketMgr::TestIngamePacket2(BASE_PACKET* _packet, std::shared_ptr<CClient> _client)
 	{
+		if (!CObjectMgr::GetInstance()->CanRunSoloTest(_client->GetMatchNum(), _client->GetID()))
+			return;
+
 		LogPrinter::PrintMsg("TestIngamePacket2");
 
 		int matchNum = _client->GetMatchNum();

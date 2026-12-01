@@ -149,7 +149,7 @@ return inserted || std::memcmp(&amp;entry-&gt;second.m_reward, &amp;_reward, siz
     <section class="limits" aria-labelledby="scope">
       <h2 id="scope">적용 범위</h2>
       <p><strong>게임 서버가 종료되면 ACK 대기 중인 신규 메모리 항목은 복원되지 않는다.</strong> 로비 연결 단절과 로비 재시작은 게임이 살아 있는 동안 같은 ID로 재시도한다. 로컬 DB 미사용 모드에서는 로비가 검증용 영수증 파일을 남긴다.</p>
-      <p>내부 연결은 동일 PC의 루프백에서 동작한다. 다른 호스트 간 연결, 게임 재시작 후 진행 중인 경기 복원과 입장한 경기 슬롯 재사용은 후속 범위다.</p>
+      <p>내부 연결은 동일 PC의 루프백에서 동작한다. 전원 입장을 확인하기 전에 중단된 슬롯은 회수한다. 다른 호스트 간 연결, 진행 경기 복원과 전원 입장 확인 이후의 슬롯 회수는 후속 범위다. <a href="SERVER_PARTIAL_ADMISSION.html">일부 입장 슬롯 회수</a></p>
       <p>DB 모드를 쓰려면 보상 프로시저를 먼저 설치한다. ACK는 토큰 DB 반영을 확인한다. 실제 경기 종료부터 운영 DB와 P2P 반영까지는 별도 검증이 필요하다. <a href="../../Server/Lobby_Server/sql/ApplyPeerMatchReward.sql">보상 프로시저</a></p>
     </section>
   </main>

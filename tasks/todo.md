@@ -1,5 +1,21 @@
 # 개발 환경 정비 작업
 
+## 게임 빈 슬롯 검색 효율 검토 (2026-12-02)
+
+- [x] 예약 250개에서 첫 빈 번호를 선형 검색하며, 예약과 결과 기록을 100ms 목표 간격으로 같은 명단 잠금 안에서 검사함을 확인했다.
+- [x] MSVC x64 `/O2`, 단일 스레드, 케이스별 7회에서 249번만 비었을 때 선택·반환의 중앙값은 선형 128.176ns, 비트맵 3.723ns, 최소 힙 4.340ns였다. 만료 후보 순회는 빈 상태 0.178µs, 활성 슬롯·결과 기록 250개일 때 1.061µs였다. 혼합 할당·해제 60,000회에서 최소 빈 번호가 일치했다.
+- [x] 검색 유지와 전원 입장 이후 슬롯 회수를 우선으로 판단했다. [HTML 보고서](../docs/development/MATCH_SLOT_ALLOCATION_REVIEW.html)에 차트·범위·절충안을 정리했고 브라우저 3개 너비에서 표 18개 수치와 링크 4개를 대조했다. [표본과 소스 해시](../docs/development/evidence/match-slot-allocation-20261202.json)를 남겼다.
+
+동일 호스트의 `artifacts/logs/slot-allocation-review/compile.cmd`로 `bench.cpp`를 빌드하고 `raw.csv`를 생성했다. 서버 부하·잠금 경합·실제 매치 지연은 측정 범위 밖이다.
+
+## 일부 참가자 입장 후 중단된 경기 슬롯 회수 (2026-12-02)
+
+- [x] 입장 도중 이탈·만료된 예약의 새 입장을 막았다. 남은 소켓을 닫고 마지막 IOCP 종료 완료 뒤 참가자 ID와 대기 큐를 초기화한다.
+- [x] Release x64, 실제 서버 피어 검사 10건, ABI, 통합 회귀 7건과 타이틀 직접 입장을 통과했다. 251회 같은 슬롯 1번 재배정, 다른 참가자 종료와 입장 기한 만료 각 1건, 같은 슬롯의 다음 4명 로딩을 `artifacts/logs/server-peer-partial-admission.json`에서 확인했다.
+- [x] [HTML 보고서](../docs/development/SERVER_PARTIAL_ADMISSION.html)와 [순서도](../docs/diagrams/server-peer/partial-admission.sequence.html)를 작성했다. 보고서는 1440·768·390px에서 내용 잘림, 링크 7개와 소스 발췌를 대조했다. 순서도는 Archify showcase 9/9와 화면 크기 4종을 통과했다.
+
+4명 모두 입장을 확인한 슬롯의 게임 상태·타이머 회수와 게임 클라이언트 ID·accept 소켓 재사용은 별도 작업이다. 이 단계에서 처리량과 지연은 비교하지 않았다.
+
 ## 경기 보상 재전송을 메모리 큐로 전환
 
 - [x] 신규 보상은 게임 프로세스의 `PeerRewardQueue`에 넣었다. 종료 시 미확인 수를 기록하고, 이전 대기 파일은 로비 ACK까지 호환 처리한다.

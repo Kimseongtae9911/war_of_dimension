@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "입장 도중 중단된 경기 슬롯의 회수",
+    "viewBox": [1080, 540],
+    "column_fit": "spread",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {"id": "lobby", "type": "backend", "label": "로비 피어"},
+    {"id": "intake", "type": "backend", "label": "CObjectMgr"},
+    {"id": "socket", "type": "backend", "label": "게임 소켓 / IOCP"},
+    {"id": "match", "type": "backend", "label": "CMatch"}
+  ],
+  "segments": [
+    {"from": 147, "to": 290, "label": "이전 입장 중단"},
+    {"from": 306, "to": 453, "label": "슬롯 회수와 재배정"}
+  ],
+  "messages": [
+    {"from": "socket", "to": "intake", "y": 166, "label": "참가자 연결 종료", "variant": "return"},
+    {"from": "intake", "to": "socket", "y": 216, "label": "입장 중단 · 나머지 소켓 닫기", "variant": "emphasis"},
+    {"from": "socket", "to": "intake", "y": 264, "label": "마지막 종료 완료 · 기존 I/O 회수", "variant": "return"},
+    {"from": "intake", "to": "match", "y": 325, "label": "ResetAdmission · 참가자와 대기 작업 초기화", "variant": "emphasis"},
+    {"from": "lobby", "to": "intake", "y": 370, "label": "새 명단 등록", "variant": "emphasis"},
+    {"from": "intake", "to": "lobby", "y": 425, "label": "RosterAck · 회수한 슬롯 재배정", "variant": "return"}
+  ],
+  "cards": [
+    {"dot": "amber", "title": "종료를 기다리는 이유", "items": ["이전 연결의 작업이 남아 있는 동안 슬롯을 예약 상태로 둔다."]},
+    {"dot": "emerald", "title": "입장 기한 만료", "items": ["기한을 넘긴 부분 입장도 연결을 닫고 같은 절차로 회수한다."]}
+  ]
+}

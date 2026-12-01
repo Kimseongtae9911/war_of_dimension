@@ -456,4 +456,10 @@ namespace wod_server {
 		m_jobQueue.ProcessJob();
 	}
 
+    void CMatch::ResetAdmission()
+    {
+        m_clientid.fill(-1);
+        m_jobQueue.Clear();
+    }
+
 }

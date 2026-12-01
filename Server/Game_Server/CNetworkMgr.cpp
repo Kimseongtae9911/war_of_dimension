@@ -303,7 +303,8 @@ namespace wod_server {
 	{
 
         const int client = CObjectMgr::GetInstance()->GetUserIDFromSocket(_id);
-        CObjectMgr::GetInstance()->GetClient(client)->Receive(_bytes, _overEx);
+        if (client >= 0)
+            CObjectMgr::GetInstance()->GetClient(client)->Receive(_bytes, _overEx);
 
 	}
 
@@ -315,8 +316,9 @@ namespace wod_server {
 	void CNetworkMgr::Disconnect(int _id, int _bytes, OverlapEx* _overEx)
 	{
 		LogPrinter::PrintMsg("Disconnect");
-		CObjectMgr::GetInstance()->RemoveClientFromServer(_id);
-		m_clientnum -= 1;
+		if (CObjectMgr::GetInstance()->RemoveClientFromServer(_id))
+			m_clientnum -= 1;
+
 		Resource::m_overExPool.push(_overEx);
 	}
 

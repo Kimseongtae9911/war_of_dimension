@@ -41,6 +41,8 @@
 | 매칭 신청·취소 확인과 재신청 순번 | [여러 클라이언트 대기열 예시](diagrams/matchmaking-queue/queue-contention.html), [통신 순서와 검증](diagrams/matchmaking-queue/README.md), [대기열 변경 전후 실측](development/MATCHMAKING_QUEUE_PERFORMANCE.html) |
 | 다중 서버 인스턴스의 C4 구조·배치, 연결 복구와 매치 인계 제안 | [HTML 설계 보고서](development/SERVER_PEER_DESIGN.html), [C4 모델·순서도와 설계 근거](diagrams/server-peer/README.md) |
 | 서버 간 매치 등록·보상 ACK와 재연결 검증 | [HTML 구현 보고서](development/SERVER_PEER_ACK.html), [ACK 순서도](diagrams/server-peer/ack.sequence.html) |
+| 입장 도중 중단된 경기 슬롯 회수 | [HTML 검증 보고서](development/SERVER_PARTIAL_ADMISSION.html), [회수 순서도](diagrams/server-peer/partial-admission.sequence.html) |
+| 게임 슬롯 검색과 만료 검사 비용 | [효율 검토 보고서](development/MATCH_SLOT_ALLOCATION_REVIEW.html), [단독 측정 표본](development/evidence/match-slot-allocation-20261202.json) |
 | 서버 공통 기반 구현·종료·회귀 검사 | [ServerCore 구현](architecture/SERVER_CORE.md), [구현 구조도](diagrams/server-core/README.md), [소스·검증 근거](architecture/evidence/server-core-implementation-20261007.json) |
 | 서버 잔여 중복 추출·CClient/GameObject 기반·Job 스케줄러 | [현재 구현](architecture/SERVER_CORE.md#서버에-남은-공통-기반의-추가-추출-2026-10-10), [추가 추출 당시 검증 근거](architecture/evidence/server-core-extraction-20261010.json), [현재 작업·검증](../tasks/todo.md) |
 | 서버 공통화·후속 테스트 도구 계획 | [1단계 ServerCore 구현 계획](architecture/SERVER_CORE_PLAN.md), [설계도·검증 근거](diagrams/server-core-plan/README.md), [중복 코드 조사](architecture/evidence/server-core-audit-20261007.json) |
