@@ -44,6 +44,9 @@ namespace wod_server {
 			}
 
             auto config = wod::core::PeerConfig::Load(wod::peer::Role::Game);
+            if (config.m_certificate)
+                CObjectMgr::GetInstance()->RequireAdmissionTickets();
+
 #ifdef WITH_DATABASE
             config.m_databaseRewards = true;
 #endif

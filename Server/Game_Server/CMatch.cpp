@@ -196,16 +196,16 @@ namespace wod_server {
 		network::GetInstance()->RegisterTimerEvent({ _matchNum, TimeUtil::PassedTimeMSec(1000), EVENT_TYPE::EV_CONNECT_UPDATE, -1 });
 	}
 
-	void CMatch::ClientConnect(const CS_LOGIN_PACKET* _packet, const UserDataFromLobby& _data, std::shared_ptr<CClient> _client)
+	void CMatch::ClientConnect(std::string _name, const UserDataFromLobby& _data, std::shared_ptr<CClient> _client)
 	{
-		_client->SetName(_packet->name);
+		_client->SetName(std::move(_name));
 		_client->SetMatchNum(_data.m_matchNum);
 		_client->SetMatchGeneration(_data.m_generation);
 		RegisterClient(_data.m_id, _client->GetID());
 		_client->SetMatchId(_data.m_id);
 		_client->SetModelCustomize(_data.m_model);
 
-		LogPrinter::PrintMsg(std::string(_packet->name) + " Connected");
+		LogPrinter::PrintMsg(_client->GetName() + " Connected");
 
 		_client->GetPacketSender()->SendLoginPacket();
         if (CObjectMgr::GetInstance()->CompleteAdmission(_data.m_matchNum, _data.m_id))

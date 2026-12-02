@@ -17,6 +17,7 @@ inline bool ValidateShape(std::span<const char> bytes, Endpoint endpoint) {
         case CS_CHAT: return bytes.size() == sizeof(CS_CHAT_PACKET);
         case CS_DEBUG_GOLD: return bytes.size() == sizeof(CS_DEBUG_GOLD_PACKET);
         case CS_DUMMY_CLIENT: return bytes.size() == sizeof(CS_DUMMY_CLIENT_PACKET);
+        case CS_GAME_ADMISSION: return bytes.size() == sizeof(CS_GAME_ADMISSION_PACKET);
         case CS_JOB_SELECT: return bytes.size() == sizeof(CS_JOB_SELECT_PACKET);
         case CS_JUMP: return bytes.size() == sizeof(CS_JUMP_PACKET);
         case CS_LOAD_COMPLETE: return bytes.size() == sizeof(CS_LOAD_COMPLETE_PACKET);
@@ -95,6 +96,10 @@ inline bool Validate(std::span<const char> bytes, Endpoint endpoint) {
     }
     if (endpoint==Endpoint::GameToLobby) return Terminated(Read<GL_TRANSACTIONS_PACKET>(bytes).name);
     switch(type) {
+    case CS_GAME_ADMISSION: {
+        const auto packet = Read<CS_GAME_ADMISSION_PACKET>(bytes);
+        return Terminated(packet.name) && std::ranges::any_of(packet.ticket, [](uint8_t byte) { return byte != 0; });
+    }
     case CS_LOGIN: { auto p=Read<CS_LOGIN_PACKET>(bytes); return Terminated(p.name) && Terminated(p.password); }
     case CS_SIGN_UP: { auto p=Read<CS_SIGN_UP_PACKET>(bytes); return Terminated(p.name) && Terminated(p.password); }
     case CS_MATCH:

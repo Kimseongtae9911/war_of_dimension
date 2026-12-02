@@ -181,3 +181,35 @@ finally { ./scripts/Stop-Local.ps1 }
 필수 `Server/Game_Server/Resource/HeightMesh.obj`는 원본에서 Git ignore로 빠져 있었다. 원본 `Resource.zip`의 비어 있지 않은 파일을 복원했다. 원본 로컬 폴더의 같은 이름 파일은 0바이트라서 사용하지 않았다. 리소스 폴더의 `.obj`는 데이터이므로 Git ignore 예외로 관리한다.
 
 모델·텍스처·음원을 소스 분석 대상과 혼동하여 제거하지 않는다. 외부 서버 주소나 DB 연동을 활성화할 때는 별도의 설정·보안·동작 검증이 필요하다.
+
+## 서버 간 피어 설정
+
+DB 미사용 `LOCAL_TEST`의 내부 연결은 `127.0.0.1`에서 시작한다. 로비의 내부 포트는 기본 8912이고 `WOD_PEER_PORT`로 바꿀 수 있다. 게임에 연결할 로비가 여러 개이면 `WOD_LOBBY_PEERS`에 내부 포트를 쉼표로 나열한다. `WOD_LOOPBACK_ONLY=1`은 플레이어가 접속하는 리스너도 루프백으로 제한한다.
+
+여러 호스트에서는 각 실행 계정의 Windows `CurrentUser\My` 저장소에 개인 키가 있는 인증서를 배치한다. 발신 인증서에는 Client Authentication, 수신 인증서에는 Server Authentication EKU가 필요하다. 환경 변수의 지문은 인증서 DER 전체의 SHA-256 64자리 16진수다. [Schannel 인증 방식](https://learn.microsoft.com/en-us/windows/win32/secauthn/performing-authentication-using-schannel)
+
+| 변수 | 로비 1번 예시 | 게임 1번 예시 |
+|---|---|---|
+| `WOD_PEER_INSTANCE` | `101` | `201` |
+| `WOD_PEER_PUBLIC_ADDRESS` | 플레이어가 접속하는 로비 IPv4 | 플레이어가 접속하는 게임 IPv4 |
+| `WOD_LOBBY_PORT` / `WOD_GAME_PORT` | `8910` | `8911` |
+| `WOD_PEER_CERT_SHA256` | 로비 자신의 지문 | 게임 자신의 지문 |
+| `WOD_PEER_ALLOWED` | `2:201@게임지문` | `1:101@로비지문` |
+| `WOD_PEER_LISTEN` | `10.0.10.11:8912` | 발신 전용이면 비운다 |
+| `WOD_PEER_TARGETS` | 수신 전용이면 비운다 | `1:101@10.0.10.11:8912` |
+
+허용 목록과 대상 목록은 쉼표로 구분한다. 역할 1은 로비, 2는 게임이며 새 서버는 별도 역할 값을 사용한다. 인스턴스 ID는 역할 안에서 고유하게 배정한다. 한 연결 쌍에서 발신 쪽을 하나로 지정한다. 인증서를 교체할 때 양쪽 허용 목록에 같은 역할·인스턴스의 현재 지문과 새 지문을 함께 둘 수 있다. 운영용 공통 설정을 사용하면 TLS 1.2에서 상대 인증서를 확인한 뒤 업무 프로토콜을 협상한다.
+
+TLS 구성 변수를 일부만 입력하면 초기화가 실패한다. DB 사용 또는 운영 빌드에서 동일 호스트 개발이 필요한 경우 `WOD_PEER_LOCAL=1`을 명시한다. 인계 기한 계산을 위해 각 호스트의 UTC 시계를 동기화한다. 새 피어 프로토콜 전환 시 서로 통신하는 로비와 게임을 함께 갱신한다.
+
+TLS 피어로 구성한 매치는 입장 토큰을 처리하는 클라이언트 빌드가 필요하다. 로비는 이동 정보 뒤에 일회용 토큰을 붙이고, 게임은 현재 예약의 토큰이 확인된 참가자만 입장시킨다. 타이틀 직접 입장과 구형 게임 로그인 패킷의 호환 경로는 루프백 개발 구성에서 사용한다.
+
+비루프백 인증 회귀는 Release 서버를 대상으로 `python scripts/Test-ServerPeerTls.py --host <이 PC의 IPv4> --openssl <openssl.exe 경로> --output artifacts/logs/server-peer-tls.json`으로 실행한다. Python 3.12 이상과 PowerShell 7을 사용하며 테스트가 발급한 인증서와 키는 실행 후 정리된다.
+
+경기 결과·복귀·보상 재전송 회귀는 별도 빌드로 실행한다. 이 빌드는 DB 미사용 로컬 테스트에서만 경기 중 실제 피해 판정을 발행한다.
+
+```powershell
+. ./scripts/Development.ps1
+& (Get-WodMSBuild) Server/Game_Server/Game_Server.vcxproj /p:Configuration=Release /p:Platform=x64 /p:WodMatchOutcomeFixture=true
+python scripts/Test-ServerPeer.py --configuration Release --outcome-game artifacts/match-outcome-fixture/Release/bin/Game_Server.exe --output artifacts/logs/server-peer-outcome.json
+```

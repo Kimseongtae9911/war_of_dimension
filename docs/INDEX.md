@@ -7,6 +7,7 @@
 | 공통 에이전트 규칙 | [AGENTS.md](../AGENTS.md) |
 | 테스트 편의성 개선·에이전트/메모리 최종 정리 | [최종 보고서](portfolio/FINAL_REFACTORING_REPORT.md), [수치·출처 근거](portfolio/evidence/final-report-20261006.json), [로딩 실측](portfolio/evidence/client-loading-20261007.json) |
 | 작업별 필수 지침 | [작업 지침 인덱스](guides/INDEX.md) |
+| 서버 피어 공통화·상호 TLS·준비 및 재연결·입장 토큰 | [HTML 구현 보고서](development/SERVER_PEER_COMMON.html), [재연결 순서도](diagrams/server-peer/common-runtime.sequence.html) |
 | 전원 입장 이후 경기·IOCP 회수와 슬롯 재사용 | [HTML 보고서](development/MATCH_LIFECYCLE.html), [종료 순서도](diagrams/server-peer/match-lifecycle.sequence.html) |
 | 클라이언트 기동·재진입·CPU·메모리 일괄 비교 | [최적화 보고서](portfolio/CLIENT_TEST_OPTIMIZATION.html), [측정 근거](portfolio/evidence/client-test-optimization-20261129.json), [프레임 제출 순서](diagrams/client-frame/README.md) |
 | 빌드·실행·중지 | [개발 환경](development/SETUP.md) |

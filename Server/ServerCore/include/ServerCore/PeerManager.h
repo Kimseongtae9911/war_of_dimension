@@ -5,22 +5,48 @@
 #include <chrono>
 #include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace wod::core
 {
-// These endpoints are loopback-only. The caller starts the worker after local initialization.
+struct PeerKey
+{
+    peer::Role m_role;
+    uint16_t m_instance;
+
+    auto operator<=>(const PeerKey&) const = default;
+};
+
+struct PeerAddress
+{
+    std::string m_ipv4;
+    uint16_t m_port;
+};
+
+using PeerCertificatePin = std::array<uint8_t, 32>;
+
+struct PeerTargetConfig
+{
+    PeerAddress m_address;
+    std::optional<PeerKey> m_expected;
+};
+
 struct PeerConfig
 {
     peer::Role m_role;
     uint16_t m_instance;
-    uint16_t m_listener;
-    std::vector<uint16_t> m_targets;
+    std::optional<PeerAddress> m_listener;
+    std::vector<PeerTargetConfig> m_targets;
     bool m_databaseRewards = false;
     peer::PublicEndpoint m_publicEndpoint;
+    std::optional<peer::Role> m_loopbackRole;
+    std::optional<PeerCertificatePin> m_certificate;
+    std::map<PeerKey, std::vector<PeerCertificatePin>> m_allowed;
 
     static PeerConfig Load(peer::Role _role);
 };
@@ -38,6 +64,8 @@ struct PeerConnection
 peer::Id NewPeerId();
 std::string PeerIdText(const peer::Id& _id);
 uint64_t PeerUtcMilliseconds();
+
+class PeerTlsCredentials;
 
 class PeerManager
 {
@@ -66,6 +94,12 @@ class PeerManager
         PeerConnection m_peer;
         std::vector<char> m_frame;
     };
+    struct OutboundBudget
+    {
+        PeerConnection m_peer;
+        size_t m_frames = 0;
+        size_t m_bytes = 0;
+    };
 
     void Dispatch();
     bool Read(Link& _link);
@@ -75,9 +109,13 @@ class PeerManager
     void Disconnect(Link& _link);
     void PublishStatus(Link& _link, std::chrono::steady_clock::time_point _now, const peer::Status& _status);
     bool ValidEndpoint(const peer::PublicEndpoint& _endpoint, peer::Role _role) const;
+    bool StartLink(Link& _link);
+    void SendHello(Link& _link);
+    bool Authorize(const Link& _link, const peer::Hello& _hello) const;
 
     const PeerConfig m_config;
     const peer::Id m_boot;
+    std::unique_ptr<PeerTlsCredentials> m_tlsCredentials;
     MessageHandler m_message;
     StateHandler m_state;
     PulseHandler m_pulse;
@@ -85,6 +123,7 @@ class PeerManager
     std::vector<Target> m_targets;
     std::mutex m_outboundMutex;
     std::deque<Outbound> m_outbound;
+    std::map<uint64_t, OutboundBudget> m_outboundBudgets;
     std::mutex m_statusMutex;
     peer::Status m_localStatus;
     uintptr_t m_listener = ~uintptr_t{0};

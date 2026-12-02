@@ -2,6 +2,8 @@
 
 [HTML 설계 보고서](../../development/SERVER_PEER_DESIGN.html) · [실행 구조도](runtime-structure.svg) · [2×2 배치도](deployment-2x2.svg) · [연결 및 재접속 순서도](recovery.sequence.html)
 
+[서버 간 연결 공통화 구현 보고서](../../development/SERVER_PEER_COMMON.html) · [현재 재연결 순서도](common-runtime.sequence.html) · [JSON 원본](common-runtime.sequence.json)
+
 [ACK 구현 보고서](../../development/SERVER_PEER_ACK.html) · [ACK 순서도](ack.sequence.html) · [JSON 원본](ack.sequence.json)
 
 [일부 입장 슬롯 회수 보고서](../../development/SERVER_PARTIAL_ADMISSION.html) · [회수 순서도](partial-admission.sequence.html) · [JSON 원본](partial-admission.sequence.json)

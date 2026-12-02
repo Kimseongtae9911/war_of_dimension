@@ -138,15 +138,16 @@ namespace wod_server {
 		m_session->Send(&p);
 	}
 
-	void CPacketSender::SendMatchPacket(int _id, const wod::peer::PublicEndpoint& _game)
+	void CPacketSender::SendMatchPacket(int _id, const wod::peer::PublicEndpoint& _game, const wod::peer::Id& _ticket)
 	{
-		SC_MATCH_PACKET p{};
-		p.size = sizeof(SC_MATCH_PACKET);
-		p.type = SC_MATCH_PLAYER;
-		p.id = _id;
-		strcpy_s(p.gameip, _game.address.data());
-		p.gameport = static_cast<short>(_game.port);
-		m_session->Send(&p);
+		SC_MATCH_ADMISSION_PACKET p{};
+		p.match.size = static_cast<unsigned char>(_ticket ? sizeof(p) : sizeof(p.match));
+		p.match.type = SC_MATCH_PLAYER;
+		p.match.id = _id;
+		strcpy_s(p.match.gameip, _game.address.data());
+		p.match.gameport = static_cast<short>(_game.port);
+        p.ticket = _ticket.bytes;
+		m_session->Send(&p.match);
 	}
 
 	void CPacketSender::SendMatchQueuePacket(bool _waiting)

@@ -53,11 +53,11 @@ async def expect_client(reader, kind, timeout=8):
                 return body
 
 
-def next_ports(count):
+def next_ports(count, host="127.0.0.1"):
     with contextlib.ExitStack() as stack:
         listeners = [stack.enter_context(socket.socket()) for _ in range(count)]
         for listener in listeners:
-            listener.bind(("127.0.0.1", 0))
+            listener.bind((host, 0))
         return [listener.getsockname()[1] for listener in listeners]
 
 
@@ -171,11 +171,11 @@ class Proxy:
         await asyncio.gather(*handlers, return_exceptions=True)
 
 
-async def lobby_group(port, prefix, clients):
+async def lobby_group(port, prefix, clients, host="127.0.0.1"):
     group = []
     for index in range(4):
         name = f"{prefix}{index}".encode().ljust(10, b"\0")
-        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        reader, writer = await asyncio.open_connection(host, port)
         clients.append(writer)
         writer.write(bytes([22, 1]) + name + bytes(10))
         await expect_client(reader, 1)
@@ -198,14 +198,21 @@ async def no_transfer(group):
     await asyncio.gather(*(catch_transfer(reader) for _, reader, _ in group))
 
 
-async def admitted_group(group, port, clients):
+async def admitted_group(group, port, clients, host="127.0.0.1", check_ticket=None):
     participants = []
     for index, (name, reader, _) in enumerate(group):
-        slot, address, endpoint = struct.unpack("<i22sH", await expect_client(reader, 5))
-        assert (slot, address.rstrip(b"\0"), endpoint) == (index, b"127.0.0.1", port)
-        game_reader, game_writer = await asyncio.open_connection("127.0.0.1", endpoint)
+        transfer = await expect_client(reader, 5)
+        base = struct.Struct("<i22sH")
+        assert len(transfer) in (base.size, base.size + 16)
+        slot, address, endpoint = base.unpack_from(transfer)
+        assert (slot, address.rstrip(b"\0"), endpoint) == (index, host.encode(), port)
+        ticket = transfer[base.size:]
+        if check_ticket:
+            assert len(ticket) == 16 and any(ticket)
+            await check_ticket(name, ticket)
+        game_reader, game_writer = await asyncio.open_connection(host, endpoint)
         clients.append(game_writer)
-        game_writer.write(bytes([22, 1]) + name + bytes(10))
+        game_writer.write(user_packet(44, name + ticket) if ticket else user_packet(1, name + bytes(10)))
         await expect_client(game_reader, 1)
         participants.append((game_reader, game_writer))
     return participants

@@ -99,9 +99,9 @@ namespace wod_server {
         const auto now = GetTickCount64();
         const auto utc = wod::core::PeerUtcMilliseconds();
         const RosterAck rejected{_roster.id, RosterStatus::Rejected, NoSlot};
+        const bool validSlots = _roster.slots == 15 || (!m_requireAdmissionTickets && (_roster.slots == 1 || _roster.slots == 8));
         if (!_roster.id || _roster.admitUntil <= _roster.registerUntil ||
-            _roster.admitUntil - _roster.registerUntil > MaxLeaseMs ||
-            (_roster.slots != 15 && _roster.slots != 1 && _roster.slots != 8))
+            _roster.admitUntil - _roster.registerUntil > MaxLeaseMs || !validSlots)
             return rejected;
 
         const auto previous = m_rosterResults.find(_roster.id);
@@ -132,7 +132,7 @@ namespace wod_server {
                 continue;
 
             const auto& name = _roster.players[i].name;
-            if (!ValidRosterName(name, _roster.slots) || m_clientnames.contains(name))
+            if (!ValidRosterName(name, _roster.slots) || m_clientnames.contains(name) || (m_requireAdmissionTickets && !_roster.players[i].ticket))
             {
                 m_rosterResults.emplace(_roster.id, RosterResult{_lobby, rejected, registerDeadline});
                 return rejected;
@@ -169,7 +169,7 @@ namespace wod_server {
                 if (_roster.slots & (1 << i))
                 {
                     const auto& player = _roster.players[i];
-                    m_clientnames.emplace(player.name, UserDataFromLobby{static_cast<int>(i), index, player.model, generation});
+                    m_clientnames.emplace(player.name, UserDataFromLobby{static_cast<int>(i), index, player.model, generation, player.ticket});
                 }
             }
 
@@ -242,7 +242,7 @@ namespace wod_server {
         return cancelled;
     }
 
-    UserDataFromLobby CObjectMgr::Admit(const std::string& _name, int _client, const UserDataFromLobby& _expected)
+    UserDataFromLobby CObjectMgr::Admit(const std::string& _name, int _client, const UserDataFromLobby& _expected, const wod::peer::Id& _ticket)
     {
         std::unique_lock lock(m_namelock);
         const auto found = m_clientnames.find(_name);
@@ -251,6 +251,9 @@ namespace wod_server {
 
         const auto data = found->second;
         if (data.m_matchNum != _expected.m_matchNum || data.m_generation != _expected.m_generation)
+            return {};
+
+        if ((m_requireAdmissionTickets || _ticket) && (!_ticket || _ticket != data.m_ticket))
             return {};
 
         auto& slot = m_reservations[data.m_matchNum];

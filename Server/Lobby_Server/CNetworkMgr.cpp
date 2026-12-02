@@ -11,6 +11,7 @@ std::unique_ptr<CNetworkMgr> CNetworkMgr::m_instance;
 bool CNetworkMgr::Initialize()
 {
     auto config = wod::core::PeerConfig::Load(wod::peer::Role::Lobby);
+    m_requiresAdmissionTickets = config.m_certificate.has_value();
 #ifdef WITH_DATABASE
     config.m_databaseRewards = true;
 #endif

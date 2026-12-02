@@ -95,6 +95,7 @@ struct Participant
 {
     char name[NAME_SIZE];
     ModelCustomize model;
+    Id ticket;
 };
 
 struct Roster
@@ -146,7 +147,7 @@ struct RewardAck
 #pragma pack(pop)
 
 static_assert(sizeof(Header) == 4);
-static_assert(sizeof(Roster) == 33 + 4 * (NAME_SIZE + sizeof(ModelCustomize)));
+static_assert(sizeof(Roster) == 33 + 4 * (NAME_SIZE + sizeof(ModelCustomize) + sizeof(Id)));
 static_assert(sizeof(Reward) == 27 + 4 * (NAME_SIZE + sizeof(int16_t)));
 static_assert(sizeof(Roster) + sizeof(Header) <= MaxFrame);
 

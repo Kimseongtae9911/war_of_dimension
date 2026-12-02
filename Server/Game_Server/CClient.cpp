@@ -272,17 +272,26 @@ namespace wod_server {
     bool CClient::DispatchFrame(Frame _frame, const SessionRef& _session, uint64_t _generation)
     {
         auto *packet = reinterpret_cast<BASE_PACKET *>(_frame.data());
-        if (packet->type == CS_LOGIN)
+        if (packet->type == CS_LOGIN || packet->type == CS_GAME_ADMISSION)
         {
             if (GetMatchId() >= 0)
                 return true;
 
-            auto* login = reinterpret_cast<CS_LOGIN_PACKET*>(packet);
-            if (!std::memchr(login->name, 0, NAME_SIZE))
-                return false;
+            wod::peer::Id ticket;
+            std::string name;
+            if (packet->type == CS_GAME_ADMISSION)
+            {
+                const auto login = wod::protocol::Read<CS_GAME_ADMISSION_PACKET>(_frame);
+                ticket.bytes = login.ticket;
+                name = login.name;
+            }
+            else
+            {
+                name = wod::protocol::Read<CS_LOGIN_PACKET>(_frame).name;
+            }
 
             const auto objects = CObjectMgr::GetInstance();
-            const auto expected = objects->GetUserData(login->name);
+            const auto expected = objects->GetUserData(name);
             if (expected.m_matchNum < 0)
                 return false;
 
@@ -290,11 +299,11 @@ namespace wod_server {
             bool admitted = false;
             match.WithGeneration(expected.m_generation, [&] {
                 _session->WithGeneration(_generation, [&] {
-                    const auto data = objects->Admit(login->name, GetID(), expected);
+                    const auto data = objects->Admit(name, GetID(), expected, ticket);
                     if (data.m_matchNum < 0)
                         return;
 
-                    match.ClientConnect(login, data, shared_from_this());
+                    match.ClientConnect(std::move(name), data, shared_from_this());
                     wod::core::JobMetrics::Packet();
                     admitted = true;
                 });

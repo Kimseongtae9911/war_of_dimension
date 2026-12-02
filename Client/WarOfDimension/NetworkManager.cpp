@@ -339,6 +339,10 @@ void NetworkManager::Reset()
 {
     m_matchQueueState = MatchQueueState::Idle;
     {
+        std::lock_guard lock(m_gameAdmissionMutex);
+        m_gameAdmission.reset();
+    }
+    {
         std::lock_guard lock(m_appearanceMutex);
         m_appearanceReceived.fill(false);
         m_frozenAppearances.reset();
@@ -714,6 +718,14 @@ void NetworkManager::Connect(int id, int bytes, OverlapEx* over_ex)
 {
     //Connect to Game Server
     cout << "Connect" << endl;
+    {
+        std::lock_guard lock(m_gameAdmissionMutex);
+        if (m_gameAdmission)
+        {
+            m_gameAdmission->m_connected = true;
+            SubmitGameAdmission(*m_gameAdmission);
+        }
+    }
     RecvPacket();
     delete over_ex;
 }
@@ -879,6 +891,22 @@ void NetworkManager::MovePacket(int id, BASE_PACKET* packet)
 
 void NetworkManager::MatchPacket(int id, BASE_PACKET* packet)
 {
+    if (packet->size != sizeof(SC_MATCH_PACKET) && packet->size != sizeof(SC_MATCH_ADMISSION_PACKET))
+        return;
+
+    {
+        std::lock_guard lock(m_gameAdmissionMutex);
+        m_gameAdmission.reset();
+        if (packet->size == sizeof(SC_MATCH_ADMISSION_PACKET))
+        {
+            const auto* transfer = reinterpret_cast<const SC_MATCH_ADMISSION_PACKET*>(packet);
+            auto& admission = m_gameAdmission.emplace();
+            admission.m_packet.size = sizeof(CS_GAME_ADMISSION_PACKET);
+            admission.m_packet.type = CS_GAME_ADMISSION;
+            admission.m_packet.ticket = transfer->ticket;
+        }
+    }
+
     m_matchQueueState = MatchQueueState::Transferring;
     SC_MATCH_PACKET* p = reinterpret_cast<SC_MATCH_PACKET*>(packet);
   
@@ -1408,7 +1436,19 @@ void NetworkManager::SendChatPacket(int id, WCHAR chatBuf[256], char name[NAME_S
 
 void NetworkManager::SendLoginPacket(char name[NAME_SIZE], char password[NAME_SIZE])
 {
-    CS_LOGIN_PACKET* p = new CS_LOGIN_PACKET;
+    {
+        std::lock_guard lock(m_gameAdmissionMutex);
+        if (m_gameAdmission)
+        {
+            auto& admission = *m_gameAdmission;
+            memcpy_s(admission.m_packet.name, NAME_SIZE, name, NAME_SIZE);
+            admission.m_requested = true;
+            SubmitGameAdmission(admission);
+            return;
+        }
+    }
+
+    CS_LOGIN_PACKET* p = new CS_LOGIN_PACKET{};
     p->size = sizeof(CS_LOGIN_PACKET);
     p->type = CS_LOGIN;
     memcpy_s(p->name, NAME_SIZE, name, NAME_SIZE);
@@ -1420,6 +1460,16 @@ void NetworkManager::SendLoginPacket(char name[NAME_SIZE], char password[NAME_SI
     }
 #endif
     SendPacket(p);
+}
+
+void NetworkManager::SubmitGameAdmission(GameAdmission& admission)
+{
+    if (!admission.m_connected || !admission.m_requested || admission.m_submitted)
+        return;
+
+    admission.m_submitted = TrySendPacket(&admission.m_packet);
+    if (!admission.m_submitted)
+        m_matchQueueState = MatchQueueState::Unavailable;
 }
 
 void NetworkManager::SendRotatePacket(const XMFLOAT3& look, const XMFLOAT3& right) const

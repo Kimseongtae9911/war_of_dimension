@@ -37,6 +37,7 @@ class CNetworkMgr : public TSingleton<CNetworkMgr>
     void PrepareStop();
     void DrainPeers();
     bool AcceptsNewMatches() const { return !m_draining && !m_stopping; }
+    bool RequiresAdmissionTickets() const { return m_requiresAdmissionTickets; }
 
     bool WorkerFailed() const
     {
@@ -87,6 +88,7 @@ class CNetworkMgr : public TSingleton<CNetworkMgr>
   private:
     std::atomic_bool m_stopping = false;
     std::atomic_bool m_draining = false;
+    bool m_requiresAdmissionTickets = false;
     std::atomic_bool m_workerFailed = false;
     std::shared_ptr<TCPSocket> m_handle = nullptr;
     std::unique_ptr<wod::core::PeerManager> m_peers;

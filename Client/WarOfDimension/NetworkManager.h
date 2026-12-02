@@ -290,6 +290,16 @@ private:
 	void RemovePlayerPacket(int id, BASE_PACKET* packet);
 	void MovePacket(int id, BASE_PACKET* packet);
 	void MatchPacket(int id, BASE_PACKET* packet);
+    struct GameAdmission
+    {
+        CS_GAME_ADMISSION_PACKET m_packet{};
+        bool m_connected = false;
+        bool m_requested = false;
+        bool m_submitted = false;
+    };
+    void SubmitGameAdmission(GameAdmission& admission);
+    std::mutex m_gameAdmissionMutex;
+    std::optional<GameAdmission> m_gameAdmission;
 	void MatchQueuePacket(int id, BASE_PACKET* packet);
 	bool TrySendPacket(BASE_PACKET* packet) const;
 	void MarkMatchQueueUnavailable();

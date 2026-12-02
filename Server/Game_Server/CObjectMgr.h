@@ -16,6 +16,7 @@ namespace wod_server {
 		int m_matchNum = -1;
 		ModelCustomize m_model;
         uint64_t m_generation = 0;
+        wod::peer::Id m_ticket;
 	};
 
     struct MatchPresence
@@ -47,7 +48,8 @@ namespace wod_server {
         wod::peer::RosterAck RegisterRoster(uint16_t _lobby, const wod::peer::PublicEndpoint& _returnTo, const wod::peer::Roster& _roster);
         wod::peer::RosterAck CancelRoster(uint16_t _lobby, const wod::peer::Cancel& _cancel);
         void ExpireRosters();
-        UserDataFromLobby Admit(const std::string& _name, int _client, const UserDataFromLobby& _expected);
+        UserDataFromLobby Admit(const std::string& _name, int _client, const UserDataFromLobby& _expected, const wod::peer::Id& _ticket);
+        void RequireAdmissionTickets() { m_requireAdmissionTickets = true; }
         bool CompleteAdmission(int _match, int _slot);
         bool CanRunSoloTest(int _match, int _client) const;
         std::optional<wod::peer::Reward> MatchReward(int _match, short _base, bool _heroWon) const;
@@ -98,6 +100,7 @@ namespace wod_server {
         std::array<Reservation, MAX_MATCH> m_reservations;
         std::map<wod::peer::Id, RosterResult> m_rosterResults;
         bool m_acceptReservations = true;
+        bool m_requireAdmissionTickets = false;
 
 		std::array<std::atomic<std::shared_ptr<CClient>>, MAX_CLIENT> m_clients;
 		std::array<std::array<std::shared_ptr<CNpc>, MAX_MINION + MONSTER_NUM>, MAX_MATCH> m_npcs;

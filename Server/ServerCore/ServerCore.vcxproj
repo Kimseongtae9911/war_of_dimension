@@ -43,6 +43,7 @@
     <ClCompile Include="src/Net.cpp" />
     <ClCompile Include="src/PeerManager.cpp" />
     <ClCompile Include="src/PeerRewards.cpp" />
+    <ClCompile Include="src/PeerTls.cpp" />
     <ClCompile Include="src/Telemetry.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -60,6 +61,7 @@
     <ClInclude Include="include/ServerCore/PeerRewards.h" />
     <ClInclude Include="include/ServerCore/Resource.h" />
     <ClInclude Include="include/ServerCore/Session.h" />
+    <ClInclude Include="src/PeerTls.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="../../.clang-format" />

@@ -30,7 +30,7 @@ namespace wod_server {
         void SendAddPlayerPacket(int _id, int _socketNum, const vec3& _look, const vec3& _right, const ModelCustomize& _model);
 		void SendRemovePlayerPacket(int _id, int _socketNum);
 
-		void SendMatchPacket(int _id, const wod::peer::PublicEndpoint& _game);
+		void SendMatchPacket(int _id, const wod::peer::PublicEndpoint& _game, const wod::peer::Id& _ticket);
 		void SendMatchQueuePacket(bool _waiting);
 
 		void SendModelCustomizePacket(int _id, const ModelCustomize& _model) const;

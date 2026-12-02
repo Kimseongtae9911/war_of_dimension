@@ -139,7 +139,7 @@ void CMatchMgr::TryMakeMatch()
 
 void CMatchMgr::TestHandoff(CClient* _client, int _slot)
 {
-    if (!network::GetInstance()->AcceptsNewMatches())
+    if (!network::GetInstance()->AcceptsNewMatches() || network::GetInstance()->RequiresAdmissionTickets())
         return;
 
     const auto* peer = SelectGame();
@@ -170,6 +170,8 @@ bool CMatchMgr::StartTransfer(const wod::core::PeerConnection& _peer, const std:
             return false;
 
         player.model = client->GetModelCustomize();
+        if (network::GetInstance()->RequiresAdmissionTickets())
+            player.ticket = wod::core::NewPeerId();
     }
 
     auto& pending = m_transfers.emplace(_peer.m_instance, std::move(transfer)).first->second;
@@ -318,7 +320,7 @@ void CMatchMgr::PeerAck(const wod::core::PeerConnection& _peer, const RosterAck&
             client->SetState(CL_STATE::ST_INGAME);
             CUserMgr::GetInstance()->QueueVisibilityUpdate(client);
             if (transfer.m_roster.slots == 15)
-                client->GetPacketSender()->SendMatchPacket(static_cast<int>(i), game->second.m_status.endpoint);
+                client->GetPacketSender()->SendMatchPacket(static_cast<int>(i), game->second.m_status.endpoint, transfer.m_roster.players[i].ticket);
             else
                 client->GetPacketSender()->SendServerChangePacket(static_cast<int>(i), game->second.m_status.endpoint);
         }
