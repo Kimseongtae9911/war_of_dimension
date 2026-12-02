@@ -12,18 +12,20 @@
 
 namespace wod::peer
 {
-inline constexpr uint8_t Version = 1;
-inline constexpr uint16_t MaxFrame = 1024;
+inline constexpr uint8_t FrameVersion = 1;
+inline constexpr uint8_t Version = 2;
+inline constexpr uint16_t MaxFrame = 16 * 1024;
 inline constexpr uint16_t DefaultPort = 8912;
 
 enum class Role : uint8_t { Lobby = 1, Game = 2 };
 enum class Type : uint8_t
 {
-    Hello = 1, Ping, Pong,
+    Hello = 1, Ping, Pong, HelloAck, Status,
     RegisterRoster = 16, RosterAck, CancelRoster,
     Reward = 32, RewardAck
 };
 enum class RosterStatus : uint8_t { Registered = 1, Busy, Rejected, Cancelled, Admitted };
+enum class ServiceState : uint8_t { NotReady, Ready, Draining };
 
 #pragma pack(push, 1)
 struct Id
@@ -49,6 +51,44 @@ struct Hello
     uint16_t instance;
     Id boot;
     uint8_t databaseRewards;
+    uint8_t minVersion = Version;
+    uint8_t maxVersion = Version;
+};
+
+struct HelloAck
+{
+    static constexpr Type Message = Type::HelloAck;
+    Id remoteBoot;
+    uint8_t version;
+};
+
+struct PublicEndpoint
+{
+    std::array<char, 16> address{};
+    uint16_t port = 0;
+
+    bool operator==(const PublicEndpoint&) const = default;
+};
+
+struct Status
+{
+    static constexpr Type Message = Type::Status;
+    uint64_t sequence = 0;
+    ServiceState state = ServiceState::NotReady;
+    uint16_t freeSlots = 0;
+    PublicEndpoint endpoint;
+};
+
+struct Ping
+{
+    static constexpr Type Message = Type::Ping;
+    uint64_t nonce;
+};
+
+struct Pong
+{
+    static constexpr Type Message = Type::Pong;
+    uint64_t nonce;
 };
 
 struct Participant
@@ -61,7 +101,7 @@ struct Roster
 {
     static constexpr Type Message = Type::RegisterRoster;
     Id id;
-    uint64_t registerUntil;
+    uint64_t registerUntil; // Unix millisecond deadline, converted to a local monotonic lease on receipt.
     uint64_t admitUntil;
     uint8_t slots;
     std::array<Participant, 4> players;
@@ -114,7 +154,7 @@ template<class T>
 std::vector<char> Encode(const T& _packet)
 {
     static_assert(std::is_trivially_copyable_v<T> && sizeof(Header) + sizeof(T) <= MaxFrame);
-    const Header header{static_cast<uint16_t>(sizeof(Header) + sizeof(T)), Version, T::Message};
+    const Header header{static_cast<uint16_t>(sizeof(Header) + sizeof(T)), FrameVersion, T::Message};
     std::vector<char> bytes(header.size);
     std::memcpy(bytes.data(), &header, sizeof(header));
     std::memcpy(bytes.data() + sizeof(header), &_packet, sizeof(T));

@@ -19,7 +19,7 @@ class CMatchMgr : public TSingleton<CMatchMgr>
     void Cancel(int _id);
     void TryMakeMatch();
     void TestHandoff(CClient* _client, int _slot);
-    void PeerState(const wod::core::PeerConnection& _peer, bool _ready);
+    void PeerState(const wod::core::PeerConnection& _peer, const std::optional<wod::peer::Status>& _status);
     void PeerAck(const wod::core::PeerConnection& _peer, const wod::peer::RosterAck& _ack);
     void RetryTransfers();
     bool NeedsRetry() const { return m_needsRetry.load(); }
@@ -45,9 +45,17 @@ class CMatchMgr : public TSingleton<CMatchMgr>
         wod::core::PeerConnection m_peer;
         wod::peer::Roster m_roster;
         std::array<Entry, 4> m_players;
+        uint64_t m_registerDeadline;
+        uint64_t m_admitDeadline;
         uint64_t m_nextSend = 0;
         bool m_cancel = false;
         bool m_admitted = false;
+    };
+
+    struct GamePeer
+    {
+        wod::core::PeerConnection m_connection;
+        wod::peer::Status m_status;
     };
 
     bool SelectCandidates(Queue& _queue, std::span<Entry> _candidates);
@@ -60,7 +68,7 @@ class CMatchMgr : public TSingleton<CMatchMgr>
     std::array<Queue, 2> m_waiting;
     std::unordered_map<int, QueuePosition> m_waitingBySocket;
     std::unordered_set<int> m_held;
-    std::map<uint16_t, wod::core::PeerConnection> m_games;
+    std::map<uint16_t, GamePeer> m_games;
     std::map<uint16_t, Transfer> m_transfers;
     std::map<uint16_t, uint64_t> m_retryAfter;
     uint64_t m_nextTicket = 0;

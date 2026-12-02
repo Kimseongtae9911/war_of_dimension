@@ -35,6 +35,8 @@ class CNetworkMgr : public TSingleton<CNetworkMgr>
 
     void IOCPFunc();
     void PrepareStop();
+    void DrainPeers();
+    bool AcceptsNewMatches() const { return !m_draining && !m_stopping; }
 
     bool WorkerFailed() const
     {
@@ -49,7 +51,7 @@ class CNetworkMgr : public TSingleton<CNetworkMgr>
     bool HighResolutionTimer() const { return m_timerReady.HighResolution(); }
     void TimerFunc();
     void DataBaseFunc();
-    void PeerFunc() { m_peers->Run(); }
+    void PeerFunc();
     void PeerRewardFunc();
 
     const HANDLE& GetHandle() const;
@@ -71,8 +73,6 @@ class CNetworkMgr : public TSingleton<CNetworkMgr>
         return m_peers->Send(_peer, std::move(_frame));
     }
 
-    std::string m_gameIP;
-
   private:
     //IOCP Func
     void Accept(int _id, int _bytes, OverlapEx *_over_ex);
@@ -81,11 +81,12 @@ class CNetworkMgr : public TSingleton<CNetworkMgr>
     void Disconnect(int _id, int _bytes, OverlapEx *_over_ex);
 
     bool PeerMessage(const wod::core::PeerConnection& _peer, wod::peer::Type _type, std::span<const char> _body);
-    void PeerState(const wod::core::PeerConnection& _peer, bool _ready);
+    void PeerState(const wod::core::PeerConnection& _peer, const std::optional<wod::peer::Status>& _status);
     void PeerPulse();
 
   private:
     std::atomic_bool m_stopping = false;
+    std::atomic_bool m_draining = false;
     std::atomic_bool m_workerFailed = false;
     std::shared_ptr<TCPSocket> m_handle = nullptr;
     std::unique_ptr<wod::core::PeerManager> m_peers;

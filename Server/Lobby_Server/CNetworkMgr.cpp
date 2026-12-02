@@ -10,20 +10,20 @@ std::unique_ptr<CNetworkMgr> CNetworkMgr::m_instance;
 
 bool CNetworkMgr::Initialize()
 {
-    m_gameIP = "127.0.0.1";
     auto config = wod::core::PeerConfig::Load(wod::peer::Role::Lobby);
 #ifdef WITH_DATABASE
     config.m_databaseRewards = true;
 #endif
-    const auto port = config.m_instance;
+    const auto port = config.m_publicEndpoint.port;
+    const auto instance = config.m_instance;
     m_peers = std::make_unique<wod::core::PeerManager>(std::move(config),
         [this](const auto& _peer, auto _type, auto _body) { return PeerMessage(_peer, _type, _body); },
-        [this](const auto& _peer, bool _ready) { PeerState(_peer, _ready); }, [this] { PeerPulse(); });
+        [this](const auto& _peer, const auto& _status) { PeerState(_peer, _status); }, [this] { PeerPulse(); });
 
 #ifdef WITH_DATABASE
     m_dataBaseThread = new CDataBaseThread();
 #else
-    m_localRewards = std::make_unique<wod::core::PeerRewardStore>(wod::core::PeerStateDirectory(L"lobby-local", port));
+    m_localRewards = std::make_unique<wod::core::PeerRewardStore>(wod::core::PeerStateDirectory(L"lobby-local", instance));
 #endif
     m_handle = std::make_shared<TCPSocket>();
 
@@ -221,6 +221,21 @@ void CNetworkMgr::PrepareStop()
     m_rewardReady.notify_all();
 }
 
+void CNetworkMgr::DrainPeers()
+{
+    if (m_draining.exchange(true) || m_stopping)
+        return;
+
+    m_peers->Publish(wod::peer::ServiceState::Draining);
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+}
+
+void CNetworkMgr::PeerFunc()
+{
+    m_peers->Publish(wod::peer::ServiceState::Ready);
+    m_peers->Run();
+}
+
 bool CNetworkMgr::RegisterEvent(TIMER_EVENT _event)
 {
     bool earlier;
@@ -316,6 +331,9 @@ void CNetworkMgr::Disconnect(int _id, int _bytes, OverlapEx* _overEx)
 bool CNetworkMgr::PeerMessage(const wod::core::PeerConnection& _peer, wod::peer::Type _type, std::span<const char> _body)
 {
     using namespace wod::peer;
+    if (_peer.m_role != Role::Game)
+        return false;
+
     if (const auto ack = Read<RosterAck>(_type, _body))
     {
         if (!ack->id || ack->status < RosterStatus::Registered || ack->status > RosterStatus::Admitted)
@@ -341,10 +359,10 @@ bool CNetworkMgr::PeerMessage(const wod::core::PeerConnection& _peer, wod::peer:
     return true;
 }
 
-void CNetworkMgr::PeerState(const wod::core::PeerConnection& _peer, bool _ready)
+void CNetworkMgr::PeerState(const wod::core::PeerConnection& _peer, const std::optional<wod::peer::Status>& _status)
 {
-    LogPrinter::PrintMsg(std::string(_ready ? "Peer ready game=" : "Peer down game=") + std::to_string(_peer.m_instance));
-    GLobbyDispatcher->PostGlobal([_peer, _ready] { CMatchMgr::GetInstance()->PeerState(_peer, _ready); });
+    if (_peer.m_role == wod::peer::Role::Game)
+        GLobbyDispatcher->PostGlobal([_peer, _status] { CMatchMgr::GetInstance()->PeerState(_peer, _status); });
 }
 
 void CNetworkMgr::PeerPulse()

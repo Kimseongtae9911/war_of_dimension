@@ -138,15 +138,14 @@ namespace wod_server {
 		m_session->Send(&p);
 	}
 
-	void CPacketSender::SendMatchPacket(int _id, uint16_t _gamePort)
+	void CPacketSender::SendMatchPacket(int _id, const wod::peer::PublicEndpoint& _game)
 	{
-		SC_MATCH_PACKET p;
+		SC_MATCH_PACKET p{};
 		p.size = sizeof(SC_MATCH_PACKET);
 		p.type = SC_MATCH_PLAYER;
 		p.id = _id;
-		memset(p.gameip, 0, INET_ADDRSTRLEN);
-		strcpy_s(p.gameip, network::GetInstance()->m_gameIP.c_str());
-		p.gameport = static_cast<short>(_gamePort);
+		strcpy_s(p.gameip, _game.address.data());
+		p.gameport = static_cast<short>(_game.port);
 		m_session->Send(&p);
 	}
 
@@ -338,15 +337,14 @@ namespace wod_server {
 		m_session->Send(&p);
 	}
 
-	void CPacketSender::SendServerChangePacket(int _id, uint16_t _gamePort)
+	void CPacketSender::SendServerChangePacket(int _id, const wod::peer::PublicEndpoint& _game)
 	{
-		SC_TEST_CHANGE_SERVER_PACKET p;
+		SC_TEST_CHANGE_SERVER_PACKET p{};
 		p.size = sizeof(SC_TEST_CHANGE_SERVER_PACKET);
 		p.type = SC_TEST_CHANGE_SERVER;
 		p.id = _id;
-		memset(p.gameip, 0, INET_ADDRSTRLEN);
-		strcpy_s(p.gameip, network::GetInstance()->m_gameIP.c_str());
-		p.gameport = static_cast<short>(_gamePort);
+		strcpy_s(p.gameip, _game.address.data());
+		p.gameport = static_cast<short>(_game.port);
 		m_session->Send(&p);
 	}
 

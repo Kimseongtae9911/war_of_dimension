@@ -24,7 +24,7 @@ namespace wod_server {
         uint8_t m_admitted = 0;
         uint8_t m_disconnected = 0;
         std::array<int, MAX_PLAYER> m_clients{};
-        uint16_t m_lobby = 0;
+        wod::peer::PublicEndpoint m_returnTo;
         bool m_complete = false;
         bool m_closing = false;
     };
@@ -44,7 +44,7 @@ namespace wod_server {
 		void DisconnectClient(int _key);
 		bool InitializeClient(const SOCKET& _socket, int _socketID);
 
-        wod::peer::RosterAck RegisterRoster(uint16_t _lobby, const wod::peer::Roster& _roster);
+        wod::peer::RosterAck RegisterRoster(uint16_t _lobby, const wod::peer::PublicEndpoint& _returnTo, const wod::peer::Roster& _roster);
         wod::peer::RosterAck CancelRoster(uint16_t _lobby, const wod::peer::Cancel& _cancel);
         void ExpireRosters();
         UserDataFromLobby Admit(const std::string& _name, int _client, const UserDataFromLobby& _expected);
@@ -52,6 +52,8 @@ namespace wod_server {
         bool CanRunSoloTest(int _match, int _client) const;
         std::optional<wod::peer::Reward> MatchReward(int _match, short _base, bool _heroWon) const;
         MatchPresence Presence(int _match) const;
+        uint16_t FreeMatchSlots() const;
+        void StopReservations();
         void BeginMatchClose(int _match, uint64_t _forceCloseAt);
         void ReleaseMatch(int _match);
         void ResetNpcs(int _match);
@@ -72,6 +74,8 @@ namespace wod_server {
         {
             wod::peer::Roster m_roster{};
             uint16_t m_lobby = 0;
+            wod::peer::PublicEndpoint m_returnTo;
+            uint64_t m_admitDeadline = 0;
             uint8_t m_admitted = 0;
             uint8_t m_confirmed = 0;
             uint8_t m_disconnected = 0;
@@ -93,6 +97,7 @@ namespace wod_server {
         void ReleaseClient(int _id);
         std::array<Reservation, MAX_MATCH> m_reservations;
         std::map<wod::peer::Id, RosterResult> m_rosterResults;
+        bool m_acceptReservations = true;
 
 		std::array<std::atomic<std::shared_ptr<CClient>>, MAX_CLIENT> m_clients;
 		std::array<std::array<std::shared_ptr<CNpc>, MAX_MINION + MONSTER_NUM>, MAX_MATCH> m_npcs;

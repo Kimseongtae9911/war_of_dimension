@@ -93,13 +93,14 @@ namespace wod_server {
 		return true;
 	}
 
-    RosterAck CObjectMgr::RegisterRoster(uint16_t _lobby, const Roster& _roster)
+    RosterAck CObjectMgr::RegisterRoster(uint16_t _lobby, const PublicEndpoint& _returnTo, const Roster& _roster)
     {
         std::unique_lock lock(m_namelock);
         const auto now = GetTickCount64();
+        const auto utc = wod::core::PeerUtcMilliseconds();
         const RosterAck rejected{_roster.id, RosterStatus::Rejected, NoSlot};
         if (!_roster.id || _roster.admitUntil <= _roster.registerUntil ||
-            (_roster.admitUntil > now && _roster.admitUntil - now > MaxLeaseMs) ||
+            _roster.admitUntil - _roster.registerUntil > MaxLeaseMs ||
             (_roster.slots != 15 && _roster.slots != 1 && _roster.slots != 8))
             return rejected;
 
@@ -117,8 +118,13 @@ namespace wod_server {
             return ack;
         }
 
-        if (_roster.registerUntil <= now)
+        if (_roster.registerUntil <= utc || _roster.admitUntil - utc > MaxLeaseMs)
             return rejected;
+
+        const auto registerDeadline = now + (_roster.registerUntil - utc);
+        const auto admitDeadline = now + (_roster.admitUntil - utc);
+        if (!m_acceptReservations)
+            return {_roster.id, RosterStatus::Busy, NoSlot};
 
         for (size_t i = 0; i < _roster.players.size(); ++i)
         {
@@ -128,7 +134,7 @@ namespace wod_server {
             const auto& name = _roster.players[i].name;
             if (!ValidRosterName(name, _roster.slots) || m_clientnames.contains(name))
             {
-                m_rosterResults.emplace(_roster.id, RosterResult{_lobby, rejected, _roster.registerUntil});
+                m_rosterResults.emplace(_roster.id, RosterResult{_lobby, rejected, registerDeadline});
                 return rejected;
             }
 
@@ -136,7 +142,7 @@ namespace wod_server {
             {
                 if ((_roster.slots & (1 << j)) && std::strcmp(name, _roster.players[j].name) == 0)
                 {
-                    m_rosterResults.emplace(_roster.id, RosterResult{_lobby, rejected, _roster.registerUntil});
+                    m_rosterResults.emplace(_roster.id, RosterResult{_lobby, rejected, registerDeadline});
                     return rejected;
                 }
             }
@@ -148,7 +154,7 @@ namespace wod_server {
         if (slot == m_reservations.end())
         {
             const RosterAck busy{_roster.id, RosterStatus::Busy, NoSlot};
-            m_rosterResults.emplace(_roster.id, RosterResult{_lobby, busy, _roster.registerUntil});
+            m_rosterResults.emplace(_roster.id, RosterResult{_lobby, busy, registerDeadline});
 
             return busy;
         }
@@ -167,7 +173,7 @@ namespace wod_server {
                 }
             }
 
-            m_rosterResults.emplace(_roster.id, RosterResult{_lobby, ack, _roster.admitUntil});
+            m_rosterResults.emplace(_roster.id, RosterResult{_lobby, ack, admitDeadline});
         }
         catch (...)
         {
@@ -180,7 +186,7 @@ namespace wod_server {
             throw;
         }
 
-        *slot = Reservation{_roster, _lobby};
+        *slot = Reservation{_roster, _lobby, _returnTo, admitDeadline};
 
         return ack;
     }
@@ -201,8 +207,9 @@ namespace wod_server {
     RosterAck CObjectMgr::CancelRoster(uint16_t _lobby, const Cancel& _cancel)
     {
         const auto now = GetTickCount64();
+        const auto utc = wod::core::PeerUtcMilliseconds();
         const RosterAck rejected{_cancel.id, RosterStatus::Rejected, NoSlot};
-        if (!_cancel.id || (_cancel.registerUntil > now && _cancel.registerUntil - now > MaxLeaseMs))
+        if (!_cancel.id || (_cancel.registerUntil > utc && _cancel.registerUntil - utc > MaxLeaseMs))
             return rejected;
 
         std::unique_lock lock(m_namelock);
@@ -210,8 +217,8 @@ namespace wod_server {
         const auto found = m_rosterResults.find(_cancel.id);
         if (found == m_rosterResults.end())
         {
-            if (_cancel.registerUntil > now)
-                m_rosterResults.emplace(_cancel.id, RosterResult{_lobby, cancelled, _cancel.registerUntil});
+            if (_cancel.registerUntil > utc)
+                m_rosterResults.emplace(_cancel.id, RosterResult{_lobby, cancelled, now + (_cancel.registerUntil - utc)});
 
             return cancelled;
         }
@@ -248,7 +255,7 @@ namespace wod_server {
 
         auto& slot = m_reservations[data.m_matchNum];
         const auto bit = static_cast<uint8_t>(1 << data.m_id);
-        if (!slot.m_roster.id || slot.m_closing || GetTickCount64() >= slot.m_roster.admitUntil || (slot.m_admitted & bit))
+        if (!slot.m_roster.id || slot.m_closing || GetTickCount64() >= slot.m_admitDeadline || (slot.m_admitted & bit))
             return {};
 
         slot.m_admitted |= bit;
@@ -261,7 +268,7 @@ namespace wod_server {
     {
         std::unique_lock lock(m_namelock);
         auto& reservation = m_reservations[_match];
-        if (!reservation.m_roster.id || reservation.m_closing || GetTickCount64() >= reservation.m_roster.admitUntil)
+        if (!reservation.m_roster.id || reservation.m_closing || GetTickCount64() >= reservation.m_admitDeadline)
             return false;
 
         reservation.m_confirmed |= static_cast<uint8_t>(1 << _slot);
@@ -296,8 +303,21 @@ namespace wod_server {
         std::shared_lock lock(m_namelock);
         const auto& slot = m_reservations[_match];
 
-        return {slot.m_roster.slots, slot.m_admitted, slot.m_disconnected, slot.m_clients, slot.m_lobby,
+        return {slot.m_roster.slots, slot.m_admitted, slot.m_disconnected, slot.m_clients, slot.m_returnTo,
             slot.m_confirmed == slot.m_roster.slots, slot.m_closing};
+    }
+
+    uint16_t CObjectMgr::FreeMatchSlots() const
+    {
+        std::shared_lock lock(m_namelock);
+
+        return static_cast<uint16_t>(std::ranges::count_if(m_reservations, [](const Reservation& _slot) { return !_slot.m_roster.id; }));
+    }
+
+    void CObjectMgr::StopReservations()
+    {
+        std::unique_lock lock(m_namelock);
+        m_acceptReservations = false;
     }
 
     void CObjectMgr::BeginMatchClose(int _match, uint64_t _forceCloseAt)
@@ -341,7 +361,7 @@ namespace wod_server {
                 if (!slot.m_roster.id)
                     continue;
 
-                if (!slot.m_closing && slot.m_confirmed != slot.m_roster.slots && now >= slot.m_roster.admitUntil)
+                if (!slot.m_closing && slot.m_confirmed != slot.m_roster.slots && now >= slot.m_admitDeadline)
                 {
                     BeginClose(slot, now);
                     if (!slot.m_admitted)

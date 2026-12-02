@@ -26,14 +26,13 @@ namespace wod_server {
 		m_session->Send(&p);
 	}
 
-	void CPacketSender::SendMatchEndPacket(bool _win, uint16_t _lobbyPort)
+	void CPacketSender::SendMatchEndPacket(bool _win, const wod::peer::PublicEndpoint& _lobby)
 	{
 		SC_MATCH_END_PACKET p{};
 		p.size = sizeof(p);
 		p.type = SC_MATCH_END;
-		memset(p.lobbyip, 0, INET_ADDRSTRLEN);
-		strcpy_s(p.lobbyip, network::GetInstance()->m_lobbyIP.c_str());
-		p.lobbyport = static_cast<short>(_lobbyPort);
+		strcpy_s(p.lobbyip, _lobby.address.data());
+		p.lobbyport = static_cast<short>(_lobby.port);
 		p.win = _win;
 
 		m_session->Send(&p);

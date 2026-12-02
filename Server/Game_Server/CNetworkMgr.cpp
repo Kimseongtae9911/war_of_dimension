@@ -43,21 +43,21 @@ namespace wod_server {
 				Resource::m_overExPool.push(overEx);
 			}
 
-			m_lobbyIP = "127.0.0.1";
             auto config = wod::core::PeerConfig::Load(wod::peer::Role::Game);
 #ifdef WITH_DATABASE
             config.m_databaseRewards = true;
 #endif
-            const auto port = config.m_instance;
+            const auto port = config.m_publicEndpoint.port;
+            const auto instance = config.m_instance;
             m_peers = std::make_unique<wod::core::PeerManager>(std::move(config),
                 [this](const auto& _peer, auto _type, auto _body) { return PeerMessage(_peer, _type, _body); },
-                [this](const auto& _peer, bool _ready) { PeerState(_peer, _ready); }, [this] { PeerPulse(); });
+                [this](const auto& _peer, const auto& _status) { PeerState(_peer, _status); }, [this] { PeerPulse(); });
 #ifdef WITH_DATABASE
             constexpr auto rewardDirectory = L"game-db";
 #else
             constexpr auto rewardDirectory = L"game-local";
 #endif
-            m_rewards.LoadLegacy(wod::core::PeerStateDirectory(rewardDirectory, port));
+            m_rewards.LoadLegacy(wod::core::PeerStateDirectory(rewardDirectory, instance));
 
 			m_handle->Bind(SockAddr(port));
 			m_handle->Listen();
@@ -96,7 +96,7 @@ namespace wod_server {
             LogPrinter::PrintMsg("Peer rewards awaiting ACK at shutdown=" + std::to_string(pending));
 
         m_peers.reset();
-        m_readyLobbies.clear();
+        m_lobbies.clear();
         m_handle.reset();
 
         return true;
@@ -560,14 +560,13 @@ namespace wod_server {
         const auto objects = CObjectMgr::GetInstance();
         objects->BeginMatchClose(_match, GetTickCount64() + CloseGraceMs);
         const auto presence = objects->Presence(_match);
-        const auto lobbyPort = presence.m_lobby ? presence.m_lobby : LOBBY_PORT;
         for (int i = 0; i < MAX_PLAYER; ++i)
         {
             if (presence.m_clients[i] < 0 || (presence.m_disconnected & (1 << i)))
                 continue;
 
             const bool won = _heroWon && (i == MAX_PLAYER - 1 ? !*_heroWon : *_heroWon);
-            objects->GetClient(presence.m_clients[i])->GetPacketSender()->SendMatchEndPacket(won, lobbyPort);
+            objects->GetClient(presence.m_clients[i])->GetPacketSender()->SendMatchEndPacket(won, presence.m_returnTo);
         }
 
         ReleaseClosedMatch(_match);
@@ -619,12 +618,42 @@ namespace wod_server {
             m_peers->Stop();
     }
 
+    void CNetworkMgr::DrainPeers()
+    {
+        if (m_draining.exchange(true) || m_stopping)
+            return;
+
+        const auto objects = CObjectMgr::GetInstance();
+        objects->StopReservations();
+        m_peers->Publish(wod::peer::ServiceState::Draining);
+        const auto now = std::chrono::steady_clock::now();
+        const auto announced = now + std::chrono::milliseconds(150);
+        const auto deadline = now + std::chrono::seconds(3);
+        while (std::chrono::steady_clock::now() < deadline && !m_workerFailed &&
+            (std::chrono::steady_clock::now() < announced || objects->FreeMatchSlots() != MAX_MATCH))
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    }
+
+    void CNetworkMgr::PeerFunc()
+    {
+        if (!m_draining)
+            m_peers->Publish(wod::peer::ServiceState::Ready, CObjectMgr::GetInstance()->FreeMatchSlots());
+
+        m_peers->Run();
+    }
+
     bool CNetworkMgr::PeerMessage(const wod::core::PeerConnection& _peer, wod::peer::Type _type, std::span<const char> _body)
     {
         using namespace wod::peer;
+        const auto lobby = m_lobbies.find(_peer.m_instance);
+        if (_peer.m_role != Role::Lobby || lobby == m_lobbies.end() || lobby->second.m_connection != _peer)
+            return false;
+
         if (const auto roster = Read<Roster>(_type, _body))
         {
-            const auto ack = CObjectMgr::GetInstance()->RegisterRoster(_peer.m_instance, *roster);
+            const auto ack = CObjectMgr::GetInstance()->RegisterRoster(_peer.m_instance, lobby->second.m_status.endpoint, *roster);
             m_peers->Send(_peer, Encode(ack));
 
             return true;
@@ -648,28 +677,44 @@ namespace wod_server {
         return false;
     }
 
-    void CNetworkMgr::PeerState(const wod::core::PeerConnection& _peer, bool _ready)
+    void CNetworkMgr::PeerState(const wod::core::PeerConnection& _peer, const std::optional<wod::peer::Status>& _status)
     {
-        if (_ready)
-            m_readyLobbies.insert_or_assign(_peer.m_instance, _peer);
-        else
-            m_readyLobbies.erase(_peer.m_instance);
+        using namespace wod::peer;
+        if (_peer.m_role != Role::Lobby)
+            return;
 
-        LogPrinter::PrintMsg(std::string(_ready ? "Peer ready lobby=" : "Peer down lobby=") + std::to_string(_peer.m_instance));
+        const auto found = m_lobbies.find(_peer.m_instance);
+        if (_status)
+        {
+            const bool becameReady = _status->state == ServiceState::Ready &&
+                (found == m_lobbies.end() || found->second.m_connection != _peer || found->second.m_status.state != ServiceState::Ready);
+            m_lobbies.insert_or_assign(_peer.m_instance, LobbyPeer{_peer, *_status});
+            if (becameReady)
+                LogPrinter::PrintMsg("Peer ready lobby=" + std::to_string(_peer.m_instance));
+        }
+        else if (found != m_lobbies.end() && found->second.m_connection == _peer)
+        {
+            m_lobbies.erase(found);
+            LogPrinter::PrintMsg("Peer down lobby=" + std::to_string(_peer.m_instance));
+        }
     }
 
     void CNetworkMgr::PeerPulse()
     {
         CObjectMgr::GetInstance()->ExpireRosters();
+        if (!m_draining)
+            m_peers->Publish(wod::peer::ServiceState::Ready, CObjectMgr::GetInstance()->FreeMatchSlots());
+
         const auto now = GetTickCount64();
         if (now < m_nextRewardCheck)
             return;
 
         m_nextRewardCheck = now + 1000;
         m_rewards.SendAvailable([this](const auto& _reward) {
-            const auto ready = m_readyLobbies.find(_reward.lobby);
+            const auto ready = m_lobbies.find(_reward.lobby);
 
-            return ready != m_readyLobbies.end() && m_peers->Send(ready->second, wod::peer::Encode(_reward));
+            return ready != m_lobbies.end() && ready->second.m_status.state != wod::peer::ServiceState::NotReady &&
+                m_peers->Send(ready->second.m_connection, wod::peer::Encode(_reward));
         });
     }
 

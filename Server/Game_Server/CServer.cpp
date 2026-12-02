@@ -185,6 +185,9 @@ namespace wod_server {
         producers.Launch([] { network::GetInstance()->TimerFunc(); });
         producers.Launch([] { network::GetInstance()->PeerFunc(); });
         signal.Wait();
+        if (!producers.Failed() && !iocp.Failed() && !network::GetInstance()->WorkerFailed())
+            network::GetInstance()->DrainPeers();
+
         producers.StopAndJoin(); iocp.StopAndJoin();
         if (producers.Failed() || iocp.Failed() || network::GetInstance()->WorkerFailed())
             throw std::runtime_error("server worker failure");

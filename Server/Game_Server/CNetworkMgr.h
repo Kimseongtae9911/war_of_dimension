@@ -39,11 +39,12 @@ namespace wod_server {
 
 		void IOCPFunc();
         void PrepareStop();
+        void DrainPeers();
         void AbortClientConnection(CClient& _client);
         bool WorkerFailed() const { return m_workerFailed.load(); }
         bool IsStopping() const { return m_stopping.load(); }
 		void TimerFunc();
-        void PeerFunc() { m_peers->Run(); }
+        void PeerFunc();
 
 		const HANDLE& GetHandle() const { return m_handle->GetHandle(); }
 
@@ -76,20 +77,23 @@ namespace wod_server {
 		void HealthManaChange(int _id, int _bytes, OverlapEx* _overEx);
 
         bool PeerMessage(const wod::core::PeerConnection& _peer, wod::peer::Type _type, std::span<const char> _body);
-        void PeerState(const wod::core::PeerConnection& _peer, bool _ready);
+        void PeerState(const wod::core::PeerConnection& _peer, const std::optional<wod::peer::Status>& _status);
         void PeerPulse();
-
-	public:
-		std::string m_lobbyIP;
 
 	private:
 		std::atomic_bool m_stopping = false;
         std::atomic_bool m_workerFailed = false;
         std::shared_ptr<TCPSocket> m_handle = nullptr;
         std::unique_ptr<wod::core::PeerManager> m_peers;
-        std::map<uint16_t, wod::core::PeerConnection> m_readyLobbies;
+        struct LobbyPeer
+        {
+            wod::core::PeerConnection m_connection;
+            wod::peer::Status m_status;
+        };
+        std::map<uint16_t, LobbyPeer> m_lobbies;
         wod::core::PeerRewardQueue m_rewards;
         uint64_t m_nextRewardCheck = 0;
+        std::atomic_bool m_draining = false;
 
         std::mutex m_acceptMutex;
         std::array<std::shared_ptr<Session>, MAX_SOCKET> m_acceptSockets;

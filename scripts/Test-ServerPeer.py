@@ -15,7 +15,9 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 HEADER = struct.Struct("<HBB")
-HELLO = struct.Struct("<BH16sB")
+HELLO = struct.Struct("<BH16sBBB")
+HELLO_ACK = struct.Struct("<16sB")
+STATUS = struct.Struct("<QBH16sH")
 ROSTER_ACK = struct.Struct("<16sBH")
 ROSTER_HEAD = struct.Struct("<16sQQB")
 REWARD_HEAD = struct.Struct("<16sHqB")
@@ -28,7 +30,7 @@ def packet(kind, payload=b""):
 
 async def peer_frame(stream):
     size, version, kind = HEADER.unpack(await stream.readexactly(HEADER.size))
-    assert version == 1 and HEADER.size <= size <= 1024
+    assert version == 1 and HEADER.size <= size <= 16384
     return kind, await stream.readexactly(size - HEADER.size)
 
 
@@ -130,6 +132,8 @@ class Proxy:
                         return
                     if action == "drop":
                         continue
+                    if isinstance(action, bytes):
+                        body = action
                     data = packet(kind, body)
                     # Verify that the receiving peer also handles split headers and bodies.
                     writer.write(data[:2])
@@ -236,26 +240,18 @@ async def load_match(participants):
         assert await expect_client(stream, 11)
 
 
-async def roster_reply(reader, writer):
-    async with asyncio.timeout(4):
-        while True:
-            kind, body = await peer_frame(reader)
-            if kind == 2:
-                writer.write(packet(3))
-            elif kind == 17:
-                return ROSTER_ACK.unpack(body)
+async def roster_reply(acks):
+    return await asyncio.wait_for(acks.get(), timeout=4)
 
 
 def roster_template(observed_roster):
-    kernel = ctypes.windll.kernel32
-    kernel.GetTickCount64.restype = ctypes.c_ulonglong
     player_size, remainder = divmod(len(observed_roster) - ROSTER_HEAD.size, 4)
     assert remainder == 0 and player_size > 10
 
-    return kernel.GetTickCount64, player_size
+    return lambda: time.time_ns() // 1_000_000, player_size
 
 
-async def roster_reuse(reader, writer, observed_roster):
+async def roster_reuse(acks, writer, observed_roster):
     tick_count, player_size = roster_template(observed_roster)
     base_slot = None
     for _ in range(251):
@@ -263,15 +259,15 @@ async def roster_reuse(reader, writer, observed_roster):
         now = tick_count()
         request = ROSTER_HEAD.pack(identity, now + 4000, now + 5000, 1) + b"REUSE".ljust(10, b"\0") + bytes(4 * player_size - 10)
         writer.write(packet(16, request))
-        response, status, slot = await roster_reply(reader, writer)
+        response, status, slot = await roster_reply(acks)
         if base_slot is None:
             base_slot = slot
         assert (response, status, slot) == (identity, 1, base_slot)
         writer.write(packet(18, struct.pack("<16sQ", identity, now + 4000)))
-        assert await roster_reply(reader, writer) == (identity, 4, 65535)
+        assert await roster_reply(acks) == (identity, 4, 65535)
 
 
-async def partial_admission_reuse(reader, writer, observed_roster, game_port, clients):
+async def partial_admission_reuse(acks, writer, observed_roster, game_port, clients):
     tick_count, player_size = roster_template(observed_roster)
     names = [f"REUSE{i}".encode().ljust(10, b"\0") for i in range(4)]
     players = b"".join(name + bytes(player_size - 10) for name in names)
@@ -285,7 +281,7 @@ async def partial_admission_reuse(reader, writer, observed_roster, game_port, cl
 
                 _, register_until, _, _ = ROSTER_HEAD.unpack_from(request)
                 writer.write(packet(18, struct.pack("<16sQ", identity, register_until)))
-                assert await roster_reply(reader, writer) == (identity, 4, 65535)
+                assert await roster_reply(acks) == (identity, 4, 65535)
                 await asyncio.sleep(0.02)
 
     async def request_slot(admission_ms):
@@ -293,7 +289,7 @@ async def partial_admission_reuse(reader, writer, observed_roster, game_port, cl
         now = tick_count()
         request = ROSTER_HEAD.pack(identity, now + admission_ms - 500, now + admission_ms, 15) + players
         writer.write(packet(16, request))
-        response, status, slot = await roster_reply(reader, writer)
+        response, status, slot = await roster_reply(acks)
         assert (response, status) == (identity, 1), (status, slot)
         return identity, request, slot
 
@@ -308,7 +304,7 @@ async def partial_admission_reuse(reader, writer, observed_roster, game_port, cl
         async with asyncio.timeout(4):
             while True:
                 writer.write(packet(16, request))
-                ack = await roster_reply(reader, writer)
+                ack = await roster_reply(acks)
                 if ack == (identity, 4, 65535):
                     return
                 assert ack == (identity, 1, slot), ack
@@ -471,10 +467,17 @@ async def verify_outcome(configuration, work, executable, hero_won):
         identity, status, slot = roster
         assert status == 1
 
-        proxy.drop = lambda side, kind, _: "cut" if side == "lobby" and kind == 33 else None
+        proxy.blocked = True
+        for game_link, lobby_link in tuple(proxy.connections):
+            game_link.close()
+            lobby_link.close()
+        await wait_until(lambda: game.contains(f"Peer down lobby={lobby_port}"))
         for stream, _ in participants:
             assert await expect_client(stream, 54) == bytes([not hero_won])
+        assert not proxy.selected("game", 32)
 
+        proxy.drop = lambda side, kind, _: "cut" if side == "lobby" and kind == 33 else None
+        proxy.blocked = False
         await wait_until(lambda: proxy.blocked)
         receipts = state / "state" / f"lobby-local-{lobby_port}"
         receipt = receipts / f"{identity.hex()}.reward"
@@ -512,7 +515,8 @@ async def verify_outcome(configuration, work, executable, hero_won):
         assert not (state / "state" / f"game-local-{game_port}").exists()
 
         return {"case": "hero-wins" if hero_won else "boss-wins", "clients_returned": 4, "slot_reused": slot,
-                "tokens": expected_earnings, "reward_transmissions": 2, "receipts": 1, "ack_recovery_ms": recovery_ms}
+                "tokens": expected_earnings, "winner_determined_while_peer_down": True, "reward_transmissions": 2,
+                "receipts": 1, "ack_recovery_ms": recovery_ms}
     finally:
         for connection in clients:
             connection.close()
@@ -538,14 +542,46 @@ async def run(configuration, work):
     first = await asyncio.start_server(a.handle, "127.0.0.1", 0)
     second = await asyncio.start_server(b.handle, "127.0.0.1", 0)
     fake_ready = asyncio.Future()
+    fake_refresh = []
 
     async def fake_lobby(reader, writer):
         if fake_ready.done():
             writer.close()
             return
-        assert (await peer_frame(reader))[0] == 1
-        writer.write(packet(1, HELLO.pack(1, fake.sockets[0].getsockname()[1], uuid.uuid4().bytes, 0)))
-        fake_ready.set_result((reader, writer))
+        kind, received = await peer_frame(reader)
+        assert kind == 1
+        role, _, game_boot, db_mode, min_version, max_version = HELLO.unpack(received)
+        assert role == 2 and db_mode == 0 and min_version <= 2 <= max_version
+        port = fake.sockets[0].getsockname()[1]
+        boot = uuid.uuid4().bytes
+        writer.write(packet(1, HELLO.pack(1, port, boot, 0, 2, 2)) +
+                     packet(4, HELLO_ACK.pack(game_boot, 2)) +
+                     packet(5, STATUS.pack(1, 1, 0, b"127.0.0.1", port)))
+        assert await peer_frame(reader) == (4, HELLO_ACK.pack(boot, 2))
+        acks = asyncio.Queue()
+        fake_ready.set_result((acks, writer))
+
+        async def refresh_status():
+            sequence = 2
+            while not writer.is_closing():
+                await asyncio.sleep(1)
+                if writer.is_closing():
+                    return
+                writer.write(packet(5, STATUS.pack(sequence, 1, 0, b"127.0.0.1", port)))
+                sequence += 1
+
+        fake_refresh.append(asyncio.create_task(refresh_status()))
+        try:
+            while True:
+                kind, body = await peer_frame(reader)
+                if kind == 2:
+                    writer.write(packet(3, body))
+                elif kind == 17:
+                    acks.put_nowait(ROSTER_ACK.unpack(body))
+        except (OSError, asyncio.IncompleteReadError):
+            pass
+        finally:
+            writer.close()
 
     fake = await asyncio.start_server(fake_lobby, "127.0.0.1", 0)
     targets = ",".join(str(server.sockets[0].getsockname()[1]) for server in (first, second))
@@ -559,7 +595,7 @@ async def run(configuration, work):
     try:
         game = start("GameServer", "game1", {"WOD_GAME_PORT": str(game_port),
                      "WOD_LOBBY_PEERS": f"{targets},{fake.sockets[0].getsockname()[1]}"})
-        reader, fake_writer = await asyncio.wait_for(fake_ready, timeout=10)
+        acks, fake_writer = await asyncio.wait_for(fake_ready, timeout=10)
         clients.append(fake_writer)
         assert not game.contains(f"Peer ready lobby={lobby_port}")
         assert not (work / "state" / f"game-local-{game_port}").exists()
@@ -571,6 +607,26 @@ async def run(configuration, work):
         await no_transfer(group)
         assert not a.records and not lobby.contains("Peer ready game=")
         results.append({"case": "queue-remains-available-with-no-ready-game"})
+
+        a.drop = lambda side, kind, _: "drop" if side == "game" and kind == 5 else None
+        a.blocked = False
+        await wait_until(lambda: a.selected("game", 4) and a.selected("game", 5))
+        await no_transfer(group)
+        assert not a.selected("lobby", 16)
+        results.append({"case": "handshake-without-status-does-not-enable-matchmaking"})
+
+        def no_capacity(side, kind, payload):
+            if side == "game" and kind == 5:
+                sequence, state, _, address, port = STATUS.unpack(payload)
+                return STATUS.pack(sequence, state, 0, address, port)
+            return None
+
+        a.drop = no_capacity
+        await wait_until(lambda: lobby.contains(f"Peer ready game={game_port}"))
+        await no_transfer(group)
+        assert not a.selected("lobby", 16)
+        results.append({"case": "ready-server-with-zero-slots-does-not-receive-rosters"})
+
         a.drop = lambda side, kind, body: "cut" if side == "game" and kind == 17 and body[16] == 1 else None
         a.blocked = False
         await wait_until(lambda: a.blocked)
@@ -581,6 +637,29 @@ async def run(configuration, work):
         await admitted_group(group, game_port, clients)
         assert a.selected("game", 17).count(dropped) >= 2
         results.append({"case": "lost-roster-ack-reconnect-is-idempotent", "recovery_ms": round((time.perf_counter() - disconnected_at) * 1000, 1)})
+
+        a.drop = lambda side, kind, _: "drop" if side == "game" and kind == 5 else None
+        pongs_before = len(a.selected("game", 3))
+        stale_at = time.perf_counter()
+        await wait_until(lambda: lobby.contains(f"Peer not ready game={game_port}"))
+        stale_ms = round((time.perf_counter() - stale_at) * 1000, 1)
+        assert len(a.selected("game", 3)) > pongs_before
+        rosters_before = len(a.selected("lobby", 16))
+        stale_group = await lobby_group(lobby_port, "OLD", clients)
+        await no_transfer(stale_group)
+        assert len(a.selected("lobby", 16)) == rosters_before
+        a.drop = None
+        await admitted_group(stale_group, game_port, clients)
+        results.append({"case": "status-expires-while-ping-remains-healthy", "observed_ms": stale_ms})
+
+        readiness_before = game.log.read_text(encoding="utf-8", errors="replace").count(f"Peer ready lobby={lobby_port}")
+        a.drop = lambda side, kind, _: "drop" if side == "lobby" and kind == 3 else None
+        lost_at = time.perf_counter()
+        await wait_until(lambda: game.contains(f"Peer down lobby={lobby_port}", 2))
+        lost_ms = round((time.perf_counter() - lost_at) * 1000, 1)
+        a.drop = None
+        await wait_until(lambda: game.contains(f"Peer ready lobby={lobby_port}", readiness_before + 1))
+        results.append({"case": "missing-pong-disconnects-and-reauthenticates", "observed_ms": lost_ms})
 
         a.drop = lambda side, kind, body: "drop" if side == "game" and kind == 17 and body[16] == 1 else None
         positives = len(a.selected("game", 17))
@@ -594,9 +673,9 @@ async def run(configuration, work):
         a.drop = None
         results.append({"case": "cancel-before-roster-ack"})
 
-        await roster_reuse(reader, fake_writer, a.selected("lobby", 16)[0])
+        await roster_reuse(acks, fake_writer, a.selected("lobby", 16)[0])
         results.append({"case": "unused-slot-reused", "reservations": 251})
-        results.extend(await partial_admission_reuse(reader, fake_writer, a.selected("lobby", 16)[0], game_port, clients))
+        results.extend(await partial_admission_reuse(acks, fake_writer, a.selected("lobby", 16)[0], game_port, clients))
 
         lobby2_env = {"WOD_LOBBY_PORT": str(lobby2_port), "WOD_PEER_PORT": str(peer2_port)}
         lobby2 = start("LobbyServer", "lobby2", lobby2_env)
@@ -652,11 +731,15 @@ async def run(configuration, work):
         await wait_until(lambda: not any(path.exists() for path in stalled))
         results.append({"case": "reward-backlog-does-not-starve-other-lobby", "blocked_rewards": len(stalled)})
 
-        game.stop()
+        stopping = asyncio.create_task(asyncio.to_thread(game.stop))
+        try:
+            await wait_until(lambda: lobby2.contains(f"Peer draining game={game_port}"))
+            group = await lobby_group(lobby2_port, "FALL", clients)
+            await admitted_group(group, game2_port, clients)
+        finally:
+            await stopping
         await wait_until(lambda: lobby2.contains(f"Peer down game={game_port}"))
-        group = await lobby_group(lobby2_port, "FALL", clients)
-        await admitted_group(group, game2_port, clients)
-        results.append({"case": "new-match-routed-to-remaining-game", "players": 4})
+        results.append({"case": "new-match-routed-to-remaining-game-during-drain", "players": 4})
 
         return results
     finally:
@@ -664,6 +747,9 @@ async def run(configuration, work):
             writer.close()
         for listener in (first, second, fake):
             listener.close()
+        for task in fake_refresh:
+            task.cancel()
+        await asyncio.gather(*fake_refresh, return_exceptions=True)
         errors = []
         try:
             await asyncio.wait_for(asyncio.gather(a.close(), b.close()), timeout=5)

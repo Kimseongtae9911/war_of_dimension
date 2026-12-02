@@ -22,6 +22,8 @@ constexpr size_t MaxQueuedFrames = 256;
 constexpr auto HandshakeTimeout = 3s;
 constexpr auto PingInterval = 2s;
 constexpr auto HeartbeatTimeout = 6s;
+constexpr auto StatusInterval = 2s;
+constexpr auto StatusTimeout = 6s;
 
 std::string Environment(const char* _name)
 {
@@ -72,13 +74,6 @@ void MakeNonblocking(SOCKET _socket)
         throw SocketError("peer TCP_NODELAY", WSAGetLastError());
 }
 
-std::vector<char> Control(peer::Type _type)
-{
-    const peer::Header header{sizeof(peer::Header), peer::Version, _type};
-    const auto* bytes = reinterpret_cast<const char*>(&header);
-
-    return {bytes, bytes + sizeof(header)};
-}
 }
 
 struct PeerManager::Target
@@ -108,10 +103,19 @@ struct PeerManager::Link
     Target* m_target = nullptr;
     PeerConnection m_peer{};
     bool m_connecting = false;
-    bool m_ready = false;
+    bool m_negotiated = false;
     bool m_closed = false;
+    uint8_t m_version = 0;
     Clock::time_point m_deadline = Clock::now() + HandshakeTimeout;
     Clock::time_point m_nextPing{};
+    Clock::time_point m_nextStatus{};
+    Clock::time_point m_statusDeadline{};
+    uint64_t m_nextNonce = 0;
+    uint64_t m_pingPending = 0;
+    uint64_t m_sentStatusSequence = 0;
+    uint64_t m_sentStatusRevision = 0;
+    std::optional<peer::Status> m_remoteStatus;
+    bool m_statusExpired = false;
     std::vector<char> m_input;
     std::deque<std::vector<char>> m_output;
     size_t m_offset = 0;
@@ -123,6 +127,15 @@ PeerConfig PeerConfig::Load(peer::Role _role)
     const auto listener = Port("WOD_PEER_PORT", peer::DefaultPort);
     PeerConfig config{_role, lobby ? Port("WOD_LOBBY_PORT", LOBBY_PORT) : Port("WOD_GAME_PORT", GAME_PORT),
                       static_cast<uint16_t>(lobby ? listener : 0), {}};
+    auto advertised = Environment("WOD_PEER_PUBLIC_ADDRESS");
+    if (advertised.empty())
+        advertised = "127.0.0.1";
+
+    if (advertised.size() >= config.m_publicEndpoint.address.size())
+        throw std::invalid_argument("Invalid WOD_PEER_PUBLIC_ADDRESS");
+
+    std::ranges::copy(advertised, config.m_publicEndpoint.address.begin());
+    config.m_publicEndpoint.port = config.m_instance;
     if (lobby)
         return config;
 
@@ -173,9 +186,19 @@ std::string PeerIdText(const peer::Id& _id)
     return text;
 }
 
+uint64_t PeerUtcMilliseconds()
+{
+    return static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count());
+}
+
 PeerManager::PeerManager(PeerConfig _config, MessageHandler _message, StateHandler _state, PulseHandler _pulse)
     : m_config(std::move(_config)), m_boot(NewPeerId()), m_message(std::move(_message)), m_state(std::move(_state)), m_pulse(std::move(_pulse))
 {
+    if (!ValidEndpoint(m_config.m_publicEndpoint, m_config.m_role))
+        throw std::invalid_argument("Invalid peer public endpoint");
+
+    m_localStatus.endpoint = m_config.m_publicEndpoint;
     for (const auto port : m_config.m_targets)
         m_targets.push_back({port});
 
@@ -211,6 +234,48 @@ void PeerManager::Stop()
     m_stopping = true;
 }
 
+void PeerManager::Publish(peer::ServiceState _state, uint16_t _freeSlots)
+{
+    std::lock_guard lock(m_statusMutex);
+    if (m_localStatus.state == peer::ServiceState::Draining)
+        return;
+
+    if (m_localStatus.state == _state && m_localStatus.freeSlots == _freeSlots)
+        return;
+
+    m_localStatus.state = _state;
+    m_localStatus.freeSlots = _freeSlots;
+    ++m_localStatus.sequence;
+}
+
+bool PeerManager::ValidEndpoint(const peer::PublicEndpoint& _endpoint, peer::Role _role) const
+{
+    if (!_endpoint.port)
+        return _role != peer::Role::Lobby && _role != peer::Role::Game &&
+            std::ranges::all_of(_endpoint.address, [](char _ch) { return _ch == 0; });
+
+    const auto end = std::ranges::find(_endpoint.address, '\0');
+    if (end == _endpoint.address.end() || !std::ranges::all_of(end, _endpoint.address.end(), [](char _ch) { return _ch == 0; }))
+        return false;
+
+    IN_ADDR address{};
+
+    return inet_pton(AF_INET, _endpoint.address.data(), &address) == 1 &&
+        address.s_addr != htonl(INADDR_ANY) && address.s_addr != htonl(INADDR_BROADCAST);
+}
+
+void PeerManager::PublishStatus(Link& _link, Clock::time_point _now, const peer::Status& _status)
+{
+    if (_now < _link.m_nextStatus && _link.m_sentStatusRevision == _status.sequence)
+        return;
+
+    _link.m_sentStatusRevision = _status.sequence;
+    _link.m_nextStatus = _now + StatusInterval;
+    auto frame = _status;
+    frame.sequence = ++_link.m_sentStatusSequence;
+    Queue(_link, peer::Encode(frame));
+}
+
 bool PeerManager::Send(const PeerConnection& _peer, std::vector<char> _frame)
 {
     std::lock_guard lock(m_outboundMutex);
@@ -232,7 +297,7 @@ void PeerManager::Dispatch()
     for (auto& frame : pending)
     {
         const auto link = std::ranges::find_if(m_links, [&](const auto& _link) {
-            return _link->m_ready && !_link->m_closed && _link->m_peer == frame.m_peer;
+            return _link->m_remoteStatus && !_link->m_closed && _link->m_peer == frame.m_peer;
         });
         if (link != m_links.end())
             Queue(**link, std::move(frame.m_frame));
@@ -258,51 +323,94 @@ void PeerManager::Disconnect(Link& _link)
     if (_link.m_target)
         _link.m_target->Retry();
 
-    if (_link.m_ready && !m_stopping)
-        m_state(_link.m_peer, false);
+    if (_link.m_remoteStatus && !m_stopping)
+        m_state(_link.m_peer, std::nullopt);
 }
 
 bool PeerManager::Handle(Link& _link, peer::Type _type, std::span<const char> _body)
 {
-    if (!_link.m_ready)
+    if (!_link.m_negotiated)
     {
-        const auto hello = peer::Read<peer::Hello>(_type, _body);
-        const auto expected = m_config.m_role == peer::Role::Lobby ? peer::Role::Game : peer::Role::Lobby;
-        if (!hello || hello->role != expected || !hello->instance || !hello->boot ||
-            hello->databaseRewards != static_cast<uint8_t>(m_config.m_databaseRewards))
-            return false;
-
-        for (const auto& other : m_links)
+        if (!_link.m_version)
         {
-            if (other->m_ready && !other->m_closed && other->m_peer.m_instance == hello->instance)
+            const auto hello = peer::Read<peer::Hello>(_type, _body);
+            const auto expected = m_config.m_role == peer::Role::Lobby ? peer::Role::Game : peer::Role::Lobby;
+            if (!hello || hello->role != expected || !hello->instance || !hello->boot ||
+                hello->databaseRewards != static_cast<uint8_t>(m_config.m_databaseRewards) ||
+                !hello->minVersion || hello->minVersion > peer::Version || hello->maxVersion < peer::Version)
                 return false;
+
+            for (const auto& other : m_links)
+            {
+                if (other->m_version && !other->m_closed && other->m_peer.m_role == hello->role && other->m_peer.m_instance == hello->instance)
+                    return false;
+            }
+
+            _link.m_peer = {hello->instance, hello->boot, ++m_nextGeneration, hello->role};
+            _link.m_version = peer::Version;
+            Queue(_link, peer::Encode(peer::HelloAck{hello->boot, _link.m_version}));
+
+            return true;
         }
 
-        _link.m_peer = {hello->instance, hello->boot, ++m_nextGeneration};
-        _link.m_ready = true;
+        const auto ack = peer::Read<peer::HelloAck>(_type, _body);
+        if (!ack || ack->version != _link.m_version || ack->remoteBoot != m_boot)
+            return false;
+
+        _link.m_negotiated = true;
         _link.m_deadline = Clock::now() + HeartbeatTimeout;
         _link.m_nextPing = Clock::now() + PingInterval;
+
+        return true;
+    }
+
+    if (const auto ping = peer::Read<peer::Ping>(_type, _body))
+    {
+        if (!ping->nonce)
+            return false;
+
+        Queue(_link, peer::Encode(peer::Pong{ping->nonce}));
+
+        return true;
+    }
+
+    if (const auto pong = peer::Read<peer::Pong>(_type, _body))
+    {
+        if (!_link.m_pingPending || _link.m_pingPending != pong->nonce)
+            return false;
+
+        _link.m_pingPending = 0;
+        _link.m_deadline = Clock::now() + HeartbeatTimeout;
+
+        return true;
+    }
+
+    if (const auto status = peer::Read<peer::Status>(_type, _body))
+    {
+        if (!status->sequence || status->state > peer::ServiceState::Draining ||
+            !ValidEndpoint(status->endpoint, _link.m_peer.m_role) ||
+            (status->state != peer::ServiceState::Ready && status->freeSlots))
+            return false;
+
+        const auto& previous = _link.m_remoteStatus;
+        if (previous && (status->sequence <= previous->sequence || status->endpoint != previous->endpoint))
+            return false;
+
+        const bool changed = !previous || _link.m_statusExpired || previous->state != status->state || previous->freeSlots != status->freeSlots;
+        _link.m_remoteStatus = status;
+        _link.m_statusExpired = false;
+        _link.m_statusDeadline = Clock::now() + StatusTimeout;
         if (_link.m_target)
             _link.m_target->m_backoff = 100ms;
 
-        m_state(_link.m_peer, true);
+        if (changed)
+            m_state(_link.m_peer, status);
 
         return true;
     }
 
-    if (_type == peer::Type::Ping && _body.empty())
-    {
-        Queue(_link, Control(peer::Type::Pong));
-
-        return true;
-    }
-
-    if (_type == peer::Type::Pong && _body.empty())
-    {
-        _link.m_deadline = Clock::now() + HeartbeatTimeout;
-
-        return true;
-    }
+    if (!_link.m_remoteStatus || _type < peer::Type::RegisterRoster)
+        return false;
 
     return m_message(_link.m_peer, _type, _body);
 }
@@ -320,7 +428,7 @@ bool PeerManager::Read(Link& _link)
     {
         peer::Header header{};
         std::memcpy(&header, _link.m_input.data() + offset, sizeof(header));
-        if (header.size < sizeof(header) || header.size > peer::MaxFrame || header.version != peer::Version)
+        if (header.size < sizeof(header) || header.size > peer::MaxFrame || header.version != peer::FrameVersion)
             return false;
 
         if (_link.m_input.size() - offset < header.size)
@@ -399,14 +507,35 @@ void PeerManager::Run()
             m_links.push_back(std::move(link));
         }
 
+        peer::Status status;
+        {
+            std::lock_guard lock(m_statusMutex);
+            status = m_localStatus;
+        }
         for (auto& link : m_links)
         {
             if (now >= link->m_deadline)
-                Disconnect(*link);
-            else if (link->m_ready && now >= link->m_nextPing)
             {
-                Queue(*link, Control(peer::Type::Ping));
+                Disconnect(*link);
+                continue;
+            }
+            if (!link->m_negotiated)
+                continue;
+
+            PublishStatus(*link, now, status);
+            if (now >= link->m_nextPing && !link->m_pingPending)
+            {
+                link->m_pingPending = ++link->m_nextNonce;
+                Queue(*link, peer::Encode(peer::Ping{link->m_pingPending}));
                 link->m_nextPing = now + PingInterval;
+            }
+            if (link->m_remoteStatus && !link->m_statusExpired && now >= link->m_statusDeadline)
+            {
+                link->m_statusExpired = true;
+                auto expired = *link->m_remoteStatus;
+                expired.state = peer::ServiceState::NotReady;
+                expired.freeSlots = 0;
+                m_state(link->m_peer, expired);
             }
         }
 

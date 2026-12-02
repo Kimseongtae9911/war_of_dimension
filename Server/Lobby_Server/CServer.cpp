@@ -147,6 +147,9 @@ void CServer::Run()
     });
 #endif
     signal.Wait();
+    if (!producers.Failed() && !iocp.Failed() && !network::GetInstance()->WorkerFailed())
+        network::GetInstance()->DrainPeers();
+
     producers.StopAndJoin();
     iocp.StopAndJoin();
     GLobbyDispatcher->Clear();
