@@ -13,7 +13,7 @@ namespace wod_server {
         m_client->GetStatus()->m_damageBuff = DAMAGE_BUFF::GLUTTONY;
         auto castingTime = SkillCsvMgr::GetInstance()->GetSkillCsv(EPlayerSkill::OgreGluttony)->m_castingTime;
 
-        network::GetInstance()->RegisterSkillEvent(SKILL_EVENT(m_client->GetID(), TimeUtil::PassedTimeMSec(castingTime), EPlayerSkill::OgreGluttony, {}, 0, 0, {}));
+        network::GetInstance()->RegisterSkillEvent(m_client->GetMatchNum(), SKILL_EVENT(m_client->GetID(), TimeUtil::PassedTimeMSec(castingTime), EPlayerSkill::OgreGluttony, {}, 0, 0, {}));
     }
 
 }

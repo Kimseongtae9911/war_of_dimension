@@ -205,6 +205,7 @@ namespace wod_server {
     void CGameMgr::Reset(int _match)
     {
         m_gameData[_match]->Reset();
+        m_pathNums[_match] = 3;
 
         for (int i = 0; i < m_shopStatLevel[0].size(); ++i) {
             m_shopStatLevel[_match][i].m_currentPrice = 10;

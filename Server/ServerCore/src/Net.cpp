@@ -886,6 +886,17 @@ void IocpService::Close(SOCKET _socket)
     CloseSocket(*State(_socket));
 }
 
+void IocpService::CloseDrained(SOCKET _socket)
+{
+    std::unique_lock registry(m_registryMutex);
+    const auto found = m_sockets.find(_socket);
+    if (found == m_sockets.end() || found->second->m_pending)
+        throw std::logic_error("retiring a socket with outstanding I/O");
+
+    CloseSocket(*found->second);
+    m_sockets.erase(found);
+}
+
 void IocpService::RequestStop(size_t _workers)
 {
     std::lock_guard lifecycle(m_lifecycleMutex);

@@ -15,7 +15,7 @@ namespace wod_server {
         else {
             auto skillCsv = SkillCsvMgr::GetInstance()->GetSkillCsv(EPlayerSkill::ProgrammerWhileTrue);
             CGameMgr::GetInstance()->WhileTrue(true, m_client->GetMatchNum());
-            network::GetInstance()->RegisterSkillEvent(SKILL_EVENT(m_client->GetID(), TimeUtil::CurTime(), EPlayerSkill::ProgrammerWhileTrue, {}, static_cast<int>(m_client->GetStatus()->GetStat().m_magic * skillCsv->m_magicRatio), 0, TimeUtil::CurTime()));
+            network::GetInstance()->RegisterSkillEvent(m_client->GetMatchNum(), SKILL_EVENT(m_client->GetID(), TimeUtil::CurTime(), EPlayerSkill::ProgrammerWhileTrue, {}, static_cast<int>(m_client->GetStatus()->GetStat().m_magic * skillCsv->m_magicRatio), 0, TimeUtil::CurTime()));
         }
     }
 

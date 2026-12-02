@@ -6,6 +6,8 @@
 
 [일부 입장 슬롯 회수 보고서](../../development/SERVER_PARTIAL_ADMISSION.html) · [회수 순서도](partial-admission.sequence.html) · [JSON 원본](partial-admission.sequence.json)
 
+[전원 입장 이후 슬롯 회수 보고서](../../development/MATCH_LIFECYCLE.html) · [종료 순서도](match-lifecycle.sequence.html) · [JSON 원본](match-lifecycle.sequence.json)
+
 2026-12-01 기준 코드 `a5b9a8fd`를 검토했다. 문서와 다이어그램은 구현 제안이다. 하나의 [Structurizr DSL 모델](workspace.dsl)에서 실행 단위, 2×2 배치, [로비 내부](lobby-components.svg), [게임 내부](game-components.svg)를 내보낸다. 연결과 복구의 시간 순서는 Archify 2.16 순서도로 보여준다. 순서도의 그림 본문은 한글이고 뷰어의 고정 UI는 영어다.
 
 ## 현행 코드

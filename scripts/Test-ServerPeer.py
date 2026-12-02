@@ -43,8 +43,8 @@ async def wait_until(predicate, timeout=12):
             await asyncio.sleep(0.025)
 
 
-async def expect_client(reader, kind):
-    async with asyncio.timeout(8):
+async def expect_client(reader, kind, timeout=8):
+    async with asyncio.timeout(timeout):
         while True:
             current, body = await client_frame(reader)
             if current == kind:
@@ -60,9 +60,10 @@ def next_ports(count):
 
 
 class Server:
-    def __init__(self, module, configuration, work, name, env):
-        executable = ROOT / "artifacts" / "bin" / configuration / module / (
-            "Lobby_Server.exe" if module == "LobbyServer" else "Game_Server.exe")
+    def __init__(self, module, configuration, work, name, env, executable=None):
+        if executable is None:
+            executable = ROOT / "artifacts" / "bin" / configuration / module / (
+                "Lobby_Server.exe" if module == "LobbyServer" else "Game_Server.exe")
         directory = ROOT / "Server" / executable.stem
         self.log = work / f"{name}.err.log"
         with self.log.open("wb") as error:
@@ -156,10 +157,14 @@ class Proxy:
         return [body for side, message, body in self.records if side == direction and message == kind]
 
     async def close(self):
+        self.blocked = True
+        handlers = tuple(self.handlers)
         for first, second in tuple(self.connections):
             first.close()
             second.close()
-        await asyncio.gather(*self.handlers)
+        for handler in handlers:
+            handler.cancel()
+        await asyncio.gather(*handlers, return_exceptions=True)
 
 
 async def lobby_group(port, prefix, clients):
@@ -190,6 +195,7 @@ async def no_transfer(group):
 
 
 async def admitted_group(group, port, clients):
+    participants = []
     for index, (name, reader, _) in enumerate(group):
         slot, address, endpoint = struct.unpack("<i22sH", await expect_client(reader, 5))
         assert (slot, address.rstrip(b"\0"), endpoint) == (index, b"127.0.0.1", port)
@@ -197,6 +203,37 @@ async def admitted_group(group, port, clients):
         clients.append(game_writer)
         game_writer.write(bytes([22, 1]) + name + bytes(10))
         await expect_client(game_reader, 1)
+        participants.append((game_reader, game_writer))
+    return participants
+
+
+def user_packet(kind, fields):
+    return bytes([len(fields) + 2, kind]) + fields
+
+
+async def load_match(participants):
+    for stream, _ in participants:
+        assert await expect_client(stream, 13)
+
+    jobs = (0, 1, 3, 4)
+    for index, (_, connection) in enumerate(participants):
+        connection.write(user_packet(11, struct.pack("<ih", index, jobs[index])))
+    for stream, _ in participants:
+        received = {}
+        for _ in jobs:
+            index, job = struct.unpack("<ih", await expect_client(stream, 15))
+            received[index] = job
+        assert received == dict(enumerate(jobs)), received
+
+    for index, (_, connection) in enumerate(participants):
+        connection.write(user_packet(10, struct.pack("<i?", index, True)))
+    for stream, _ in participants:
+        assert await expect_client(stream, 16) == b""
+    for index, (_, connection) in enumerate(participants):
+        connection.write(user_packet(8, struct.pack("<i", index)))
+    for stream, _ in participants:
+        assert await expect_client(stream, 9)
+        assert await expect_client(stream, 11)
 
 
 async def roster_reply(reader, writer):
@@ -284,13 +321,10 @@ async def partial_admission_reuse(reader, writer, observed_roster, game_port, cl
         except ConnectionResetError:
             pass
 
-    def user_packet(kind, fields):
-        return bytes([len(fields) + 2, kind]) + fields
-
     slot = None
     start = time.perf_counter()
     for _ in range(251):
-        identity, request, reserved = await reserve()
+        identity, request, reserved = await reserve(expected_slot=slot)
         if slot is None:
             slot = reserved
         assert slot == reserved, (slot, reserved)
@@ -302,7 +336,7 @@ async def partial_admission_reuse(reader, writer, observed_roster, game_port, cl
         await await_cancelled(identity, request, slot)
 
     elapsed_ms = round((time.perf_counter() - start) * 1000, 1)
-    identity, request, reserved = await reserve()
+    identity, request, reserved = await reserve(expected_slot=slot)
     assert reserved == slot
     _, departed = await login(0)
     survivor, _ = await login(1)
@@ -317,31 +351,183 @@ async def partial_admission_reuse(reader, writer, observed_roster, game_port, cl
 
     await reserve(expected_slot=slot)
     participants = [await login(index) for index in range(4)]
+    await load_match(participants)
+
+    partial = {"case": "partial-admission-slot-reuse", "slot": slot, "disconnect_cycles": 251,
+               "remaining_clients_closed": 1, "expiry_cases": 1, "next_match_loaded": 4, "disconnect_cycles_ms": elapsed_ms}
+
+    async def close_group(group):
+        for _, connection in group:
+            connection.close()
+        await asyncio.gather(*(connection.wait_closed() for _, connection in group))
+
+    # A match in play survives one hero leaving. Losing its boss returns the remaining
+    # heroes to the lobby. Keep one connection open to exercise the closure deadline.
+    await close_group(participants[:1])
+
+    async def expect_game_continues(stream):
+        async with asyncio.timeout(4):
+            while True:
+                kind, body = await client_frame(stream)
+                assert kind != 6, "one departing hero ended the active match"
+                if kind == 13:
+                    phase, seconds = struct.unpack("<bh", body)
+                    if phase == 1 and seconds >= 2:
+                        return
+
+    await asyncio.gather(*(expect_game_continues(stream) for stream, _ in participants[1:]))
+    await close_group(participants[3:])
+    for stream, _ in participants[1:3]:
+        end = await expect_client(stream, 6)
+        assert end[:-5].rstrip(b"\0") == b"127.0.0.1", end
+        assert struct.unpack("<HhB", end[-5:]) == (writer.get_extra_info("sockname")[1], 0, 0), end
+    await close_group(participants[1:2])
+    forced_at = time.perf_counter()
+    await expect_closed(participants[2][0])
+    forced_ms = round((time.perf_counter() - forced_at) * 1000, 1)
+
+    # Repeated, fully confirmed 4-person rooms exit before ready. The first room
+    # also keeps survivors connected long enough to verify their return packet.
+    start = time.perf_counter()
+    for cycle in range(251):
+        identity, request, _ = await reserve(expected_slot=slot)
+        participants = [await login(index) for index in range(4)]
+        if cycle == 0:
+            await close_group(participants[:1])
+            for stream, _ in participants[1:]:
+                assert (await expect_client(stream, 6))[-1] == 0
+            await close_group(participants[1:])
+        else:
+            await close_group(participants)
+        await await_cancelled(identity, request, slot)
+
+    complete = {"case": "fully-admitted-slot-reuse", "slot": slot, "fully_admitted_cycles": 251,
+                "active_survivors_notified": 2, "forced_close_ms": forced_ms,
+                "fully_admitted_cycles_ms": round((time.perf_counter() - start) * 1000, 1)}
+
+    identity, request, _ = await reserve(expected_slot=slot)
+    participants = [await login(index) for index in range(4)]
+    await asyncio.sleep(0.7)
+    await close_group(participants)
+    await await_cancelled(identity, request, slot)
+
+    identity, request, _ = await reserve(expected_slot=slot)
+    participants = [await login(index) for index in range(4)]
+    ready_at = time.perf_counter()
     for stream, _ in participants:
         assert await expect_client(stream, 13)
+    fresh_ready_ms = round((time.perf_counter() - ready_at) * 1000, 1)
+    assert fresh_ready_ms >= 750, fresh_ready_ms
+    complete["new_generation_ready_ms"] = fresh_ready_ms
+    await close_group(participants)
+    await await_cancelled(identity, request, slot)
 
-    jobs = (0, 1, 3, 4)
-    for index, (_, connection) in enumerate(participants):
-        connection.write(user_packet(11, struct.pack("<ih", index, jobs[index])))
-    for stream, _ in participants:
-        received = {}
-        for _ in jobs:
-            index, job = struct.unpack("<ih", await expect_client(stream, 15))
-            received[index] = job
-        assert received == dict(enumerate(jobs)), received
+    async def connect_and_close():
+        stream, connection = await asyncio.open_connection("127.0.0.1", game_port)
+        try:
+            assert await expect_client(stream, 60)
+        finally:
+            connection.close()
+            await connection.wait_closed()
 
-    for index, (_, connection) in enumerate(participants):
-        connection.write(user_packet(10, struct.pack("<i?", index, True)))
+    start = time.perf_counter()
+    # The previous accept pool supplied only 2,000 sockets for the entire process.
+    for _ in range(70):
+        await asyncio.gather(*(connect_and_close() for _ in range(30)))
+    await reserve(expected_slot=slot)
+    participants = [await login(index) for index in range(4)]
     for stream, _ in participants:
-        assert await expect_client(stream, 16) == b""
-    for index, (_, connection) in enumerate(participants):
-        connection.write(user_packet(8, struct.pack("<i", index)))
-    for stream, _ in participants:
-        assert await expect_client(stream, 9)
-        assert await expect_client(stream, 11)
+        assert await expect_client(stream, 13)
+    await close_group(participants)
 
-    return {"case": "partial-admission-slot-reuse", "slot": slot, "disconnect_cycles": 251,
-            "remaining_clients_closed": 1, "expiry_cases": 1, "next_match_loaded": 4, "disconnect_cycles_ms": elapsed_ms}
+    transport = {"case": "accept-socket-and-client-id-reuse", "connections": 2100,
+                 "fresh_roster_admitted": 4, "elapsed_ms": round((time.perf_counter() - start) * 1000, 1)}
+    return partial, complete, transport
+
+
+async def verify_outcome(configuration, work, executable, hero_won):
+    lobby_port, game_port, peer_port = next_ports(3)
+    proxy = Proxy(peer_port)
+    listener = await asyncio.start_server(proxy.handle, "127.0.0.1", 0)
+    state = work / ("hero" if hero_won else "boss")
+    state.mkdir()
+    clients, servers = [], []
+    env = {"WOD_PEER_STATE": str(state / "state")}
+    try:
+        lobby = Server("LobbyServer", configuration, state, "lobby",
+                       {**env, "WOD_LOBBY_PORT": str(lobby_port), "WOD_PEER_PORT": str(peer_port)})
+        servers.append(lobby)
+        game = Server("GameServer", configuration, state, "game",
+                      {**env, "WOD_GAME_PORT": str(game_port), "WOD_MATCH_OUTCOME_FIXTURE": "H" if hero_won else "B",
+                       "WOD_LOBBY_PEERS": str(listener.sockets[0].getsockname()[1])}, executable)
+        servers.append(game)
+        await wait_until(lambda: lobby.contains(f"Peer ready game={game_port}"))
+        group = await lobby_group(lobby_port, "END", clients)
+        participants = await admitted_group(group, game_port, clients)
+        for _, _, connection in group:
+            connection.close()
+        await load_match(participants)
+        roster = ROSTER_ACK.unpack(proxy.selected("game", 17)[0])
+        identity, status, slot = roster
+        assert status == 1
+
+        proxy.drop = lambda side, kind, _: "cut" if side == "lobby" and kind == 33 else None
+        for stream, _ in participants:
+            assert await expect_client(stream, 54) == bytes([not hero_won])
+
+        await wait_until(lambda: proxy.blocked)
+        receipts = state / "state" / f"lobby-local-{lobby_port}"
+        receipt = receipts / f"{identity.hex()}.reward"
+        first_sent = proxy.selected("game", 32)
+        assert len(first_sent) == 1 and receipt.read_bytes() == first_sent[0]
+        original_write = receipt.stat().st_mtime_ns
+        sent = first_sent[0]
+        assert REWARD_HEAD.unpack_from(sent)[:2] == (identity, lobby_port)
+        earned = list(REWARD_PLAYER.iter_unpack(sent[REWARD_HEAD.size:]))
+        expected_earnings = [20, 20, 20, 10] if hero_won else [10, 10, 10, 20]
+        assert earned == list(zip((name for name, _, _ in group), expected_earnings))
+
+        proxy.drop = None
+        proxy.blocked = False
+        started = time.perf_counter()
+        await wait_until(lambda: proxy.selected("lobby", 33).count(identity) == 2)
+        recovery_ms = round((time.perf_counter() - started) * 1000, 1)
+        assert proxy.selected("game", 32) == [sent, sent]
+        assert receipt.stat().st_mtime_ns == original_write
+
+        for index, (stream, connection) in enumerate(participants):
+            end = await expect_client(stream, 6, timeout=15)
+            assert end[:-5].rstrip(b"\0") == b"127.0.0.1"
+            assert struct.unpack("<HhB", end[-5:]) == (lobby_port, 0, hero_won if index < 3 else not hero_won)
+            connection.close()
+            await connection.wait_closed()
+        await wait_until(lambda: game.contains("Disconnect", 4))
+        assert proxy.selected("game", 32) == [sent, sent]
+        assert list(receipts.glob("*.reward")) == [receipt]
+
+        reopened = await lobby_group(lobby_port, "END", clients)
+        await admitted_group(reopened, game_port, clients)
+        next_identity, next_status, next_slot = ROSTER_ACK.unpack(proxy.selected("game", 17)[-1])
+        assert (next_status, next_slot) == (1, slot) and next_identity != identity
+        assert not (state / "state" / f"game-local-{game_port}").exists()
+
+        return {"case": "hero-wins" if hero_won else "boss-wins", "clients_returned": 4, "slot_reused": slot,
+                "tokens": expected_earnings, "reward_transmissions": 2, "receipts": 1, "ack_recovery_ms": recovery_ms}
+    finally:
+        for connection in clients:
+            connection.close()
+        listener.close()
+        await proxy.close()
+        await listener.wait_closed()
+        for server in reversed(servers):
+            server.stop()
+
+
+async def outcome_cases(configuration, work, executable):
+    results = []
+    for hero_won in (True, False):
+        results.append(await verify_outcome(configuration, work, executable, hero_won))
+    return results
 
 
 async def run(configuration, work):
@@ -410,7 +596,7 @@ async def run(configuration, work):
 
         await roster_reuse(reader, fake_writer, a.selected("lobby", 16)[0])
         results.append({"case": "unused-slot-reused", "reservations": 251})
-        results.append(await partial_admission_reuse(reader, fake_writer, a.selected("lobby", 16)[0], game_port, clients))
+        results.extend(await partial_admission_reuse(reader, fake_writer, a.selected("lobby", 16)[0], game_port, clients))
 
         lobby2_env = {"WOD_LOBBY_PORT": str(lobby2_port), "WOD_PEER_PORT": str(peer2_port)}
         lobby2 = start("LobbyServer", "lobby2", lobby2_env)
@@ -497,10 +683,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--configuration", choices=("Release", "Debug"), default="Release")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--outcome-game", type=Path, help="Run both outcome cases with the separate Game_Server fixture executable.")
     args = parser.parse_args()
     work = args.output.resolve().parent / ("peer-verification-" + uuid.uuid4().hex[:8])
     work.mkdir(parents=True)
-    cases = asyncio.run(run(args.configuration, work), loop_factory=asyncio.SelectorEventLoop)
+    if args.outcome_game:
+        verification = outcome_cases(args.configuration, work, args.outcome_game.resolve(strict=True))
+    else:
+        verification = run(args.configuration, work)
+    cases = asyncio.run(verification, loop_factory=asyncio.SelectorEventLoop)
     args.output.write_text(json.dumps({"ok": True, "cases": cases}, indent=2) + "\n", encoding="utf-8")
     print(f"Server peer regression: PASS ({len(cases)} cases)")
 

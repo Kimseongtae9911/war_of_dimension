@@ -166,13 +166,13 @@ template <class Context> class BasicSession
         std::lock_guard lock(m_generationMutex);
         m_sock = _socket;
         m_remainData = 0;
-        ++m_generation;
+        m_generation = ++m_nextGeneration;
     }
 
     void Invalidate()
     {
         std::lock_guard lock(m_generationMutex);
-        ++m_generation;
+        m_generation = ++m_nextGeneration;
         m_remainData = 0;
     }
 
@@ -217,6 +217,9 @@ template <class Context> class BasicSession
     int m_remainData = 0;
     std::atomic_uint64_t m_generation = 0;
     std::recursive_mutex m_generationMutex;
+
+  private:
+    inline static std::atomic_uint64_t m_nextGeneration = 0;
 };
 
 template <class Context> class BasicListener : public BasicSession<Context>

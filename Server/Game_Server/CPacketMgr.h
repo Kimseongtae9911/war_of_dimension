@@ -14,7 +14,6 @@ namespace wod_server {
 
 	private:
 		//ReadyScene
-		void LoginPacket(BASE_PACKET* _packet, std::shared_ptr<CClient> _client);
 		void SkillSelectPacket(BASE_PACKET* _packet, std::shared_ptr<CClient> _client);
 		void ReadyPacket(BASE_PACKET* _packet, std::shared_ptr<CClient> _client);
 		void JobSelectPacket(BASE_PACKET* _packet, std::shared_ptr<CClient> _client);
@@ -48,7 +47,6 @@ namespace wod_server {
 		std::unordered_map<char, std::function<void(BASE_PACKET*, std::shared_ptr<CClient>)>> m_packetfunc;
 
 		//Test
-		bool m_testOnce = false;
 
 		//Dummy
 		std::atomic_int m_matchNum = 0;

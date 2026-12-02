@@ -29,7 +29,7 @@ namespace wod_server {
         }
 
         if(targetID != -1)
-            network::GetInstance()->RegisterSkillEvent(SKILL_EVENT(m_client->GetID(), TimeUtil::PassedTimeMSec(skillCsv->m_castingTime), EPlayerSkill::ProgrammerPointer, {}, 0, 0, {}, targetID));
+            network::GetInstance()->RegisterSkillEvent(m_client->GetMatchNum(), SKILL_EVENT(m_client->GetID(), TimeUtil::PassedTimeMSec(skillCsv->m_castingTime), EPlayerSkill::ProgrammerPointer, {}, 0, 0, {}, targetID));
     }
 
 }

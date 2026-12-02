@@ -14,7 +14,6 @@ namespace wod_server {
 	{
 		try {
 			m_handle = std::make_shared<TCPSocket>();
-			m_skillTimer = new CSkillTimer;
 
 			m_iocpfunc.insert({ OP_TYPE::OP_ACCEPT, [this](int _id, int _bytes, OverlapEx* _over_ex) {Accept(_id, _bytes, _over_ex); } });
 			m_iocpfunc.insert({ OP_TYPE::OP_RECV, [this](int _id, int _bytes, OverlapEx* _over_ex) {Recv(_id, _bytes, _over_ex); } });
@@ -28,16 +27,15 @@ namespace wod_server {
 
 			m_iocpfunc.insert({ OP_TYPE::OP_NPC_ACTIVE,[this](int _id, int _bytes, OverlapEx* _over_ex) {NpcActive(_id, _bytes, _over_ex); } });
 			m_iocpfunc.insert({ OP_TYPE::OP_MATCH_FINISH, [this](int _id, int _bytes, OverlapEx* _over_ex) {MatchFinish(_id, _bytes, _over_ex); } });
+            m_iocpfunc.insert({ OP_TYPE::OP_MATCH_MEMBER_LEFT, [this](int _id, int _bytes, OverlapEx* _over_ex) { MatchMemberLeft(_id, _bytes, _over_ex); } });
 
-			//Make SocketPool and Clients
+			// 완료 키는 accept 슬롯에 고정하고, 연결이 닫힌 뒤 후보를 반환한다.
 			for (int i = 0; i < MAX_SOCKET; ++i) {
 				std::shared_ptr<Session> s = std::make_shared<Session>(true);
 				s->SetSocketID(i);
-				Resource::m_acceptSessionPool.push(s);
-
 				NetworkRuntime::Get().Attach(s->GetSocket(), i);
-
-				CObjectMgr::GetInstance()->MakeClientObject(i);
+                m_acceptSockets[i] = std::move(s);
+                m_freeAccept.push(i);
 			}
 
 			for (int i = 0; i < MAX_OVEREX_OBJECT; ++i) {
@@ -64,11 +62,7 @@ namespace wod_server {
 			m_handle->Bind(SockAddr(port));
 			m_handle->Listen();
 
-			std::shared_ptr<Session> session;
-			Resource::m_acceptSessionPool.try_pop(session);
-			m_handle->Accept(session);
-
-			m_clientnum = 0;
+            StartAcceptLocked();
 
 			return true;
 		}
@@ -94,10 +88,10 @@ namespace wod_server {
         NetworkRuntime::Get().Finish();
         LogPrinter::PrintMsg("ServerCore stop pending=0 sockets=0 leased=" + std::to_string(Resource::m_overExPool.Leased()));
         Resource::m_overExPool.Clear();
-        delete m_skillTimer; m_skillTimer = nullptr;
-        std::shared_ptr<Session> session;
-        while(Resource::m_acceptSessionPool.try_pop(session)) {}
-        while(Resource::m_sessionPool.try_pop(session)) {}
+        for (auto& timer : m_skillTimers)
+            timer.reset();
+
+        m_acceptSockets.fill(nullptr);
         if (const auto pending = m_rewards.Clear())
             LogPrinter::PrintMsg("Peer rewards awaiting ACK at shutdown=" + std::to_string(pending));
 
@@ -126,12 +120,7 @@ namespace wod_server {
             }
             if (completion.m_error || (operation == wod::core::IoOperation::Receive && completion.m_bytes == 0)) {
                 if (operation == wod::core::IoOperation::Send) { Resource::m_overExPool.push(over); continue; }
-                if (operation == wod::core::IoOperation::Accept) {
-                    m_workerFailed.store(true);
-                    LogPrinter::PrintMsg("Accept failed: " + std::to_string(completion.m_error));
-                    wod::core::ProcessStopSignal::Request(GetCurrentProcessId()); continue;
-                }
-                if (operation != wod::core::IoOperation::Disconnect) {
+                if (operation != wod::core::IoOperation::Accept && operation != wod::core::IoOperation::Disconnect) {
                     CObjectMgr::GetInstance()->DisconnectClient(static_cast<int>(completion.m_key));
                     continue;
                 }
@@ -139,14 +128,35 @@ namespace wod_server {
 
             auto found = m_iocpfunc.find(over->GetOP());
             if (found != m_iocpfunc.end()) {
-                if (operation==wod::core::IoOperation::AppEvent && over->HasSessionGeneration()) {
-                    bool handled=false;
-                    auto session=CObjectMgr::GetInstance()->GetClient(static_cast<int>(completion.m_key))->GetPacketSender()->GetSession();
-                    session->WithGeneration(over->GetSessionGeneration(),[&] {
-                        handled=true; found->second(static_cast<int>(completion.m_key),static_cast<int>(completion.m_bytes),over);
-                    });
-                    if (!handled) Resource::m_overExPool.push(over);
-                } else found->second(static_cast<int>(completion.m_key),static_cast<int>(completion.m_bytes),over);
+                const auto result = operation == wod::core::IoOperation::Accept || operation == wod::core::IoOperation::Disconnect ? completion.m_error : completion.m_bytes;
+                const auto invoke = [&] { found->second(static_cast<int>(completion.m_key), static_cast<int>(result), over); };
+                if (operation == wod::core::IoOperation::AppEvent) {
+                    bool handled = false;
+                    if (over->m_match >= 0) {
+                        auto& match = CMatchMgr::GetInstance()->GetMatch(over->m_match);
+                        match.WithGeneration(over->m_matchGeneration, [&] {
+                            if (!match.AllowsGameplay() && over->GetOP() != OP_TYPE::OP_MATCH_FINISH && over->GetOP() != OP_TYPE::OP_MATCH_MEMBER_LEFT)
+                                return;
+
+                            const auto dispatch = [&] {
+                                handled = true;
+                                invoke();
+                            };
+                            if (over->HasSessionGeneration()) {
+                                const auto client = CObjectMgr::GetInstance()->GetClient(static_cast<int>(completion.m_key));
+                                if (client)
+                                    client->GetPacketSender()->GetSession()->WithGeneration(over->GetSessionGeneration(), dispatch);
+                            } else {
+                                dispatch();
+                            }
+                        });
+                    }
+
+                    if (!handled)
+                        Resource::m_overExPool.push(over);
+                } else {
+                    invoke();
+                }
             }
             else {
                 LogPrinter::PrintMsg("Unknown application completion");
@@ -172,10 +182,7 @@ namespace wod_server {
 					std::this_thread::sleep_for(std::chrono::milliseconds(1));
 					continue;
 				}
-                if (ev.m_checkSessionGeneration) {
-                    auto session=CObjectMgr::GetInstance()->GetClient(ev.m_objID)->GetPacketSender()->GetSession();
-                    session->WithGeneration(ev.m_sessionGeneration,[&] { ProcessTimerEvent(ev); });
-                } else ProcessTimerEvent(ev);
+                ProcessTimerEvent(ev);
 				continue;
 			}
 			std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -183,121 +190,241 @@ namespace wod_server {
 	}
 
 
-    void CNetworkMgr::RegisterTimerEvent(const TIMER_EVENT& _event) {
-        if (m_stopping.load()) return;
-        auto captured=_event;
-        if (_event.m_objID>=0 && _event.m_objID<MAX_CLIENT &&
-            (_event.m_eventID==EVENT_TYPE::EV_STAT_CHANGE || _event.m_eventID==EVENT_TYPE::EV_SKILL_END || _event.m_eventID==EVENT_TYPE::EV_HEALTHMANA_CHANGE)) {
-            captured.m_sessionGeneration=CObjectMgr::GetInstance()->GetClient(_event.m_objID)->GetPacketSender()->GetSession()->Generation();
-            captured.m_checkSessionGeneration=true;
+    void CNetworkMgr::RegisterTimerEvent(const TIMER_EVENT& _event)
+    {
+        if (m_stopping.load())
+            return;
+
+        auto event = _event;
+        if ((event.m_eventID == EVENT_TYPE::EV_STAT_CHANGE && event.m_objID >= NPC_ID) ||
+            event.m_eventID == EVENT_TYPE::EV_NPC_ACTIVE)
+        {
+            event.m_match = event.m_targetID;
         }
-        m_timerQueue.push(captured);
-    }
-    void CNetworkMgr::ProcessTimerEvent(const TIMER_EVENT& _ev) {
-				switch (_ev.m_eventID) {
-				case EVENT_TYPE::EV_CONNECT_UPDATE:
-				{
-					OverlapEx* ov = Resource::GetOverObjectFromPool();
-					ov->SetOP(OP_TYPE::OP_CONNECT_UPDATE);
-					if (!NetworkRuntime::Get().Post(_ev.m_objID, *ov)) Resource::m_overExPool.push(ov);
-					break;
-				}
-				case EVENT_TYPE::EV_READY_UPDATE:
-				{
-					OverlapEx* ov = Resource::GetOverObjectFromPool();
-					ov->SetOP(OP_TYPE::OP_READY_UPDATE);
-					if (!NetworkRuntime::Get().Post(_ev.m_objID, *ov)) Resource::m_overExPool.push(ov);
-					break;
-				}
-				case EVENT_TYPE::EV_LOADING_UPDATE:
-				{
-					OverlapEx* ov = Resource::GetOverObjectFromPool();
-					ov->SetOP(OP_TYPE::OP_LOADING_UPDATE);
-					if (!NetworkRuntime::Get().Post(_ev.m_objID, *ov)) Resource::m_overExPool.push(ov);
-					break;
-				}
-				case EVENT_TYPE::EV_MATCH_UPDATE:
-				{
-					OverlapEx* ov = Resource::GetOverObjectFromPool();
-					ov->SetOP(OP_TYPE::OP_MATCH_UPDATE);
-                    ov->m_dueEpochUs = std::chrono::duration_cast<std::chrono::microseconds>(_ev.m_wakeUpTime.time_since_epoch()).count();
-                    if (wod::core::JobMetrics::Enabled())
-                    {
-                        const auto nowUs = std::chrono::duration_cast<std::chrono::microseconds>(TimeUtil::CurTime().time_since_epoch()).count();
-                        ov->m_timerLatenessUs = static_cast<uint64_t>((std::max)(int64_t{0}, nowUs - ov->m_dueEpochUs));
-                        ov->m_postedSteadyUs = wod::core::JobMetrics::NowUs();
-                    }
+        else if (event.m_eventID == EVENT_TYPE::EV_STAT_CHANGE || event.m_eventID == EVENT_TYPE::EV_SKILL_END ||
+            event.m_eventID == EVENT_TYPE::EV_HEALTHMANA_CHANGE)
+        {
+            if (event.m_objID < 0 || event.m_objID >= MAX_CLIENT)
+                return;
 
-					if (!NetworkRuntime::Get().Post(_ev.m_objID, *ov)) Resource::m_overExPool.push(ov);
-					break;
-				}
-				case EVENT_TYPE::EV_STAT_CHANGE:
-				{
-					if (_ev.m_objID >= NPC_ID) {
-						std::shared_ptr<CNpc> npc = CObjectMgr::GetInstance()->GetNpc(_ev.m_targetID, _ev.m_objID - NPC_ID);
-						npc->SetSpeed(npc->GetSpeed() - _ev.m_changeStat.m_speed);
-					}
-					else {
-						std::shared_ptr<CClient> client = CObjectMgr::GetInstance()->GetClient(_ev.m_objID);
-						client->GetStatus()->SetStat(CObjectMgr::GetInstance()->GetClient(_ev.m_objID)->GetStatus()->GetStat() - _ev.m_changeStat);
-					}
-					break;
-				}
-				case EVENT_TYPE::EV_SKILL_END:
-				{
-					CObjectMgr::GetInstance()->GetClient(_ev.m_objID)->SetUsingSkill(false);
-					break;
-				}
-				case EVENT_TYPE::EV_MATCH_FINISH:
-				{
-					OverlapEx* ov = Resource::GetOverObjectFromPool();
-					ov->SetOP(OP_TYPE::OP_MATCH_FINISH);
-					if (!NetworkRuntime::Get().Post(_ev.m_objID, *ov)) Resource::m_overExPool.push(ov);
-					break;
-				}
-				case EVENT_TYPE::EV_HEALTHMANA_CHANGE:
-				{
-					OverlapEx* ov = Resource::GetOverObjectFromPool();
-					ov->SetOP(OP_TYPE::OP_HEALTHMANA_CHANGE);
-                    ov->SetSessionGeneration(_ev.m_sessionGeneration);
-					ov->SetSocketID(_ev.m_changeMaxHp);
-					ov->SetInfo(_ev.m_changeMaxMp);
-					if (!NetworkRuntime::Get().Post(_ev.m_objID, *ov)) Resource::m_overExPool.push(ov);
-					break;
-				}
-				case EVENT_TYPE::EV_NPC_ACTIVE:
-				{
-					OverlapEx* ov = Resource::GetOverObjectFromPool();
-					ov->SetOP(OP_TYPE::OP_NPC_ACTIVE);
-                    ov->SetSocketID(_ev.m_targetID);
-					if (!NetworkRuntime::Get().Post(_ev.m_objID, *ov)) Resource::m_overExPool.push(ov);
-					break;
-				}
-				}
+            const auto client = CObjectMgr::GetInstance()->GetClient(event.m_objID);
+            if (!client)
+                return;
+
+            event.m_match = client->GetMatchNum();
+            event.m_matchGeneration = client->GetMatchGeneration();
+            event.m_sessionGeneration = client->GetPacketSender()->GetSession()->Generation();
+            event.m_checkSessionGeneration = true;
+        }
+        else
+        {
+            event.m_match = event.m_objID;
+        }
+
+        if (event.m_match < 0 || event.m_match >= MAX_MATCH)
+            return;
+
+        if (!event.m_checkSessionGeneration)
+            event.m_matchGeneration = CMatchMgr::GetInstance()->GetMatch(event.m_match).Generation();
+
+        if (event.m_matchGeneration)
+            m_timerQueue.push(event);
     }
 
-	void CNetworkMgr::Accept(int _id, int _bytes, OverlapEx* _overEx)
-	{
-		if (m_clientnum >= MAX_CLIENT) {
-			LogPrinter::PrintMsg("Max user exceeded");
-		}
-		else {
-			LogPrinter::PrintMsg("Accept");
-			CObjectMgr::GetInstance()->InitializeClient(m_handle->GetClientSocket(), _overEx->GetSocketID());
+    void CNetworkMgr::ProcessTimerEvent(const TIMER_EVENT& _event)
+    {
+        auto& match = CMatchMgr::GetInstance()->GetMatch(_event.m_match);
+        if (match.Generation() != _event.m_matchGeneration)
+            return;
 
-			m_clientnum++;
-		}
-		m_handle->GetOverEx().ResetOver();
-		std::shared_ptr<Session> session;
-		if (Resource::m_acceptSessionPool.try_pop(session))
-			m_handle->Accept(session);
-		else {
-			while (false == Resource::m_acceptSessionPool.try_pop(session)) {
-				std::this_thread::sleep_for(std::chrono::milliseconds(1));
-			}
-			m_handle->Accept(session);
-		}
-	}
+        const auto makeContext = [&](OP_TYPE _operation) {
+            auto* context = Resource::GetOverObjectFromPool();
+            context->SetOP(_operation);
+            context->m_match = _event.m_match;
+            context->m_matchGeneration = _event.m_matchGeneration;
+
+            return context;
+        };
+        const auto post = [&](OverlapEx* _context) {
+            if (!NetworkRuntime::Get().Post(_event.m_objID, *_context))
+                Resource::m_overExPool.push(_context);
+        };
+
+        switch (_event.m_eventID)
+        {
+        case EVENT_TYPE::EV_CONNECT_UPDATE:
+            post(makeContext(OP_TYPE::OP_CONNECT_UPDATE));
+            break;
+        case EVENT_TYPE::EV_READY_UPDATE:
+            post(makeContext(OP_TYPE::OP_READY_UPDATE));
+            break;
+        case EVENT_TYPE::EV_LOADING_UPDATE:
+            post(makeContext(OP_TYPE::OP_LOADING_UPDATE));
+            break;
+        case EVENT_TYPE::EV_MATCH_UPDATE:
+        {
+            auto* context = makeContext(OP_TYPE::OP_MATCH_UPDATE);
+            context->m_dueEpochUs = std::chrono::duration_cast<std::chrono::microseconds>(_event.m_wakeUpTime.time_since_epoch()).count();
+            if (wod::core::JobMetrics::Enabled())
+            {
+                const auto now = std::chrono::duration_cast<std::chrono::microseconds>(TimeUtil::CurTime().time_since_epoch()).count();
+                context->m_timerLatenessUs = static_cast<uint64_t>((std::max)(int64_t{0}, now - context->m_dueEpochUs));
+                context->m_postedSteadyUs = wod::core::JobMetrics::NowUs();
+            }
+
+            post(context);
+            break;
+        }
+        case EVENT_TYPE::EV_STAT_CHANGE:
+        case EVENT_TYPE::EV_SKILL_END:
+            match.WithGeneration(_event.m_matchGeneration, [&] {
+                if (!match.AllowsGameplay())
+                    return;
+
+                const auto objects = CObjectMgr::GetInstance();
+                if (_event.m_objID >= NPC_ID)
+                {
+                    const auto npc = objects->GetNpc(_event.m_match, _event.m_objID - NPC_ID);
+                    npc->SetSpeed(npc->GetSpeed() - _event.m_changeStat.m_speed);
+
+                    return;
+                }
+
+                const auto client = objects->GetClient(_event.m_objID);
+                if (!client)
+                    return;
+
+                const auto session = client->GetPacketSender()->GetSession();
+                session->WithGeneration(_event.m_sessionGeneration, [&] {
+                    if (_event.m_eventID == EVENT_TYPE::EV_SKILL_END)
+                        client->SetUsingSkill(false);
+                    else
+                        client->GetStatus()->SetStat(client->GetStatus()->GetStat() - _event.m_changeStat);
+                });
+            });
+            break;
+        case EVENT_TYPE::EV_MATCH_FINISH:
+            post(makeContext(OP_TYPE::OP_MATCH_FINISH));
+            break;
+        case EVENT_TYPE::EV_HEALTHMANA_CHANGE:
+        {
+            auto* context = makeContext(OP_TYPE::OP_HEALTHMANA_CHANGE);
+            context->SetSessionGeneration(_event.m_sessionGeneration);
+            context->SetSocketID(_event.m_changeMaxHp);
+            context->SetInfo(_event.m_changeMaxMp);
+            post(context);
+            break;
+        }
+        case EVENT_TYPE::EV_NPC_ACTIVE:
+        {
+            auto* context = makeContext(OP_TYPE::OP_NPC_ACTIVE);
+            context->SetSocketID(_event.m_match);
+            post(context);
+            break;
+        }
+        }
+    }
+
+    void CNetworkMgr::StartAcceptLocked()
+    {
+        if (m_stopping || m_pendingAccept >= 0 || m_freeAccept.empty())
+            return;
+
+        m_pendingAccept = m_freeAccept.front();
+        m_freeAccept.pop();
+        m_handle->Accept(m_acceptSockets[m_pendingAccept]);
+    }
+
+    void CNetworkMgr::RecycleAcceptSocket(int _id, bool _replace)
+    {
+        std::lock_guard lock(m_acceptMutex);
+        if (m_stopping || NetworkRuntime::Get().IsStopping())
+            return;
+
+        const bool aborted = std::exchange(m_abortingAccept[_id], false);
+        if (aborted)
+            --m_abortingCount;
+
+        auto& runtime = NetworkRuntime::Get();
+        if (_replace || aborted)
+        {
+            runtime.CloseDrained(m_acceptSockets[_id]->GetSocket());
+            m_replaceAccept.push(_id);
+        }
+        else
+        {
+            m_freeAccept.push(_id);
+        }
+
+        // 강제로 닫은 핸들은 해당 IOCP 완료를 회수할 때까지 새 소켓에 배정하지 않는다.
+        while (!m_abortingCount && !m_replaceAccept.empty())
+        {
+            const int id = m_replaceAccept.front();
+            auto& session = m_acceptSockets[id];
+            session->SetSocket(runtime.CreateSocket());
+            runtime.Attach(session->GetSocket(), id);
+            m_replaceAccept.pop();
+            m_freeAccept.push(id);
+        }
+
+        StartAcceptLocked();
+    }
+
+    void CNetworkMgr::AbortClientConnection(CClient& _client)
+    {
+        // 호출자는 이 세션의 세대 잠금을 잡고 있다.
+        const auto session = _client.GetPacketSender()->GetSession();
+        const auto id = session->GetSocketID();
+        const auto socket = session->GetSocket();
+        if (socket == INVALID_SOCKET)
+            return;
+
+        std::lock_guard lock(m_acceptMutex);
+        if (m_stopping || m_abortingAccept[id])
+            return;
+
+        m_abortingAccept[id] = true;
+        ++m_abortingCount;
+        _client.Disconnect();
+        NetworkRuntime::Get().Close(socket);
+    }
+
+    void CNetworkMgr::Accept(int _id, int _error, OverlapEx* _overEx)
+    {
+        int socketID;
+        SOCKET socket;
+        {
+            std::lock_guard lock(m_acceptMutex);
+            socketID = std::exchange(m_pendingAccept, -1);
+            socket = m_acceptSockets[socketID]->GetSocket();
+        }
+
+        if (_error)
+        {
+            if (_error != ERROR_NETNAME_DELETED && _error != WSAECONNRESET && _error != WSAECONNABORTED)
+                throw std::runtime_error("Accept failed: " + std::to_string(_error));
+
+            RecycleAcceptSocket(socketID, true);
+
+            return;
+        }
+
+        if (CObjectMgr::GetInstance()->InitializeClient(socket, socketID))
+        {
+            LogPrinter::PrintMsg("Accept");
+        }
+        else
+        {
+            LogPrinter::PrintMsg("Max user exceeded");
+            auto* context = Resource::GetOverObjectFromPool();
+            context->SetTransportOperation(wod::core::IoOperation::Disconnect);
+            if (!NetworkRuntime::Get().Disconnect(socket, *context))
+                Resource::m_overExPool.push(context);
+        }
+
+        std::lock_guard lock(m_acceptMutex);
+        StartAcceptLocked();
+    }
 
 	void CNetworkMgr::Recv(int _id, int _bytes, OverlapEx* _overEx)
 	{
@@ -313,13 +440,22 @@ namespace wod_server {
         Resource::m_overExPool.push(_overEx);
 	}
 
-	void CNetworkMgr::Disconnect(int _id, int _bytes, OverlapEx* _overEx)
+	void CNetworkMgr::Disconnect(int _id, int _error, OverlapEx* _overEx)
 	{
 		LogPrinter::PrintMsg("Disconnect");
-		if (CObjectMgr::GetInstance()->RemoveClientFromServer(_id))
-			m_clientnum -= 1;
-
+        const auto removed = CObjectMgr::GetInstance()->RemoveClientFromServer(_id);
 		Resource::m_overExPool.push(_overEx);
+        if (removed.m_match >= 0)
+        {
+            auto* context = Resource::GetOverObjectFromPool();
+            context->SetOP(OP_TYPE::OP_MATCH_MEMBER_LEFT);
+            context->m_match = removed.m_match;
+            context->m_matchGeneration = removed.m_generation;
+            if (!NetworkRuntime::Get().Post(removed.m_match, *context))
+                Resource::m_overExPool.push(context);
+        }
+
+        RecycleAcceptSocket(_id, _error != 0);
 	}
 
 	void CNetworkMgr::ConnectUpdate(int _id, int _bytes, OverlapEx* _overEx)
@@ -394,29 +530,66 @@ namespace wod_server {
 
 	void CNetworkMgr::MatchFinish(int _id, int _bytes, OverlapEx* _overEx)
 	{
-		const auto& playerIDs = CMatchMgr::GetInstance()->GetMatchPlayers(_id);
-		//Reset Objects, Send MatchEnd Packet
-		bool heroWin = static_cast<bool>(CGameMgr::GetInstance()->IsGameOver(_id));
-        const auto lobbyPort = CObjectMgr::GetInstance()->ReturnLobbyPort(_id);
-		for (int i = 0; i < MAX_PLAYER - 1; ++i) {
-			if (-1 == playerIDs[i])
-				continue;
-			CObjectMgr::GetInstance()->GetClient(playerIDs[i])->GetPacketSender()->SendMatchEndPacket(heroWin, lobbyPort);
-		}
-		if (-1 != playerIDs[3]) {
-			CObjectMgr::GetInstance()->GetClient(playerIDs[3])->GetPacketSender()->SendMatchEndPacket(!heroWin, lobbyPort);
-		}
-
-		for (int clientID : playerIDs) {
-			if (-1 == clientID)
-				continue;
-			CObjectMgr::GetInstance()->GetClient(clientID)->Disconnect();
-		}
-
-		CGameMgr::GetInstance()->Reset(_id);
-
+        FinishMatch(_id, static_cast<bool>(CGameMgr::GetInstance()->IsGameOver(_id)));
 		Resource::m_overExPool.push(_overEx);
 	}
+
+    void CNetworkMgr::MatchMemberLeft(int _id, int _bytes, OverlapEx* _overEx)
+    {
+        auto& match = CMatchMgr::GetInstance()->GetMatch(_id);
+        const auto presence = CObjectMgr::GetInstance()->Presence(_id);
+        if (!presence.m_closing && match.RequiresAbort(presence.m_participants, presence.m_disconnected))
+        {
+            FinishMatch(_id, std::nullopt);
+        }
+        else if (presence.m_closing)
+        {
+            ReleaseClosedMatch(_id);
+        }
+
+        Resource::m_overExPool.push(_overEx);
+    }
+
+    void CNetworkMgr::FinishMatch(int _match, std::optional<bool> _heroWon)
+    {
+        auto& match = CMatchMgr::GetInstance()->GetMatch(_match);
+        if (!match.StartClosing())
+            return;
+
+        constexpr uint64_t CloseGraceMs = 3000;
+        const auto objects = CObjectMgr::GetInstance();
+        objects->BeginMatchClose(_match, GetTickCount64() + CloseGraceMs);
+        const auto presence = objects->Presence(_match);
+        const auto lobbyPort = presence.m_lobby ? presence.m_lobby : LOBBY_PORT;
+        for (int i = 0; i < MAX_PLAYER; ++i)
+        {
+            if (presence.m_clients[i] < 0 || (presence.m_disconnected & (1 << i)))
+                continue;
+
+            const bool won = _heroWon && (i == MAX_PLAYER - 1 ? !*_heroWon : *_heroWon);
+            objects->GetClient(presence.m_clients[i])->GetPacketSender()->SendMatchEndPacket(won, lobbyPort);
+        }
+
+        ReleaseClosedMatch(_match);
+    }
+
+    void CNetworkMgr::ReleaseClosedMatch(int _match)
+    {
+        const auto objects = CObjectMgr::GetInstance();
+        const auto presence = objects->Presence(_match);
+        if (!presence.m_closing || presence.m_admitted != presence.m_disconnected)
+            return;
+
+        if (presence.m_complete)
+        {
+            CGameMgr::GetInstance()->Reset(_match);
+            objects->ResetNpcs(_match);
+        }
+
+        m_skillTimers[_match].reset();
+        CMatchMgr::GetInstance()->GetMatch(_match).ResetAdmission();
+        objects->ReleaseMatch(_match);
+    }
 
 	void CNetworkMgr::HealthManaChange(int _id, int _bytes, OverlapEx* _overEx)
 	{
@@ -438,7 +611,10 @@ namespace wod_server {
 
     void CNetworkMgr::PrepareStop()
     {
-        m_stopping = true;
+        {
+            std::lock_guard lock(m_acceptMutex);
+            m_stopping = true;
+        }
         if (m_peers)
             m_peers->Stop();
     }
@@ -525,8 +701,13 @@ namespace wod_server {
         spawnGroup(MAX_MINION+3,6);
 	}
 
-	void CNetworkMgr::RegisterSkillEvent(const SKILL_EVENT& _ev)
-	{
-		m_skillTimer->PushEvent(_ev);
-	}
+    void CNetworkMgr::RegisterSkillEvent(int _match, const SKILL_EVENT& _event)
+    {
+        // 현재 스킬 타이머의 실행 여부는 유지한다. 큐의 수명은 경기 슬롯이 소유한다.
+        auto& timer = m_skillTimers[_match];
+        if (!timer)
+            timer = std::make_unique<CSkillTimer>();
+
+        timer->PushEvent(_event);
+    }
 }

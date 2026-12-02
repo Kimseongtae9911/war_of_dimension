@@ -29,6 +29,8 @@ namespace wod_server {
 
 		void SetMatchId(int _id) { m_matchID = _id; }
 		int GetMatchId() const { return m_matchID; }
+        uint64_t GetMatchGeneration() const { return m_matchGeneration; }
+        void SetMatchGeneration(uint64_t _generation) { m_matchGeneration = _generation; }
 
 		void SetName(std::string _name) { m_name = _name; }
 		const std::string& GetName() const { return m_name; }
@@ -128,6 +130,7 @@ namespace wod_server {
 		std::string m_name;
 
 		int m_matchID = -1;
+        uint64_t m_matchGeneration = 0;
 
 		bool m_jump = false;
 		int m_jumpNum = 0;

@@ -17,7 +17,7 @@ namespace wod_server {
 
     void SwordManHellBladeHandler::Handle()
     {
-        CNetworkMgr::GetInstance()->RegisterSkillEvent(SKILL_EVENT(m_client->GetID(), SkillUseTime(), m_type, {}, SkillDamage(), 0, {}));
+        CNetworkMgr::GetInstance()->RegisterSkillEvent(m_client->GetMatchNum(), SKILL_EVENT(m_client->GetID(), SkillUseTime(), m_type, {}, SkillDamage(), 0, {}));
     }
 
 }

@@ -43,6 +43,7 @@ namespace wod_server {
 		void Reset() {
 			m_readyTime = 120.0f;
 			m_gameTime = 0.f;
+			m_lastTime = {};
 			m_nexusAttackPossible = false;
 			m_teleport = false;
 			m_fence = true;

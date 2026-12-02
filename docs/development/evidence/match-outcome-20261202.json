@@ -1,0 +1,33 @@
+{
+  "ok": true,
+  "cases": [
+    {
+      "case": "hero-wins",
+      "clients_returned": 4,
+      "slot_reused": 0,
+      "tokens": [
+        20,
+        20,
+        20,
+        10
+      ],
+      "reward_transmissions": 2,
+      "receipts": 1,
+      "ack_recovery_ms": 1092.9
+    },
+    {
+      "case": "boss-wins",
+      "clients_returned": 4,
+      "slot_reused": 0,
+      "tokens": [
+        10,
+        10,
+        10,
+        20
+      ],
+      "reward_transmissions": 2,
+      "receipts": 1,
+      "ack_recovery_ms": 984.8
+    }
+  ]
+}

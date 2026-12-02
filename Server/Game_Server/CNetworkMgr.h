@@ -23,6 +23,8 @@ namespace wod_server {
 		int m_changeMaxMp;
         uint64_t m_sessionGeneration = 0;
         bool m_checkSessionGeneration = false;
+        int m_match = -1;
+        uint64_t m_matchGeneration = 0;
 		constexpr bool operator < (const TIMER_EVENT& _l) const
 		{
 			return (m_wakeUpTime > _l.m_wakeUpTime);
@@ -37,6 +39,7 @@ namespace wod_server {
 
 		void IOCPFunc();
         void PrepareStop();
+        void AbortClientConnection(CClient& _client);
         bool WorkerFailed() const { return m_workerFailed.load(); }
         bool IsStopping() const { return m_stopping.load(); }
 		void TimerFunc();
@@ -45,7 +48,7 @@ namespace wod_server {
 		const HANDLE& GetHandle() const { return m_handle->GetHandle(); }
 
 		void RegisterTimerEvent(const TIMER_EVENT& _ev);
-		void RegisterSkillEvent(const SKILL_EVENT& _ev);
+		void RegisterSkillEvent(int _match, const SKILL_EVENT& _event);
 
 		void InitializeMonster(int _matchNum);
 
@@ -53,6 +56,8 @@ namespace wod_server {
 
 	private:
 		void ProcessTimerEvent(const TIMER_EVENT& _ev);
+        void StartAcceptLocked();
+        void RecycleAcceptSocket(int _id, bool _replace);
 		//IOCP Func
 		void Accept(int _id, int _bytes, OverlapEx* _over_ex);
 		void Recv(int _id, int _bytes, OverlapEx* _over_ex);
@@ -65,6 +70,9 @@ namespace wod_server {
 		void MonsterHeal(int _id, int _bytes, OverlapEx* _overEx);
 		void NpcActive(int _id, int _bytes, OverlapEx* _overEx);
 		void MatchFinish(int _id, int _bytes, OverlapEx* _overEx);
+        void MatchMemberLeft(int _id, int _bytes, OverlapEx* _overEx);
+        void FinishMatch(int _match, std::optional<bool> _heroWon);
+        void ReleaseClosedMatch(int _match);
 		void HealthManaChange(int _id, int _bytes, OverlapEx* _overEx);
 
         bool PeerMessage(const wod::core::PeerConnection& _peer, wod::peer::Type _type, std::span<const char> _body);
@@ -83,12 +91,17 @@ namespace wod_server {
         wod::core::PeerRewardQueue m_rewards;
         uint64_t m_nextRewardCheck = 0;
 
-		std::atomic<int> m_clientID;
-		std::atomic<int> m_clientnum;
+        std::mutex m_acceptMutex;
+        std::array<std::shared_ptr<Session>, MAX_SOCKET> m_acceptSockets;
+        std::queue<int> m_freeAccept;
+        std::queue<int> m_replaceAccept;
+        std::array<bool, MAX_SOCKET> m_abortingAccept{};
+        size_t m_abortingCount = 0;
+        int m_pendingAccept = -1;
 
 		std::unordered_map<OP_TYPE, std::function<void(int, int, OverlapEx*)>> m_iocpfunc;
 
-		CSkillTimer* m_skillTimer = nullptr;
+        std::array<std::unique_ptr<CSkillTimer>, MAX_MATCH> m_skillTimers;
 		concurrency::concurrent_priority_queue<TIMER_EVENT> m_timerQueue;
 	};
 }

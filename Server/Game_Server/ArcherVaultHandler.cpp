@@ -15,7 +15,7 @@ namespace wod_server {
 
     void ArcherVaultHandler::Handle()
     {
-        network::GetInstance()->RegisterSkillEvent(SKILL_EVENT(m_client->GetID(), SkillUseTime(), m_type, SkillStartPos(), static_cast<int>(m_client->GetStatus()->GetStat().m_strength * 0.7f), 0, SkillUseTime()));
+        network::GetInstance()->RegisterSkillEvent(m_client->GetMatchNum(), SKILL_EVENT(m_client->GetID(), SkillUseTime(), m_type, SkillStartPos(), static_cast<int>(m_client->GetStatus()->GetStat().m_strength * 0.7f), 0, SkillUseTime()));
     }
 
 }

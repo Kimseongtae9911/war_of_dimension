@@ -65,7 +65,7 @@ namespace wod_server {
 					hero->Damage(static_cast<int>(client->GetStatus()->GetStat().m_strength * m_skillCsv->m_strengthRatio), m_critical, DAMAGE_TYPE::STRENGTH, client->GetID());
 					hero->GetStatus()->m_skillBuff = SKILL_BUFF::STUN;
 					auto stunTime = m_skillCsv->m_debuffInfo[EDebuffType::Stun].m_debuffDuration;
-					network::GetInstance()->RegisterSkillEvent(SKILL_EVENT(hero->GetID(), TimeUtil::PassedTimeMSec(stunTime), EPlayerSkill::Stun, {}, 0, 0, {}));
+					network::GetInstance()->RegisterSkillEvent(m_matchNum, SKILL_EVENT(hero->GetID(), TimeUtil::PassedTimeMSec(stunTime), EPlayerSkill::Stun, {}, 0, 0, {}));
 					m_collideObjects.insert(clientIDs[i]);
 
 					for (int id : CMatchMgr::GetInstance()->GetMatchPlayers(m_matchNum)) {

@@ -14,9 +14,18 @@
     <LocalDebuggerWorkingDirectory>$(MSBuildProjectDirectory)</LocalDebuggerWorkingDirectory>
     <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Game_Server' And '$(WodMatchOutcomeFixture)' == 'true'">
+    <OutDir>$(WodRepositoryRoot)artifacts\match-outcome-fixture\$(Configuration)\bin\</OutDir>
+    <IntDir>$(WodRepositoryRoot)artifacts\match-outcome-fixture\$(Configuration)\obj\</IntDir>
+  </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(WodCoreProject)' == 'true'">
     <ClCompile>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(MSBuildProjectName)' == 'Game_Server' And '$(WodMatchOutcomeFixture)' == 'true'">
+    <ClCompile>
+      <PreprocessorDefinitions>WOD_MATCH_OUTCOME_FIXTURE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
   </ItemDefinitionGroup>
 </Project>

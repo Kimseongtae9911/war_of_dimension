@@ -56,7 +56,18 @@ using wod::core::NetworkRuntime;
 using wod::core::LogPrinter;
 using IJobQueue = wod::core::JobQueue;
 using JobQueue = wod::core::JobQueue;
-using OverlapEx = wod::core::TaggedIoContext<OP_TYPE>;
+struct OverlapEx final : wod::core::TaggedIoContext<OP_TYPE>
+{
+    int m_match = -1;
+    uint64_t m_matchGeneration = 0;
+
+    void Reset()
+    {
+        TaggedIoContext::Reset();
+        m_match = -1;
+        m_matchGeneration = 0;
+    }
+};
 
 class Session;
 using CSessionPool = wod::core::SessionPool<Session>;

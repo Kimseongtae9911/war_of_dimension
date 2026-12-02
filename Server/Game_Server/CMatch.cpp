@@ -61,6 +61,9 @@ namespace wod_server {
 
 	void CMatch::LoadingUpdate(int _matchNum)
 	{
+		if (m_sceneType != ESceneType::LoadingScene)
+			return;
+
 		Update();
 
 		if (!IsLoadComplete()) {
@@ -155,11 +158,15 @@ namespace wod_server {
 
 		CGameMgr::GetInstance()->SetLastTime(_matchNum);
 		network::GetInstance()->InitializeMonster(_matchNum);
+		m_sceneType = ESceneType::GameScene;
 		network::GetInstance()->RegisterTimerEvent({ _matchNum, TimeUtil::CurTime(), EVENT_TYPE::EV_MATCH_UPDATE, -1 });
 	}
 
 	void CMatch::ConnectUpdate(int _matchNum)
 	{
+		if (m_sceneType != ESceneType::Connecting)
+			return;
+
 		Update();
 
 		// 모든 클라인언트 로딩 완료 체크
@@ -180,6 +187,7 @@ namespace wod_server {
 			}
 
 			m_updateTime = TimeUtil::CurTime();
+			m_sceneType = ESceneType::ReadyScene;
 			network::GetInstance()->RegisterTimerEvent(TIMER_EVENT(_matchNum, TimeUtil::CurTime(), EVENT_TYPE::EV_READY_UPDATE, -1));
 
 			return;
@@ -192,6 +200,7 @@ namespace wod_server {
 	{
 		_client->SetName(_packet->name);
 		_client->SetMatchNum(_data.m_matchNum);
+		_client->SetMatchGeneration(_data.m_generation);
 		RegisterClient(_data.m_id, _client->GetID());
 		_client->SetMatchId(_data.m_id);
 		_client->SetModelCustomize(_data.m_model);
@@ -205,6 +214,9 @@ namespace wod_server {
 
 	void CMatch::ReadyUpdate(int _matchNum)
 	{
+		if (m_sceneType != ESceneType::ReadyScene)
+			return;
+
 		auto curTime = TimeUtil::CurTime();
 		auto elapsedTime = std::chrono::duration_cast<std::chrono::microseconds>(curTime - m_updateTime).count() * 0.000001f;
 		m_readyTime -= elapsedTime;
@@ -286,11 +298,35 @@ namespace wod_server {
 
 	void CMatch::InGameUpdate(int _matchNum)
 	{
+		if (m_sceneType != ESceneType::GameScene)
+			return;
+
+#if defined(WOD_MATCH_OUTCOME_FIXTURE) && defined(LOCAL_TEST) && !defined(WITH_DATABASE)
+        // 테스트 전용 빌드는 실제 피해 판정에서 시작해 통합 경로의 결과를 결정한다.
+        auto* game = CGameMgr::GetInstance();
+        if (game->IsGameOver(_matchNum) < 0 && game->GetGameTime(_matchNum) >= 2.f &&
+            std::ranges::all_of(m_clientid, [](int _id) { return _id >= 0; }))
+        {
+            wchar_t outcome[2]{};
+            if (GetEnvironmentVariableW(L"WOD_MATCH_OUTCOME_FIXTURE", outcome, 2) == 1)
+            {
+                if (outcome[0] == L'H')
+                    CObjectMgr::GetInstance()->GetClient(m_clientid[3])->Damage(10000, 0, DAMAGE_TYPE::MAGIC, m_clientid[0]);
+                else if (outcome[0] == L'B')
+                {
+                    game->SetNexusAttackPossible(_matchNum, true);
+                    game->GetNexus(_matchNum)->Damage(10000);
+                }
+            }
+        }
+#endif
+
 		// id == match number
 		if (-1 == CGameMgr::GetInstance()->IsGameOver(_matchNum)) {
 			CNetworkMgr::GetInstance()->RegisterTimerEvent({ _matchNum, TimeUtil::NextFrameTime(), EVENT_TYPE::EV_MATCH_UPDATE, -1 });
 		}
 		else {
+			m_sceneType = ESceneType::ResultScene;
 			CNetworkMgr::GetInstance()->RegisterTimerEvent({ _matchNum, std::chrono::system_clock::now() + std::chrono::seconds(10), EVENT_TYPE::EV_MATCH_FINISH, -1 });
 			PublishTelemetry(_matchNum, TimeUtil::CurTime(), true);
 
@@ -357,7 +393,7 @@ namespace wod_server {
                     if (clientID == -1)
                         continue;
 
-                    auto& client = CObjectMgr::GetInstance()->GetClient(clientID);
+                    const auto client = CObjectMgr::GetInstance()->GetClient(clientID);
                     client->SetGold(client->GetGold() + 1);
                     client->GetPacketSender()->SendGoldPacket(client->GetMatchId(), client->GetGold());
                 }
@@ -458,8 +494,53 @@ namespace wod_server {
 
     void CMatch::ResetAdmission()
     {
+        ++m_generation;
         m_clientid.fill(-1);
+        m_clientReady.fill(false);
+        m_clientLoading.fill(false);
+        m_sceneType = ESceneType::Connecting;
+        m_readyTime = 120.f;
+        m_updateTime = {};
+        m_lastGoldUpdateTime = {};
+        m_lastPlayerHeal = {};
+        m_lastMinionRespawn = {};
+        m_lastObservation = 0;
+        for (auto& spawn : m_minionSpawns)
+            spawn = 0;
+
         m_jobQueue.Clear();
+    }
+
+    bool CMatch::RequiresAbort(uint8_t _participants, uint8_t _disconnected) const
+    {
+        if (!AllowsGameplay() || !_disconnected)
+            return false;
+
+        constexpr uint8_t Heroes = 7;
+        constexpr uint8_t Boss = 8;
+
+        return m_sceneType != ESceneType::GameScene || _participants != (Heroes | Boss) ||
+            (_disconnected & Boss) || (_disconnected & Heroes) == Heroes;
+    }
+
+    bool CMatch::StartSolo()
+    {
+        if (m_sceneType != ESceneType::Connecting)
+            return false;
+
+        m_sceneType = ESceneType::GameScene;
+
+        return true;
+    }
+
+    bool CMatch::StartClosing()
+    {
+        if (m_sceneType == ESceneType::Closing)
+            return false;
+
+        m_sceneType = ESceneType::Closing;
+
+        return true;
     }
 
 }

@@ -12,7 +12,6 @@ namespace wod_server {
 	bool CPacketMgr::Initialize()
 	{
 		m_packetfunc.insert({ CS_MOVE ,[this](BASE_PACKET* _p, std::shared_ptr<CClient> _c) {MovePacket(_p, _c); } });
-		m_packetfunc.insert({ CS_LOGIN, [this](BASE_PACKET* _p, std::shared_ptr<CClient> _c) {LoginPacket(_p, _c); } });
 		m_packetfunc.insert({ CS_ROTATE, [this](BASE_PACKET* _p, std::shared_ptr<CClient> _c) {RotatePacket(_p, _c); } });
 		m_packetfunc.insert({ CS_SKILL, [this](BASE_PACKET* _p, std::shared_ptr<CClient> _c) {SkillPacket(_p, _c); } });
 		m_packetfunc.insert({ CS_SKILL_SELECT, [this](BASE_PACKET* _p, std::shared_ptr<CClient> _c) {SkillSelectPacket(_p, _c); } });
@@ -54,28 +53,6 @@ namespace wod_server {
 		else {
 			LogPrinter::PrintMsg(static_cast<int>(_packet->type) + ": Undefined Packet");
 		}
-	}
-
-	void CPacketMgr::LoginPacket(BASE_PACKET* _packet, std::shared_ptr<CClient> _client)
-	{
-		CS_LOGIN_PACKET* p = reinterpret_cast<CS_LOGIN_PACKET*>(_packet);
-
-        if (_client->GetMatchId() >= 0)
-            return;
-
-		if (!std::memchr(p->name, 0, NAME_SIZE)) {
-			_client->Disconnect();
-			return;
-		}
-
-		const auto data = CObjectMgr::GetInstance()->Admit(p->name, _client->GetID());
-        if (data.m_matchNum < 0 || data.m_matchNum >= MAX_MATCH || data.m_id < 0 || data.m_id >= MAX_PLAYER) {
-            _client->Disconnect(); return;
-        }
-		_client->SetMatchNum(data.m_matchNum);
-
-		auto& match = CMatchMgr::GetInstance()->GetMatch(data.m_matchNum);
-		match.ClientConnect(p, data, _client);
 	}
 
 	void CPacketMgr::SkillSelectPacket(BASE_PACKET* _packet, std::shared_ptr<CClient> _client)
@@ -442,7 +419,7 @@ namespace wod_server {
 
 		int matchNum = _client->GetMatchNum();
 		auto& match = CMatchMgr::GetInstance()->GetMatch(matchNum);
-		match.RegisterClient(0, _client->GetID());
+		match.RegisterClient(_client->GetMatchId(), _client->GetID());
 
 		/*client->SetState(CL_STATE::ST_INGAME);
 
@@ -506,7 +483,10 @@ namespace wod_server {
 
 		int matchNum = _client->GetMatchNum();
 		auto& match = CMatchMgr::GetInstance()->GetMatch(matchNum);
-		match.RegisterClient(0, _client->GetID());
+        if (!match.StartSolo())
+            return;
+
+		match.RegisterClient(_client->GetMatchId(), _client->GetID());
 
 		_client->SetState(CL_STATE::ST_INGAME);
 
@@ -522,7 +502,7 @@ namespace wod_server {
 		}
 		_client->GetPacketSender()->SendPlayerStatChangePacket(_client->GetMatchId(), _client->GetStatus()->GetStat());
 #ifdef WITH_DATABASE
-		client->GetPacketSender()->SendModelCustomizePacket(client->GetMatchId(), ModelCustomize(0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+		_client->GetPacketSender()->SendModelCustomizePacket(_client->GetMatchId(), ModelCustomize(0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
 			0, -1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0));
 #else
 		_client->GetPacketSender()->SendModelCustomizePacket(_client->GetMatchId(), ModelCustomize(0, 1, 0, 0, 1, 1, 3, 1, 0, 1, 0, 0, 1, 1, 1,
@@ -554,11 +534,7 @@ namespace wod_server {
 		CGameMgr::GetInstance()->SetLastTime(matchNum);
 		network::GetInstance()->RegisterTimerEvent({ matchNum, TimeUtil::CurTime(), EVENT_TYPE::EV_MATCH_UPDATE, -1 });
 
-		if (!m_testOnce) {
-			m_testOnce = true;
-			auto respawnTime = NpcCsvMgr::GetInstance()->GetNpcCsv(ENpcType::Minion)->RespawnTime;
-			network::GetInstance()->InitializeMonster(matchNum);
-		}
+        network::GetInstance()->InitializeMonster(matchNum);
 	}
 
 	void CPacketMgr::DummyClientPacket(BASE_PACKET* _packet, std::shared_ptr<CClient> _client)

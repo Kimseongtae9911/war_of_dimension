@@ -14,7 +14,7 @@ namespace wod_server {
 
         auto skillCsv = SkillCsvMgr::GetInstance()->GetSkillCsv(EPlayerSkill::WizardReflect);
 
-        network::GetInstance()->RegisterSkillEvent(SKILL_EVENT(m_client->GetID(), TimeUtil::PassedTimeMSec(skillCsv->m_buffInfo[EBuffType::Reflect].m_buffDuration), EPlayerSkill::WizardReflect, {}, 0, 0, {}));
+        network::GetInstance()->RegisterSkillEvent(m_client->GetMatchNum(), SKILL_EVENT(m_client->GetID(), TimeUtil::PassedTimeMSec(skillCsv->m_buffInfo[EBuffType::Reflect].m_buffDuration), EPlayerSkill::WizardReflect, {}, 0, 0, {}));
     }
 
 }

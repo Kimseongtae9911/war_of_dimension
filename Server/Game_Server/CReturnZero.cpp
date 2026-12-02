@@ -52,7 +52,7 @@ namespace wod_server {
 			std::shared_ptr<CClient> client = CObjectMgr::GetInstance()->GetClient(clientIDs[i]);
 			if (client->GetBoundingBox().Intersects(m_boundingBox)) {
 				client->Damage(m_power, m_critical, DAMAGE_TYPE::MAGIC, m_clientID);
-				network::GetInstance()->RegisterSkillEvent(SKILL_EVENT(client->GetID(), TimeUtil::CurTime(), EPlayerSkill::MemoryLeak, {}, static_cast<int>(m_power * m_memoryLeak.m_debuffValue), 0, {}, m_clientID));
+				network::GetInstance()->RegisterSkillEvent(m_matchNum, SKILL_EVENT(client->GetID(), TimeUtil::CurTime(), EPlayerSkill::MemoryLeak, {}, static_cast<int>(m_power * m_memoryLeak.m_debuffValue), 0, {}, m_clientID));
 				m_collideIDs.insert(clientIDs[i]);
 			}
 		}

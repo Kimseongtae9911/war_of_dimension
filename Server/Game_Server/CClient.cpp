@@ -272,7 +272,38 @@ namespace wod_server {
     bool CClient::DispatchFrame(Frame _frame, const SessionRef& _session, uint64_t _generation)
     {
         auto *packet = reinterpret_cast<BASE_PACKET *>(_frame.data());
-        if (packet->type == CS_LOGIN || packet->type == CS_RTT || packet->type == CS_TEST_INGAME || packet->type == CS_TEST_INGAME2)
+        if (packet->type == CS_LOGIN)
+        {
+            if (GetMatchId() >= 0)
+                return true;
+
+            auto* login = reinterpret_cast<CS_LOGIN_PACKET*>(packet);
+            if (!std::memchr(login->name, 0, NAME_SIZE))
+                return false;
+
+            const auto objects = CObjectMgr::GetInstance();
+            const auto expected = objects->GetUserData(login->name);
+            if (expected.m_matchNum < 0)
+                return false;
+
+            auto& match = CMatchMgr::GetInstance()->GetMatch(expected.m_matchNum);
+            bool admitted = false;
+            match.WithGeneration(expected.m_generation, [&] {
+                _session->WithGeneration(_generation, [&] {
+                    const auto data = objects->Admit(login->name, GetID(), expected);
+                    if (data.m_matchNum < 0)
+                        return;
+
+                    match.ClientConnect(login, data, shared_from_this());
+                    wod::core::JobMetrics::Packet();
+                    admitted = true;
+                });
+            });
+
+            return admitted;
+        }
+
+        if (packet->type == CS_RTT)
         {
             _session->WithGeneration(_generation, [&] {
                 CPacketMgr::GetInstance()->Packet_Exec(packet, shared_from_this());
@@ -284,7 +315,21 @@ namespace wod_server {
                 return false;
 
             auto& match = CMatchMgr::GetInstance()->GetMatch(m_matchNum);
-            match.PushJob([client = shared_from_this(), session = _session, generation = _generation, frame = std::move(_frame), pending = wod::core::JobMetrics::TrackPacket()]() mutable {
+            if (packet->type == CS_TEST_INGAME || packet->type == CS_TEST_INGAME2)
+            {
+                match.WithGeneration(m_matchGeneration, [&] {
+                    _session->WithGeneration(_generation, [&] {
+                        CPacketMgr::GetInstance()->Packet_Exec(packet, shared_from_this());
+                    });
+                });
+
+                return true;
+            }
+
+            match.PushJob([client = shared_from_this(), session = _session, generation = _generation, epoch = m_matchGeneration, &match, frame = std::move(_frame), pending = wod::core::JobMetrics::TrackPacket()]() mutable {
+                if (match.Generation() != epoch || !match.AllowsGameplay())
+                    return;
+
                 if (pending)
                     pending->Start();
 

@@ -17,6 +17,6 @@ namespace wod_server {
 
     void SwordManProtectedAreaHandler::Handle()
     {
-        network::GetInstance()->RegisterSkillEvent(SKILL_EVENT(m_client->GetID(), SkillUseTime(), m_type, SkillStartPos(), static_cast<int>(m_client->GetStatus()->GetStat().m_armor * m_armorRatio), 0, {}));
+        network::GetInstance()->RegisterSkillEvent(m_client->GetMatchNum(), SKILL_EVENT(m_client->GetID(), SkillUseTime(), m_type, SkillStartPos(), static_cast<int>(m_client->GetStatus()->GetStat().m_armor * m_armorRatio), 0, {}));
     }
 }

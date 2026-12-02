@@ -1,0 +1,64 @@
+{
+  "ok": true,
+  "cases": [
+    {
+      "case": "game-starts-without-lobby",
+      "new_game_outbox_created": false
+    },
+    {
+      "case": "queue-remains-available-with-no-ready-game"
+    },
+    {
+      "case": "lost-roster-ack-reconnect-is-idempotent",
+      "recovery_ms": 127.0
+    },
+    {
+      "case": "cancel-before-roster-ack"
+    },
+    {
+      "case": "unused-slot-reused",
+      "reservations": 251
+    },
+    {
+      "case": "partial-admission-slot-reuse",
+      "slot": 1,
+      "disconnect_cycles": 251,
+      "remaining_clients_closed": 1,
+      "expiry_cases": 1,
+      "next_match_loaded": 4,
+      "disconnect_cycles_ms": 4614.0
+    },
+    {
+      "case": "fully-admitted-slot-reuse",
+      "slot": 1,
+      "fully_admitted_cycles": 251,
+      "active_survivors_notified": 2,
+      "forced_close_ms": 3034.7,
+      "fully_admitted_cycles_ms": 6170.6,
+      "new_generation_ready_ms": 1023.5
+    },
+    {
+      "case": "accept-socket-and-client-id-reuse",
+      "connections": 2100,
+      "fresh_roster_admitted": 4,
+      "elapsed_ms": 1905.0
+    },
+    {
+      "case": "two-lobbies-two-games",
+      "links": 4
+    },
+    {
+      "case": "legacy-reward-restart-and-ack-loss",
+      "receipts": 1,
+      "replayed_acks": 4
+    },
+    {
+      "case": "reward-backlog-does-not-starve-other-lobby",
+      "blocked_rewards": 32
+    },
+    {
+      "case": "new-match-routed-to-remaining-game",
+      "players": 4
+    }
+  ]
+}
