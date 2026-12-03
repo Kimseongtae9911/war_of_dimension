@@ -944,7 +944,9 @@ void NetworkManager::MatchQueuePacket(int id, BASE_PACKET* packet)
         return;
 
     auto pending = response->waiting ? MatchQueueState::Requesting : MatchQueueState::Cancelling;
-    m_matchQueueState.compare_exchange_strong(pending, response->waiting ? MatchQueueState::Waiting : MatchQueueState::Idle);
+    if (!m_matchQueueState.compare_exchange_strong(pending, response->waiting ? MatchQueueState::Waiting : MatchQueueState::Idle) &&
+        !response->waiting && pending == MatchQueueState::Requesting)
+        m_matchQueueState.compare_exchange_strong(pending, MatchQueueState::Idle);
 }
 
 void NetworkManager::MatchEndPacket(int id, BASE_PACKET* packet)

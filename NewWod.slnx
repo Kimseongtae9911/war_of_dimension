@@ -36,6 +36,7 @@
     <File Path="tools/server_lab/tests/integration.py" />
   </Folder>
   <Folder Name="/Servers/">
+    <Project Path="Server/Match_Server/Match_Server.vcxproj" Id="e334fe27-78ab-4ea0-9e26-cb8ab39cc5e2" />
     <Project Path="Server/ServerCore/ServerCore.vcxproj" Id="9f0e573d-6ee7-4658-ab7f-a17057b0d76d" />
     <Project Path="Server/ServerCore/tests/ServerCore.Tests.vcxproj" Id="83b27745-994d-4ca8-86c7-bb06c00e503c" />
     <Project Path="Server/Game_Server/Game_Server.vcxproj" Id="f0157282-10fd-41eb-a7fb-00cfb0684521" />

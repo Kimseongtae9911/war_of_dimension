@@ -1,6 +1,7 @@
 #pragma once
 
 #include <list>
+#include <set>
 #include <map>
 #include <span>
 #include <unordered_map>
@@ -22,9 +23,40 @@ class CMatchMgr : public TSingleton<CMatchMgr>
     void PeerState(const wod::core::PeerConnection& _peer, const std::optional<wod::peer::Status>& _status);
     void PeerAck(const wod::core::PeerConnection& _peer, const wod::peer::RosterAck& _ack);
     void RetryTransfers();
+    void RelayRequest(CClient* _client, unsigned char _role, bool _join, bool _reply);
+    void QueueReply(const wod::core::PeerConnection& _peer, const wod::peer::QueueResult& _result);
+    void Assigned(const wod::core::PeerConnection& _peer, const wod::peer::Assignment& _assignment);
+    void MatcherState(const wod::core::PeerConnection& _peer, const std::optional<wod::peer::Status>& _status);
     bool NeedsRetry() const { return m_needsRetry.load(); }
 
   private:
+    struct Relay
+    {
+        wod::peer::QueueRequest m_request{};
+        int m_socket = -1;
+        bool m_reply = false;
+        wod::peer::Id m_delivered{};
+        uint64_t m_nextSend = 0;
+    };
+
+    struct Command
+    {
+        unsigned char m_role;
+        bool m_join;
+        bool m_reply;
+    };
+
+    std::unordered_map<int, std::deque<Command>> m_commands;
+    void DrainRequests(CClient* _client);
+    void SendRequest(Relay& _relay);
+    void FinishReplay();
+    bool m_replaying = false;
+    CClient* CurrentClient(const Relay& _relay) const;
+    std::map<wod::peer::Id, Relay> m_relays;
+    std::unordered_map<int, wod::peer::Id> m_bySocket;
+    std::optional<wod::core::PeerConnection> m_matchPeer;
+    std::set<wod::peer::Id> m_pending;
+
     struct Entry
     {
         int m_id;

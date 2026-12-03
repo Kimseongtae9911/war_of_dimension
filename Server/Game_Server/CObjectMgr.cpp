@@ -93,7 +93,7 @@ namespace wod_server {
 		return true;
 	}
 
-    RosterAck CObjectMgr::RegisterRoster(uint16_t _lobby, const PublicEndpoint& _returnTo, const Roster& _roster)
+    RosterAck CObjectMgr::RegisterRoster(uint16_t _lobby, const PublicEndpoint& _returnTo, const Roster& _roster, const std::array<Origin, 4>* _origins)
     {
         std::unique_lock lock(m_namelock);
         const auto now = GetTickCount64();
@@ -112,7 +112,7 @@ namespace wod_server {
 
             const auto& ack = previous->second.m_ack;
             if (ack.status == RosterStatus::Registered &&
-                std::memcmp(&m_reservations[ack.slot].m_roster, &_roster, sizeof(Roster)) != 0)
+                (std::memcmp(&m_reservations[ack.slot].m_roster, &_roster, sizeof(Roster)) != 0 || (_origins && m_reservations[ack.slot].m_origins != *_origins)))
                 return rejected;
 
             return ack;
@@ -186,9 +186,78 @@ namespace wod_server {
             throw;
         }
 
-        *slot = Reservation{_roster, _lobby, _returnTo, admitDeadline};
+        slot->m_roster = _roster;
+        slot->m_admitDeadline = admitDeadline;
+        slot->m_lobby = _origins ? _origins->front().lobby : _lobby;
+        slot->m_returnTo.fill(_returnTo);
+        if (_origins)
+        {
+            slot->m_origins = *_origins;
+            for (size_t i = 0; i < slot->m_origins.size(); ++i)
+                slot->m_returnTo[i] = slot->m_origins[i].endpoint;
+        }
+
 
         return ack;
+    }
+
+    std::vector<GameRoster> CObjectMgr::ActiveRosters() const
+    {
+        std::shared_lock lock(m_namelock);
+        std::vector<GameRoster> active;
+        for (size_t i = 0; i < m_reservations.size(); ++i)
+        {
+            const auto& slot = m_reservations[i];
+            if (slot.m_roster.id && slot.m_origins.front().request)
+                active.push_back({{slot.m_roster, slot.m_origins}, static_cast<uint16_t>(i), static_cast<uint8_t>(slot.m_committed)});
+        }
+
+        return active;
+    }
+
+    std::optional<uint16_t> CObjectMgr::CommitRoster(const Id& _id)
+    {
+        std::unique_lock lock(m_namelock);
+        const auto found = m_rosterResults.find(_id);
+        if (found == m_rosterResults.end() || found->second.m_lobby != 0 || found->second.m_ack.status != RosterStatus::Registered)
+            return {};
+
+        const auto index = found->second.m_ack.slot;
+        auto& slot = m_reservations[index];
+        if (slot.m_closing || slot.m_roster.id != _id || (!slot.m_committed && GetTickCount64() >= slot.m_admitDeadline))
+            return {};
+
+        slot.m_committed = true;
+
+        return index;
+    }
+
+    void CObjectMgr::FreeReservation(Reservation& _slot)
+    {
+        if (_slot.m_origins.front().request)
+            m_pendingClosures.insert(_slot.m_roster.id);
+
+        _slot = {};
+    }
+
+    std::vector<Id> CObjectMgr::PendingClosures() const
+    {
+        std::shared_lock lock(m_namelock);
+
+        return {m_pendingClosures.begin(), m_pendingClosures.end()};
+    }
+
+    void CObjectMgr::AckClosure(const Id& _id)
+    {
+        std::unique_lock lock(m_namelock);
+        m_pendingClosures.erase(_id);
+    }
+
+    bool CObjectMgr::HasRoster(const Id& _id) const
+    {
+        std::shared_lock lock(m_namelock);
+
+        return std::ranges::any_of(m_reservations, [&](const auto& _slot) { return _slot.m_roster.id == _id && _slot.m_origins.front().request; });
     }
 
     void CObjectMgr::RemoveRosterNames(const Reservation& _slot)
@@ -230,11 +299,11 @@ namespace wod_server {
         if (result.m_ack.status == RosterStatus::Registered)
         {
             auto& slot = m_reservations[result.m_ack.slot];
-            if (slot.m_admitted)
+            if (slot.m_admitted || slot.m_committed)
                 return {_cancel.id, RosterStatus::Admitted, result.m_ack.slot};
 
             RemoveRosterNames(slot);
-            slot = {};
+            FreeReservation(slot);
         }
 
         result.m_ack = cancelled;
@@ -253,15 +322,18 @@ namespace wod_server {
         if (data.m_matchNum != _expected.m_matchNum || data.m_generation != _expected.m_generation)
             return {};
 
-        if ((m_requireAdmissionTickets || _ticket) && (!_ticket || _ticket != data.m_ticket))
+        if ((m_requireAdmissionTickets || data.m_ticket || _ticket) && (!_ticket || _ticket != data.m_ticket))
             return {};
 
         auto& slot = m_reservations[data.m_matchNum];
         const auto bit = static_cast<uint8_t>(1 << data.m_id);
-        if (!slot.m_roster.id || slot.m_closing || GetTickCount64() >= slot.m_admitDeadline || (slot.m_admitted & bit))
+        if (!slot.m_roster.id || slot.m_closing || (slot.m_origins.front().request && !slot.m_committed) || GetTickCount64() >= slot.m_admitDeadline || (slot.m_admitted & bit))
             return {};
 
         slot.m_admitted |= bit;
+        if (slot.m_origins[data.m_id].request)
+            LogPrinter::PrintMsg("Match admission id=" + wod::core::PeerIdText(slot.m_roster.id) + " slot=" + std::to_string(data.m_matchNum) + " seat=" + std::to_string(data.m_id) + " name=" + _name);
+
         slot.m_clients[data.m_id] = _client;
 
         return data;
@@ -344,7 +416,7 @@ namespace wod_server {
                 ReleaseClient(client);
         }
 
-        slot = {};
+        FreeReservation(slot);
     }
 
     void CObjectMgr::ReleaseClient(int _id)
@@ -368,7 +440,7 @@ namespace wod_server {
                 {
                     BeginClose(slot, now);
                     if (!slot.m_admitted)
-                        slot = {};
+                        FreeReservation(slot);
                 }
 
                 if (!slot.m_closing || slot.m_disconnectRequested || now < slot.m_forceCloseAt)

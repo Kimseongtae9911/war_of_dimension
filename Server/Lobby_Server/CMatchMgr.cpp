@@ -20,6 +20,12 @@ bool CMatchMgr::Initialize()
 bool CMatchMgr::Release()
 {
     m_waitingBySocket.clear();
+    m_relays.clear();
+    m_commands.clear();
+    m_pending.clear();
+    m_bySocket.clear();
+    m_matchPeer.reset();
+    m_replaying = false;
     for (auto& queue : m_waiting)
         queue.clear();
 
@@ -34,6 +40,24 @@ bool CMatchMgr::Release()
 
 void CMatchMgr::Cancel(int _id)
 {
+    m_commands.erase(_id);
+    if (const auto it = m_bySocket.find(_id); it != m_bySocket.end())
+    {
+        auto& relay = m_relays.at(it->second);
+        relay.m_socket = -1;
+        relay.m_request.join = 0;
+        ++relay.m_request.revision;
+        if (relay.m_delivered)
+        {
+            m_pending.erase(it->second);
+            m_relays.erase(it->second);
+        }
+        else
+            SendRequest(relay);
+
+        m_bySocket.erase(it);
+    }
+
     const auto indexed = m_waitingBySocket.find(_id);
     if (indexed == m_waitingBySocket.end())
         return;
@@ -121,7 +145,7 @@ const wod::core::PeerConnection* CMatchMgr::SelectGame() const
 
 void CMatchMgr::TryMakeMatch()
 {
-    if (!network::GetInstance()->AcceptsNewMatches())
+    if (!network::GetInstance()->LegacyMatch() || !network::GetInstance()->AcceptsNewMatches())
         return;
 
     while (m_waiting[0].size() >= 3 && !m_waiting[1].empty())
@@ -139,7 +163,7 @@ void CMatchMgr::TryMakeMatch()
 
 void CMatchMgr::TestHandoff(CClient* _client, int _slot)
 {
-    if (!network::GetInstance()->AcceptsNewMatches() || network::GetInstance()->RequiresAdmissionTickets())
+    if (!network::GetInstance()->LegacyMatch() || !network::GetInstance()->AcceptsNewMatches() || network::GetInstance()->RequiresAdmissionTickets())
         return;
 
     const auto* peer = SelectGame();
@@ -332,6 +356,191 @@ void CMatchMgr::PeerAck(const wod::core::PeerConnection& _peer, const RosterAck&
     TryMakeMatch();
 }
 
+CClient* CMatchMgr::CurrentClient(const Relay& _relay) const
+{
+    if (_relay.m_socket < 0)
+        return nullptr;
+
+    auto* client = CUserMgr::GetInstance()->GetClient(_relay.m_socket);
+    if (client->IsDisconnected() || client->GetPacketSender()->GetSession()->Generation() != _relay.m_request.generation || std::strncmp(client->GetName(), _relay.m_request.name, NAME_SIZE) != 0)
+        return nullptr;
+
+    return client;
+}
+
+void CMatchMgr::SendRequest(Relay& _relay)
+{
+    m_pending.insert(_relay.m_request.request);
+    m_needsRetry = true;
+    _relay.m_nextSend = GetTickCount64() + 400;
+    if (m_matchPeer)
+        network::GetInstance()->SendPeer(*m_matchPeer, Encode(_relay.m_request));
+}
+
+void CMatchMgr::RelayRequest(CClient* _client, unsigned char _role, bool _join, bool _reply)
+{
+    const int socket = _client->GetSocketID();
+    auto existing = m_bySocket.find(socket);
+    if (existing == m_bySocket.end())
+    {
+        if (!_join || !m_matchPeer || !network::GetInstance()->AcceptsNewMatches() || _role > 1 || _client->GetName()[0] == '\0')
+        {
+            if (_reply)
+                _client->GetPacketSender()->SendMatchQueuePacket(false);
+
+            return;
+        }
+
+        existing = m_bySocket.emplace(socket, wod::core::NewPeerId()).first;
+        auto& relay = m_relays[existing->second];
+        relay.m_socket = socket;
+        relay.m_request.request = existing->second;
+        relay.m_request.generation = _client->GetPacketSender()->GetSession()->Generation();
+        relay.m_request.model = _client->GetModelCustomize();
+        std::memcpy(relay.m_request.name, _client->GetName(), NAME_SIZE);
+    }
+
+    auto& relay = m_relays.at(existing->second);
+    if (relay.m_delivered)
+        return;
+
+    if (m_pending.contains(existing->second))
+    {
+        auto& commands = m_commands[socket];
+        if (commands.size() >= 256)
+        {
+            _client->GetPacketSender()->GetSession()->Disconnect();
+            return;
+        }
+
+        commands.push_back({_role, _join, _reply});
+        return;
+    }
+
+    relay.m_reply = _reply;
+    ++relay.m_request.revision;
+    relay.m_request.join = _join;
+    if (_join)
+        relay.m_request.role = _role;
+
+    SendRequest(relay);
+}
+
+void CMatchMgr::QueueReply(const wod::core::PeerConnection& _peer, const QueueResult& _result)
+{
+    auto it = m_relays.find(_result.request);
+    if (m_matchPeer != _peer || it == m_relays.end() || it->second.m_request.revision != _result.revision)
+        return;
+
+    auto& relay = it->second;
+    if (relay.m_delivered || !m_pending.erase(_result.request))
+        return;
+
+    relay.m_request.order = _result.order;
+    auto* client = CurrentClient(relay);
+    const bool reply = std::exchange(relay.m_reply, false);
+    if (client)
+    {
+        client->SetState(_result.waiting ? CL_STATE::ST_MATCHING : CL_STATE::ST_LOBBY);
+        if (reply)
+            client->GetPacketSender()->SendMatchQueuePacket(_result.waiting != 0);
+    }
+
+    if (!_result.waiting)
+    {
+        if (relay.m_socket >= 0)
+            m_bySocket.erase(relay.m_socket);
+
+        m_relays.erase(it);
+    }
+
+    if (client)
+        DrainRequests(client);
+}
+
+void CMatchMgr::DrainRequests(CClient* _client)
+{
+    const int socket = _client->GetSocketID();
+    const auto it = m_commands.find(socket);
+    if (it == m_commands.end())
+        return;
+
+    auto& commands = it->second;
+    while (!commands.empty())
+    {
+        const auto relay = m_bySocket.find(socket);
+        if (relay != m_bySocket.end() && m_pending.contains(relay->second))
+            break;
+
+        const auto command = commands.front();
+        commands.pop_front();
+        RelayRequest(_client, command.m_role, command.m_join, command.m_reply);
+    }
+
+    if (commands.empty())
+        m_commands.erase(it);
+}
+
+void CMatchMgr::Assigned(const wod::core::PeerConnection& _peer, const Assignment& _assignment)
+{
+    auto it = m_relays.find(_assignment.request);
+    if (m_matchPeer != _peer || it == m_relays.end())
+        return;
+
+    auto& relay = it->second;
+    auto* client = CurrentClient(relay);
+    if (!client || (relay.m_delivered && relay.m_delivered != _assignment.match))
+        return;
+
+    if (!relay.m_delivered)
+    {
+        relay.m_delivered = _assignment.match;
+        m_commands.erase(relay.m_socket);
+        m_pending.erase(_assignment.request);
+        client->SetState(CL_STATE::ST_INGAME);
+        CUserMgr::GetInstance()->QueueVisibilityUpdate(client);
+        client->GetPacketSender()->SendMatchPacket(_assignment.seat, _assignment.game, _assignment.ticket);
+    }
+
+    network::GetInstance()->SendPeer(_peer, Encode(AssignmentAck{_assignment.request, _assignment.match}));
+}
+
+void CMatchMgr::MatcherState(const wod::core::PeerConnection& _peer, const std::optional<Status>& _status)
+{
+    if (!_status || _status->state != ServiceState::Ready)
+    {
+        if (m_matchPeer == _peer)
+            m_matchPeer.reset();
+
+        return;
+    }
+
+    if (m_matchPeer)
+        return;
+
+    m_replaying = true;
+    m_matchPeer = _peer;
+    LogPrinter::PrintMsg("Peer ready match=" + std::to_string(_peer.m_instance));
+    for (auto& [id, relay] : m_relays)
+    {
+        if (!relay.m_delivered)
+            SendRequest(relay);
+    }
+
+    FinishReplay();
+    if (m_replaying)
+        m_needsRetry = true;
+}
+
+void CMatchMgr::FinishReplay()
+{
+    if (m_matchPeer && m_replaying && m_pending.empty())
+    {
+        if (network::GetInstance()->SendPeer(*m_matchPeer, Encode(LobbySynced{})))
+            m_replaying = false;
+    }
+}
+
 void CMatchMgr::RetryTransfers()
 {
     const auto now = GetTickCount64();
@@ -347,6 +556,14 @@ void CMatchMgr::RetryTransfers()
 
     std::erase_if(m_retryAfter, [now](const auto& _entry) { return _entry.second <= now; });
     TryMakeMatch();
-    m_needsRetry = !m_transfers.empty() || !m_retryAfter.empty();
+    for (const auto& id : m_pending)
+    {
+        auto& relay = m_relays.at(id);
+        if (relay.m_nextSend <= now && m_matchPeer)
+            SendRequest(relay);
+    }
+
+    FinishReplay();
+    m_needsRetry = !m_transfers.empty() || !m_retryAfter.empty() || (m_matchPeer && (!m_pending.empty() || m_replaying));
 }
 }

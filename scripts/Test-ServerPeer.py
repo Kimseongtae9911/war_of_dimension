@@ -65,8 +65,9 @@ class Server:
     def __init__(self, module, configuration, work, name, env, executable=None):
         if executable is None:
             executable = ROOT / "artifacts" / "bin" / configuration / module / (
-                "Lobby_Server.exe" if module == "LobbyServer" else "Game_Server.exe")
+                {"LobbyServer": "Lobby_Server.exe", "GameServer": "Game_Server.exe", "MatchServer": "Match_Server.exe"}[module])
         directory = ROOT / "Server" / executable.stem
+        self.module = module
         self.log = work / f"{name}.err.log"
         with self.log.open("wb") as error:
             self.process = subprocess.Popen(
@@ -99,7 +100,7 @@ class Server:
                 proc.wait(timeout=5)
                 raise
         log = self.log.read_text(encoding="utf-8", errors="replace")
-        assert proc.returncode == 0 and "ServerCore stop pending=0 sockets=0 leased=0" in log, (self.log, log[-1600:])
+        assert proc.returncode == 0 and (self.module == "MatchServer" or "ServerCore stop pending=0 sockets=0 leased=0" in log), (self.log, log[-1600:])
 
 
 class Proxy:
@@ -455,7 +456,7 @@ async def verify_outcome(configuration, work, executable, hero_won):
     state = work / ("hero" if hero_won else "boss")
     state.mkdir()
     clients, servers = [], []
-    env = {"WOD_PEER_STATE": str(state / "state")}
+    env = {"WOD_MATCH_LEGACY": "1", "WOD_PEER_STATE": str(state / "state")}
     try:
         lobby = Server("LobbyServer", configuration, state, "lobby",
                        {**env, "WOD_LOBBY_PORT": str(lobby_port), "WOD_PEER_PORT": str(peer_port)})
@@ -543,7 +544,7 @@ async def outcome_cases(configuration, work, executable):
 
 async def run(configuration, work):
     lobby_port, lobby2_port, game_port, game2_port, peer_port, peer2_port = next_ports(6)
-    base_env = {"WOD_PEER_STATE": str(work / "state")}
+    base_env = {"WOD_MATCH_LEGACY": "1", "WOD_PEER_STATE": str(work / "state")}
     a, b = Proxy(peer_port), Proxy(peer2_port)
     a.blocked = True
     first = await asyncio.start_server(a.handle, "127.0.0.1", 0)

@@ -44,6 +44,7 @@ namespace wod_server {
 			}
 
             auto config = wod::core::PeerConfig::Load(wod::peer::Role::Game);
+            m_legacyMatch = config.m_legacyMatch;
             if (config.m_certificate)
                 CObjectMgr::GetInstance()->RequireAdmissionTickets();
 
@@ -569,7 +570,7 @@ namespace wod_server {
                 continue;
 
             const bool won = _heroWon && (i == MAX_PLAYER - 1 ? !*_heroWon : *_heroWon);
-            objects->GetClient(presence.m_clients[i])->GetPacketSender()->SendMatchEndPacket(won, presence.m_returnTo);
+            objects->GetClient(presence.m_clients[i])->GetPacketSender()->SendMatchEndPacket(won, presence.m_returnTo[i]);
         }
 
         ReleaseClosedMatch(_match);
@@ -650,12 +651,75 @@ namespace wod_server {
     bool CNetworkMgr::PeerMessage(const wod::core::PeerConnection& _peer, wod::peer::Type _type, std::span<const char> _body)
     {
         using namespace wod::peer;
+        if (_peer.m_role == Role::Match && m_matchPeer == _peer)
+        {
+            auto* objects = CObjectMgr::GetInstance();
+            if (const auto req = Read<RoutedRoster>(_type, _body))
+            {
+                if (req->roster.slots != 15)
+                    return false;
+
+                // A lost ACK must replay the existing decision even if a lobby has since gone offline.
+                if (objects->HasRoster(req->roster.id))
+                    return m_peers->Send(_peer, Encode(objects->RegisterRoster(0, {}, req->roster, &req->origins)));
+
+                for (size_t i = 0; i < req->origins.size(); ++i)
+                {
+                    const auto& origin = req->origins[i];
+                    const auto it = m_lobbies.find(origin.lobby);
+                    if (!origin.request || !origin.boot || !req->roster.players[i].ticket)
+                        return false;
+
+                    if (it == m_lobbies.end() || it->second.m_status.state != ServiceState::Ready || it->second.m_connection.m_boot != origin.boot || it->second.m_status.endpoint != origin.endpoint)
+                        return m_peers->Send(_peer, Encode(RosterAck{req->roster.id, RosterStatus::Busy, 0xffff}));
+                }
+
+                return m_peers->Send(_peer, Encode(objects->RegisterRoster(0, {}, req->roster, &req->origins)));
+            }
+
+            if (const auto commit = Read<wod::peer::CommitRoster>(_type, _body))
+            {
+                const auto slot = objects->CommitRoster(commit->match);
+
+                return slot ? m_peers->Send(_peer, Encode(Committed{commit->match, *slot})) :
+                    m_peers->Send(_peer, Encode(RosterAck{commit->match, RosterStatus::Rejected, 0xffff}));
+            }
+
+            if (const auto closed = Read<ClosedAck>(_type, _body))
+            {
+                objects->AckClosure(closed->match);
+                return true;
+            }
+
+            if (const auto cancel = Read<Cancel>(_type, _body))
+                return m_peers->Send(_peer, Encode(objects->CancelRoster(0, *cancel)));
+
+            if (Read<QueryActive>(_type, _body))
+            {
+                if (!m_snapshot)
+                {
+                    m_snapshot = objects->ActiveRosters();
+                    m_snapshotOffset = 0;
+                }
+
+                return true;
+            }
+
+            if (const auto query = Read<QueryRoster>(_type, _body))
+                return m_peers->Send(_peer, Encode(RosterAck{query->match, objects->HasRoster(query->match) ? RosterStatus::Admitted : RosterStatus::Cancelled, 0xffff}));
+
+            return false;
+        }
+
         const auto lobby = m_lobbies.find(_peer.m_instance);
         if (_peer.m_role != Role::Lobby || lobby == m_lobbies.end() || lobby->second.m_connection != _peer)
             return false;
 
         if (const auto roster = Read<Roster>(_type, _body))
         {
+            if (!m_legacyMatch)
+                return false;
+
             const auto ack = CObjectMgr::GetInstance()->RegisterRoster(_peer.m_instance, lobby->second.m_status.endpoint, *roster);
             m_peers->Send(_peer, Encode(ack));
 
@@ -683,6 +747,19 @@ namespace wod_server {
     void CNetworkMgr::PeerState(const wod::core::PeerConnection& _peer, const std::optional<wod::peer::Status>& _status)
     {
         using namespace wod::peer;
+        if (_peer.m_role == Role::Match && !m_legacyMatch)
+        {
+            if (_status && (!m_matchPeer || *m_matchPeer == _peer) && _status->state == ServiceState::Ready)
+                m_matchPeer = _peer;
+            else if (!_status && m_matchPeer == _peer)
+            {
+                m_matchPeer.reset();
+                m_snapshot.reset();
+            }
+
+            return;
+        }
+
         if (_peer.m_role != Role::Lobby)
             return;
 
@@ -708,11 +785,30 @@ namespace wod_server {
         if (!m_draining)
             m_peers->Publish(wod::peer::ServiceState::Ready, CObjectMgr::GetInstance()->FreeMatchSlots());
 
+        if (m_snapshot && m_matchPeer)
+        {
+            const size_t end = (std::min)(m_snapshot->size(), m_snapshotOffset + 32);
+            while (m_snapshotOffset < end && m_peers->Send(*m_matchPeer, wod::peer::Encode((*m_snapshot)[m_snapshotOffset])))
+                ++m_snapshotOffset;
+
+            if (m_snapshotOffset == m_snapshot->size() && m_peers->Send(*m_matchPeer, wod::peer::Encode(wod::peer::SnapshotEnd{})))
+                m_snapshot.reset();
+        }
+
         const auto now = GetTickCount64();
         if (now < m_nextRewardCheck)
             return;
 
         m_nextRewardCheck = now + 1000;
+        if (m_matchPeer && !m_snapshot)
+        {
+            for (const auto& id : CObjectMgr::GetInstance()->PendingClosures())
+            {
+                if (!m_peers->Send(*m_matchPeer, wod::peer::Encode(wod::peer::MatchClosed{id})))
+                    break;
+            }
+        }
+
         m_rewards.SendAvailable([this](const auto& _reward) {
             const auto ready = m_lobbies.find(_reward.lobby);
 

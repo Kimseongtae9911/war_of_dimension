@@ -230,6 +230,12 @@ void CPacketMgr::UpdateMatchQueue(CClient* _client, unsigned char _character, bo
 {
     const int socket = _client->GetSocketID();
     auto* matcher = match::GetInstance();
+    if (!network::GetInstance()->LegacyMatch())
+    {
+        matcher->RelayRequest(_client, _character, _match, _reply);
+        return;
+    }
+
     if (!_match)
     {
         matcher->Cancel(socket);

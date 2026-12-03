@@ -43,6 +43,7 @@ struct PeerConfig
     std::optional<PeerAddress> m_listener;
     std::vector<PeerTargetConfig> m_targets;
     bool m_databaseRewards = false;
+    bool m_legacyMatch = false;
     peer::PublicEndpoint m_publicEndpoint;
     std::optional<peer::Role> m_loopbackRole;
     std::optional<PeerCertificatePin> m_certificate;
@@ -89,6 +90,7 @@ class PeerManager
   private:
     struct Link;
     struct Target;
+    struct WakeSignal;
     struct Outbound
     {
         PeerConnection m_peer;
@@ -121,6 +123,8 @@ class PeerManager
     PulseHandler m_pulse;
     std::vector<std::unique_ptr<Link>> m_links;
     std::vector<Target> m_targets;
+    std::unique_ptr<WakeSignal> m_wake;
+    std::atomic_bool m_polling = false;
     std::mutex m_outboundMutex;
     std::deque<Outbound> m_outbound;
     std::map<uint64_t, OutboundBudget> m_outboundBudgets;

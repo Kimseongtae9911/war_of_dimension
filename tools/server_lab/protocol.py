@@ -14,7 +14,7 @@ CONSTANTS['SC_MATCH'] = CONSTANTS['SC_MATCH_PLAYER']
 # chrono time_point는 MSVC system_clock의 100ns 정수 표현이다. 이동 시각을 서버가 사용하지
 # 않는 현재 계약에 한해 0을 전송한다. SC 시각으로 두 프로세스의 지연을 빼서 계산하지 않는다.
 FORMATS = {
-    'CS_LOGIN': '10s10s', 'CS_MATCH': '?BI', 'CS_MATCH_QUEUE': 'BB', 'CS_MOVE': 'Bq',
+    'CS_GAME_ADMISSION': '10s16s', 'CS_LOGIN': '10s10s', 'CS_MATCH': '?BI', 'CS_MATCH_QUEUE': 'BB', 'CS_MOVE': 'Bq',
     'CS_JOB_SELECT': 'ih', 'CS_SKILL_SELECT': 'iii', 'CS_READY': 'i?',
     'CS_LOAD_COMPLETE': 'i', 'CS_SKILL': 'iB?', 'CS_SKILL_FINISH': '',
     'SC_LOGIN_INFO': 'ifff56s', 'SC_MATCH': 'i22sh', 'SC_MATCH_QUEUE': 'B', 'SC_MOVE_PLAYER': 'ifffBq',
@@ -34,6 +34,7 @@ def validate_abi():
             raise ValueError(f'지원 codec과 ABI가 다릅니다: {name}')
     # 크기만 같고 필드 순서가 바뀐 경우도 거부한다.
     fields = {
+        'CS_GAME_ADMISSION': {'name': (2, 10), 'ticket': (12, 16)},
         'CS_LOGIN': {'name': (2, 10), 'password': (12, 10)},
         'CS_MATCH': {'match': (2, 1), 'character': (3, 1), 'match_time': (4, 4)},
         'CS_MATCH_QUEUE': {'match': (2, 1), 'character': (3, 1)},
@@ -71,7 +72,16 @@ def packet(name, *values):
 
 
 def unpack(name, payload):
+    if name == 'SC_MATCH':
+        return match_transfer(payload)[:3]
     return struct.unpack('<' + FORMATS[name], payload)
+
+
+def match_transfer(payload):
+    base = struct.Struct('<i22sH')
+    if len(payload) not in (base.size, base.size + 16):
+        raise ValueError('잘못된 매칭 입장 안내 길이')
+    return (*base.unpack_from(payload), payload[base.size:])
 
 
 validate_abi()

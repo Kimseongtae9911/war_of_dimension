@@ -160,7 +160,7 @@ async def rejected_admission(host, port, name, ticket):
 
 async def verify(configuration, work, host, lobby_cert, game_cert, observer_cert, foreign_cert):
     lobby_port, game_port, peer_port = next_ports(3, host)
-    base = {"WOD_LOOPBACK_ONLY": "0", "WOD_PEER_STATE": str(work / "state"), "WOD_PEER_PUBLIC_ADDRESS": host}
+    base = {"WOD_MATCH_LEGACY": "1", "WOD_LOOPBACK_ONLY": "0", "WOD_PEER_STATE": str(work / "state"), "WOD_PEER_PUBLIC_ADDRESS": host}
     lobby_env = {**base, "WOD_LOBBY_PORT": str(lobby_port), "WOD_PEER_INSTANCE": "101",
                  "WOD_PEER_LISTEN": f"{host}:{peer_port}", "WOD_PEER_TARGETS": "",
                  "WOD_PEER_CERT_SHA256": lobby_cert[0],

@@ -11,6 +11,7 @@ std::unique_ptr<CNetworkMgr> CNetworkMgr::m_instance;
 bool CNetworkMgr::Initialize()
 {
     auto config = wod::core::PeerConfig::Load(wod::peer::Role::Lobby);
+    m_legacyMatch = config.m_legacyMatch;
     m_requiresAdmissionTickets = config.m_certificate.has_value();
 #ifdef WITH_DATABASE
     config.m_databaseRewards = true;
@@ -332,6 +333,28 @@ void CNetworkMgr::Disconnect(int _id, int _bytes, OverlapEx* _overEx)
 bool CNetworkMgr::PeerMessage(const wod::core::PeerConnection& _peer, wod::peer::Type _type, std::span<const char> _body)
 {
     using namespace wod::peer;
+    if (_peer.m_role == Role::Match && !m_legacyMatch)
+    {
+        if (const auto result = Read<QueueResult>(_type, _body))
+        {
+            if (!result->request || result->waiting > 1)
+                return false;
+
+            return GLobbyDispatcher->PostGlobal([_peer, reply = *result] { CMatchMgr::GetInstance()->QueueReply(_peer, reply); });
+        }
+
+        if (const auto assignment = Read<Assignment>(_type, _body))
+        {
+            if (!assignment->request || !assignment->match || !assignment->ticket || assignment->seat >= 4 || !assignment->game.port ||
+                !std::memchr(assignment->game.address.data(), 0, assignment->game.address.size()))
+                return false;
+
+            return GLobbyDispatcher->PostGlobal([_peer, offer = *assignment] { CMatchMgr::GetInstance()->Assigned(_peer, offer); });
+        }
+
+        return false;
+    }
+
     if (_peer.m_role != Role::Game)
         return false;
 
@@ -362,6 +385,9 @@ bool CNetworkMgr::PeerMessage(const wod::core::PeerConnection& _peer, wod::peer:
 
 void CNetworkMgr::PeerState(const wod::core::PeerConnection& _peer, const std::optional<wod::peer::Status>& _status)
 {
+    if (_peer.m_role == wod::peer::Role::Match && !m_legacyMatch)
+        GLobbyDispatcher->PostGlobal([_peer, _status] { CMatchMgr::GetInstance()->MatcherState(_peer, _status); });
+
     if (_peer.m_role == wod::peer::Role::Game)
         GLobbyDispatcher->PostGlobal([_peer, _status] { CMatchMgr::GetInstance()->PeerState(_peer, _status); });
 }

@@ -13,16 +13,17 @@
 namespace wod::peer
 {
 inline constexpr uint8_t FrameVersion = 1;
-inline constexpr uint8_t Version = 2;
+inline constexpr uint8_t Version = 3;
 inline constexpr uint16_t MaxFrame = 16 * 1024;
 inline constexpr uint16_t DefaultPort = 8912;
 
-enum class Role : uint8_t { Lobby = 1, Game = 2 };
+enum class Role : uint8_t { Lobby = 1, Game = 2, Match = 4 };
 enum class Type : uint8_t
 {
     Hello = 1, Ping, Pong, HelloAck, Status,
     RegisterRoster = 16, RosterAck, CancelRoster,
-    Reward = 32, RewardAck
+    Reward = 32, RewardAck,
+    QueueRequest = 48, QueueResult, RoutedRoster, Assignment, AssignmentAck, QueryRoster, GameRoster, SnapshotEnd, QueryActive, CommitRoster, Committed, MatchClosed, ClosedAck, LobbySynced
 };
 enum class RosterStatus : uint8_t { Registered = 1, Busy, Rejected, Cancelled, Admitted };
 enum class ServiceState : uint8_t { NotReady, Ready, Draining };
@@ -121,6 +122,116 @@ struct RosterAck
     Id id;
     RosterStatus status;
     uint16_t slot;
+};
+
+struct QueueRequest
+{
+    static constexpr Type Message = Type::QueueRequest;
+    Id request;
+    uint64_t generation;
+    uint64_t revision;
+    uint8_t role;
+    uint8_t join;
+    char name[NAME_SIZE];
+    ModelCustomize model;
+    uint64_t order;
+};
+
+struct QueueResult
+{
+    static constexpr Type Message = Type::QueueResult;
+    Id request;
+    uint64_t revision;
+    uint8_t waiting;
+    uint64_t order;
+};
+
+struct Origin
+{
+    uint16_t lobby;
+    Id boot;
+    Id request;
+    PublicEndpoint endpoint;
+
+    bool operator==(const Origin&) const = default;
+};
+
+struct RoutedRoster
+{
+    static constexpr Type Message = Type::RoutedRoster;
+    Roster roster;
+    std::array<Origin, 4> origins;
+};
+
+struct Assignment
+{
+    static constexpr Type Message = Type::Assignment;
+    Id request;
+    Id match;
+    Id ticket;
+    PublicEndpoint game;
+    uint8_t seat;
+};
+
+struct AssignmentAck
+{
+    static constexpr Type Message = Type::AssignmentAck;
+    Id request;
+    Id match;
+};
+
+struct QueryRoster
+{
+    static constexpr Type Message = Type::QueryRoster;
+    Id match;
+};
+
+struct CommitRoster
+{
+    static constexpr Type Message = Type::CommitRoster;
+    Id match;
+};
+
+struct Committed
+{
+    static constexpr Type Message = Type::Committed;
+    Id match;
+    uint16_t slot;
+};
+
+struct MatchClosed
+{
+    static constexpr Type Message = Type::MatchClosed;
+    Id match;
+};
+
+struct ClosedAck
+{
+    static constexpr Type Message = Type::ClosedAck;
+    Id match;
+};
+
+struct LobbySynced
+{
+    static constexpr Type Message = Type::LobbySynced;
+};
+
+struct QueryActive
+{
+    static constexpr Type Message = Type::QueryActive;
+};
+
+struct GameRoster
+{
+    static constexpr Type Message = Type::GameRoster;
+    RoutedRoster entry;
+    uint16_t slot;
+    uint8_t committed;
+};
+
+struct SnapshotEnd
+{
+    static constexpr Type Message = Type::SnapshotEnd;
 };
 
 struct RewardEntry

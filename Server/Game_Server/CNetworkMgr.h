@@ -91,6 +91,10 @@ namespace wod_server {
             wod::peer::Status m_status;
         };
         std::map<uint16_t, LobbyPeer> m_lobbies;
+        std::optional<wod::core::PeerConnection> m_matchPeer;
+        bool m_legacyMatch = false;
+        std::optional<std::vector<wod::peer::GameRoster>> m_snapshot;
+        size_t m_snapshotOffset = 0;
         wod::core::PeerRewardQueue m_rewards;
         uint64_t m_nextRewardCheck = 0;
         std::atomic_bool m_draining = false;

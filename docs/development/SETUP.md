@@ -26,7 +26,10 @@ UI 압축 검사는 `./scripts/Capture-UiTextures.ps1 -Configuration Release -Ro
 ./scripts/Stop-Local.ps1
 ```
 
-기본 빌드는 `NewWod.slnx`를 사용한다. 실행 프로젝트 3개와 ServerCore 정적 라이브러리·테스트를 포함한다. `Build.ps1 -Module Servers`는 서버·Core·테스트가 들어 있는 `NewWod.Servers.slnf`를 빌드한다. `-Module Client`, `-Module LobbyServer`, `-Module GameServer`는 해당 프로젝트와 의존성을 빌드한다. `-Configuration Release`와 `-Rebuild`도 지원한다. 빌드 결과는 `artifacts/bin/<Configuration>/<Module>`에, 중간 결과는 `artifacts/obj`에, 빌드·서버 실행 로그는 `artifacts/logs`에 둔다. 클라이언트용 FMOD DLL은 실행 파일 옆으로 복사한다.
+- 기본 실행은 매칭(8913), 로비(8910), 게임(8911)을 시작한다. 로비와 게임은 별도 내부 포트(8912)로 정산한다. 로컬 시작 스크립트가 현재 사용자 인증서 저장소에 역할별 개발 인증서를 만들어 재사용한다.
+- 단독 영웅·보스 입장 및 분리 전 v2 경로는 `./scripts/Start-Local.ps1 -ServersOnly -SoloTest`로 격리 실행한다. 실제 다중 로비 검증은 `python scripts/Test-CrossLobbyMatch.py --output artifacts/logs/cross-lobby-match.json`을 사용한다. `--openssl`에 실행 경로를 주면 독립 인증서 네 개로 상호 TLS도 검증한다.
+
+기본 빌드는 `NewWod.slnx`를 사용한다. 실행 프로젝트 4개와 ServerCore 정적 라이브러리·테스트를 포함한다. `Build.ps1 -Module Servers`는 서버·Core·테스트가 들어 있는 `NewWod.Servers.slnf`를 빌드한다. `-Module Client`, `-Module MatchServer`, `-Module LobbyServer`, `-Module GameServer`는 해당 프로젝트와 의존성을 빌드한다. `-Configuration Release`와 `-Rebuild`도 지원한다. 빌드 결과는 `artifacts/bin/<Configuration>/<Module>`에, 중간 결과는 `artifacts/obj`에, 빌드·서버 실행 로그는 `artifacts/logs`에 둔다. 클라이언트용 FMOD DLL은 실행 파일 옆으로 복사한다.
 
 로컬 실행 스크립트는 로비 서버 → 게임 서버 → 클라이언트 순으로 시작한다. 서버는 숨긴 백그라운드 프로세스, 클라이언트는 조작 가능한 게임 창으로 시작한다. 모델과 CSV의 상대 경로를 유지하기 위해 작업 디렉터리는 각 모듈 원본 폴더로 지정한다. 다른 프로세스가 8910·8911·8912 중 하나를 사용하면 시작을 중단한다.
 

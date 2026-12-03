@@ -14,7 +14,7 @@ import uuid
 from collections import deque
 from pathlib import Path
 
-from protocol import ABI_PATH, CONSTANTS, ROOT, TYPES, packet, unpack
+from protocol import ABI_PATH, CONSTANTS, ROOT, TYPES, match_transfer, packet, unpack
 from observation import NPC_PACKETS, WorldObservation
 from native_moves import NativeMoves, DLL_PATH
 
@@ -365,10 +365,13 @@ class Peer:
         self.state.event(self.index, stage, 'pass', elapsed_ms=(time.perf_counter() - started) * 1000)
         return result
 
-    async def login(self, port):
+    async def login(self, port, ticket=b""):
         async def operation():
             await self.connect(port)
-            await self.send('CS_LOGIN', self.name, bytes(10))
+            if ticket:
+                await self.send('CS_GAME_ADMISSION', self.name, ticket)
+            else:
+                await self.send('CS_LOGIN', self.name, bytes(10))
             body = await self.expect('SC_LOGIN_INFO')
             response_id, x, y, z, _ = unpack('SC_LOGIN_INFO', body)
             if not all(math.isfinite(value) for value in (x, y, z)):
@@ -393,7 +396,7 @@ class Peer:
             self.pump = None
         self.state.peer(self.index, state='disconnected')
 
-    async def reconnect(self, port):
+    async def reconnect(self, port, ticket=b""):
         await self.close()
         self.history.clear()
         self.moves.clear()
@@ -402,7 +405,7 @@ class Peer:
         self.state.peer(self.index, receive_error=None)
         # 서버의 disconnect 후 사용자 정리가 완료될 여유. 자동 재시도로 실패를 숨기지 않는다.
         await asyncio.sleep(.3)
-        await self.login(port)
+        await self.login(port, ticket)
 
 
 async def setup_match(peers, scenario):
@@ -413,12 +416,12 @@ async def setup_match(peers, scenario):
     slots = {}
     for peer in peers:
         async def matched(peer=peer):
-            slot, address, port = unpack('SC_MATCH', await peer.expect('SC_MATCH'))
+            slot, address, port, ticket = match_transfer(await peer.expect('SC_MATCH'))
             if address.split(b'\0', 1)[0] != b'127.0.0.1' or port != 8911 or slot not in range(4) or slot in slots:
                 raise ValueError('로컬 매치 목적지/슬롯 불일치')
             peer.slot = slot
             slots[slot] = peer
-            await peer.reconnect(port)
+            await peer.reconnect(port, ticket)
         await peer.check('match-transfer', matched)
     jobs = [0, 1, 3, scenario.get('boss_job', 4)]
     for slot, peer in slots.items():

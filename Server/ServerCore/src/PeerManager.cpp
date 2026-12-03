@@ -146,6 +146,48 @@ void MakeNonblocking(SOCKET _socket)
 
 }
 
+// Only the peer thread consumes the signal. Concurrent producers coalesce on m_polling.
+struct PeerManager::WakeSignal
+{
+    SOCKET m_socket = INVALID_SOCKET;
+
+    ~WakeSignal()
+    {
+        if (m_socket != INVALID_SOCKET)
+            closesocket(m_socket);
+    }
+
+    void Open()
+    {
+        auto address = NativeAddress({"127.0.0.1", 0});
+        int length = sizeof(address);
+        u_long nonblocking = 1;
+        const BOOL exclusive = TRUE;
+        m_socket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (m_socket == INVALID_SOCKET ||
+            setsockopt(m_socket, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&exclusive), sizeof(exclusive)) != 0 ||
+            bind(m_socket, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0 ||
+            getsockname(m_socket, reinterpret_cast<sockaddr*>(&address), &length) != 0 ||
+            connect(m_socket, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) != 0 ||
+            ioctlsocket(m_socket, FIONBIO, &nonblocking) != 0)
+            throw SocketError("peer wake socket", WSAGetLastError());
+    }
+
+    void Notify() const
+    {
+        // If the socket buffer is full the reader is already signalled. Poll also has a bounded timeout.
+        send(m_socket, "w", 1, 0);
+    }
+
+    void Drain() const
+    {
+        char signal;
+        while (recv(m_socket, &signal, 1, 0) > 0)
+        {
+        }
+    }
+};
+
 struct PeerManager::Target
 {
     Target(PeerTargetConfig _config, bool _secure)
@@ -216,6 +258,7 @@ PeerConfig PeerConfig::Load(peer::Role _role)
     const bool lobby = _role == peer::Role::Lobby;
     const bool game = _role == peer::Role::Game;
     const uint16_t clientPort = lobby ? Port("WOD_LOBBY_PORT", LOBBY_PORT) : game ? Port("WOD_GAME_PORT", GAME_PORT) : 0;
+    const auto matchPort = Port("WOD_MATCH_PORT", 8913);
     const auto instance = Environment("WOD_PEER_INSTANCE");
     const auto localPin = Environment("WOD_PEER_CERT_SHA256");
     const auto allowed = Environment("WOD_PEER_ALLOWED");
@@ -224,7 +267,8 @@ PeerConfig PeerConfig::Load(peer::Role _role)
     const bool tls = !localPin.empty() || !allowed.empty() || !targets.empty() || !listener.empty();
     PeerConfig config{};
     config.m_role = _role;
-    config.m_instance = instance.empty() ? clientPort : Number(instance, "WOD_PEER_INSTANCE", 1);
+    config.m_legacyMatch = Environment("WOD_MATCH_LEGACY") == "1";
+    config.m_instance = instance.empty() ? (_role == peer::Role::Match ? matchPort : clientPort) : Number(instance, "WOD_PEER_INSTANCE", 1);
     if (!config.m_instance)
         throw std::invalid_argument("WOD_PEER_INSTANCE is required");
 
@@ -269,6 +313,14 @@ PeerConfig PeerConfig::Load(peer::Role _role)
 
             config.m_targets.push_back({ReadAddress(address, "WOD_PEER_TARGETS"), key});
         });
+        if (!config.m_legacyMatch && (lobby || game))
+        {
+            const auto matchIdentity = [](const auto& _item) { return _item.first.m_role == peer::Role::Match; };
+            const auto matchTarget = [](const auto& _target) { return _target.m_expected && _target.m_expected->m_role == peer::Role::Match; };
+            if (std::ranges::count_if(config.m_allowed, matchIdentity) != 1 || std::ranges::count_if(config.m_targets, matchTarget) != 1)
+                throw std::invalid_argument("A matchmaking pool requires one authenticated Match target");
+        }
+
     }
     else
     {
@@ -276,11 +328,20 @@ PeerConfig PeerConfig::Load(peer::Role _role)
         if (Environment("WOD_PEER_LOCAL") != "1")
             throw std::invalid_argument("Peer TLS configuration is required. WOD_PEER_LOCAL=1 enables isolated loopback development");
 #endif
-        if (!lobby && !game)
+        if (!lobby && !game && _role != peer::Role::Match)
             throw std::invalid_argument("Additional peer roles require configured TLS peers");
 
         const auto listenerPort = Port("WOD_PEER_PORT", peer::DefaultPort);
         config.m_loopbackRole = lobby ? peer::Role::Game : peer::Role::Lobby;
+        if (_role == peer::Role::Match)
+        {
+            config.m_listener = PeerAddress{"127.0.0.1", matchPort};
+            return config;
+        }
+
+        if (!config.m_legacyMatch)
+            config.m_targets.push_back({{"127.0.0.1", matchPort}, PeerKey{peer::Role::Match, matchPort}});
+
         if (lobby)
         {
             config.m_listener = PeerAddress{"127.0.0.1", listenerPort};
@@ -350,6 +411,8 @@ PeerManager::PeerManager(PeerConfig _config, MessageHandler _message, StateHandl
         throw std::invalid_argument("Plain peer connections are limited to the loopback development profile");
     }
 
+    m_wake = std::make_unique<WakeSignal>();
+    m_wake->Open();
     m_localStatus.endpoint = m_config.m_publicEndpoint;
     for (const auto& target : m_config.m_targets)
         m_targets.emplace_back(target, m_tlsCredentials != nullptr);
@@ -384,6 +447,8 @@ PeerManager::~PeerManager()
 void PeerManager::Stop()
 {
     m_stopping = true;
+    if (m_polling.exchange(false))
+        m_wake->Notify();
 }
 
 void PeerManager::Publish(peer::ServiceState _state, uint16_t _freeSlots)
@@ -463,7 +528,8 @@ bool PeerManager::StartLink(Link& _link)
 
 void PeerManager::SendHello(Link& _link)
 {
-    const peer::Hello hello{m_config.m_role, m_config.m_instance, m_boot, static_cast<uint8_t>(m_config.m_databaseRewards)};
+    const uint8_t version = m_config.m_legacyMatch ? 2 : peer::Version;
+    const peer::Hello hello{m_config.m_role, m_config.m_instance, m_boot, static_cast<uint8_t>(m_config.m_databaseRewards), version, version};
     Queue(_link, peer::Encode(hello));
     _link.m_sentHello = true;
 }
@@ -480,7 +546,15 @@ bool PeerManager::Authorize(const Link& _link, const peer::Hello& _hello) const
         return false;
 
     if (!_link.m_tls)
+    {
+        if (_link.m_target && _link.m_target->m_config.m_expected)
+            return _link.m_target->m_config.m_expected == key;
+
+        if (m_config.m_role == peer::Role::Match)
+            return key.m_role == peer::Role::Lobby || key.m_role == peer::Role::Game;
+
         return m_config.m_loopbackRole == key.m_role;
+    }
 
     if (_link.m_target && _link.m_target->m_config.m_expected != key)
         return false;
@@ -501,7 +575,7 @@ bool PeerManager::Send(const PeerConnection& _peer, std::vector<char> _frame)
     if (header.version != peer::FrameVersion || header.size != _frame.size() || header.type < peer::Type::RegisterRoster)
         return false;
 
-    std::lock_guard lock(m_outboundMutex);
+    std::unique_lock lock(m_outboundMutex);
     const auto found = m_outboundBudgets.find(_peer.m_generation);
     if (m_stopping || found == m_outboundBudgets.end() || found->second.m_peer != _peer)
         return false;
@@ -514,6 +588,10 @@ bool PeerManager::Send(const PeerConnection& _peer, std::vector<char> _frame)
     m_outbound.push_back({_peer, std::move(_frame)});
     ++budget.m_frames;
     budget.m_bytes += bytes;
+    const bool wake = m_polling.exchange(false);
+    lock.unlock();
+    if (wake)
+        m_wake->Notify();
 
     return true;
 }
@@ -571,9 +649,10 @@ bool PeerManager::Handle(Link& _link, peer::Type _type, std::span<const char> _b
     {
         if (!_link.m_version)
         {
+            const uint8_t version = m_config.m_legacyMatch ? 2 : peer::Version;
             const auto hello = peer::Read<peer::Hello>(_type, _body);
             if (!hello || !hello->boot || !Authorize(_link, *hello) ||
-                !hello->minVersion || hello->minVersion > peer::Version || hello->maxVersion < peer::Version)
+                !hello->minVersion || hello->minVersion > version || hello->maxVersion < version)
                 return false;
 
             for (const auto& other : m_links)
@@ -583,7 +662,7 @@ bool PeerManager::Handle(Link& _link, peer::Type _type, std::span<const char> _b
             }
 
             _link.m_peer = {hello->instance, hello->boot, ++m_nextGeneration, hello->role};
-            _link.m_version = peer::Version;
+            _link.m_version = version;
             Queue(_link, peer::Encode(peer::HelloAck{hello->boot, _link.m_version}));
 
             return true;
@@ -748,7 +827,7 @@ void PeerManager::Run()
 {
     auto nextPulse = Clock::now();
     std::vector<WSAPOLLFD> poll;
-    poll.reserve(MaxLinks + 1);
+    poll.reserve(MaxLinks + 2);
     while (!m_stopping)
     {
         const auto now = Clock::now();
@@ -840,14 +919,24 @@ void PeerManager::Run()
             poll.push_back({link->m_socket, events, 0});
         }
 
-        if (poll.empty())
+        poll.push_back({m_wake->m_socket, POLLRDNORM, 0});
+        int timeout = 0;
         {
-            std::this_thread::sleep_for(10ms);
-            continue;
+            std::lock_guard lock(m_outboundMutex);
+            if (m_outbound.empty() && !m_stopping)
+            {
+                m_polling = true;
+                timeout = 10;
+            }
         }
 
-        if (WSAPoll(poll.data(), static_cast<ULONG>(poll.size()), 10) == SOCKET_ERROR)
+        const int ready = WSAPoll(poll.data(), static_cast<ULONG>(poll.size()), timeout);
+        m_polling = false;
+        if (ready == SOCKET_ERROR)
             throw SocketError("peer poll", WSAGetLastError());
+
+        if (poll.back().revents & POLLRDNORM)
+            m_wake->Drain();
 
         for (size_t i = 0; i < m_links.size(); ++i)
         {

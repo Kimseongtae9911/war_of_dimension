@@ -1,0 +1,700 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>독립 매칭 서버 구현·검증 · War Of Dimension</title>
+  <style>:root { color-scheme:light; --ink:#163431; --sub:#405b54; --teal:#075e50; --line:#c9d7cd; --wash:#eaf3ea; --content:54rem; --bar:3.45rem; --gap:14px; font-family:"Malgun Gothic",system-ui,sans-serif; }
+* { box-sizing:border-box; }
+[hidden] { display:none !important; }
+html { background:#f6f7f2; color:var(--ink); scroll-padding-top:calc(var(--bar) + .8rem); }
+body { margin:0; font-size:1rem; line-height:1.58; overflow-wrap:anywhere; word-break:keep-all; }
+.sheet { width:min(var(--content),calc(100% - 2rem)); margin-inline:auto; }
+.cover { background:#163c35; color:#f7faf3; padding:1.45rem 0 1.55rem; }
+.cover small { color:#bde0cb; font-weight:650; }
+h1,h2,h3,p,ul,ol,figure,pre { margin:0; }
+h1 { font-size:clamp(1.85rem,4.1vw,2.9rem); letter-spacing:-.065em; line-height:1.23; margin:.38rem 0 .48rem; }
+.cover p { color:#e4eee3; max-width:48rem; }
+.toolbar { position:sticky; top:0; z-index:10; background:#fbfcf8; border-bottom:1px solid var(--line); }
+.tabs { display:flex; min-height:var(--bar); align-items:stretch; overflow-x:auto; scrollbar-width:thin; gap:.32rem; }
+.toolbar[data-mode="overlay"] .tabs { margin-right:calc(max(1rem,(100% - var(--content))/2) + 4.65rem); width:auto; margin-left:max(1rem,calc((100% - var(--content))/2)); }
+button { font:inherit; color:inherit; cursor:pointer; }
+.tab { flex:none; border:0; border-bottom:3px solid transparent; padding:.55rem .6rem .37rem; background:none; text-decoration:none; color:var(--sub); display:inline-flex; align-items:center; font-size:.94rem; font-weight:700; }
+.tab[aria-selected="true"] { color:var(--teal); border-bottom-color:var(--teal); }
+.tab:hover,.toc a:hover { background:var(--wash); }
+:focus-visible { outline:2px solid #bb540c; outline-offset:-2px; }
+.toc { position:absolute; z-index:2; align-items:stretch; display:flex; flex-direction:column; width:min(13rem,calc((100% - var(--content))/2 - 2 * var(--gap))); left:calc(50% + var(--content)/2 + var(--gap)); top:calc(100% + .9rem); }
+.toc button { flex:none; display:flex; justify-content:space-between; align-items:center; gap:.7rem; background:#e6f0e5; border:1px solid #a9bcab; border-radius:.38rem; min-height:2.42rem; padding:.35rem .68rem; font-weight:700; font-size:.87rem; }
+.toc button::after { content:""; width:.43rem; height:.43rem; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
+.toc button[aria-expanded="true"]::after { transform:rotate(225deg); }
+.toc nav { background:#fff; border:1px solid var(--line); border-radius:.4rem; margin-top:.3rem; padding:.3rem; max-height:min(19rem,var(--toc-room,55vh)); overflow-y:auto; overscroll-behavior:contain; }
+.toc a { display:block; padding:.42rem .5rem; border-radius:.2rem; color:var(--sub); text-decoration:none; font-size:.88rem; }
+.toc a[aria-current="location"] { font-weight:700; color:var(--teal); background:#eaf3ea; box-shadow:inset 3px 0 var(--teal); }
+.toolbar[data-mode="overlay"] .toc { inset:auto max(1rem,calc((100% - var(--content))/2)) auto auto; top:.43rem; width:auto; align-items:end; pointer-events:none; }
+.toolbar[data-mode="overlay"] .toc button,.toolbar[data-mode="overlay"] .toc nav { pointer-events:auto; }
+.toolbar[data-mode="overlay"] .toc nav { margin-top:calc(var(--bar) - 2.6rem); width:min(17rem,calc(100vw - 2rem)); box-shadow:0 8px 24px #12342b29; }
+.toolbar.pinned .toc { position:fixed; }
+.toolbar.pinned[data-mode="side"] .toc { top:calc(var(--bar) + .9rem); }
+main { padding:1.35rem 0 3rem; }
+.panel-bar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.4rem .7rem; margin-bottom:.8rem; }
+.section-actions { display:flex; align-items:center; gap:.35rem; }
+.section-actions button { background:white; border:1px solid #a9bcab; border-radius:.35rem; color:var(--teal); padding:.3rem .6rem; font-size:.84rem; font-weight:650; }
+.section-actions button[aria-disabled="true"] { background:#f1f4ef; border-color:#d0d9d1; color:#57695e; cursor:default; }
+.section-toggle { width:100%; border:0; background:none; display:flex; align-items:center; justify-content:space-between; gap:.6rem; padding:.15rem 0; line-height:inherit; font-weight:inherit; letter-spacing:inherit; text-align:left; }
+.section-toggle::after { content:""; flex:none; width:.54rem; height:.54rem; margin-right:.35rem; border:solid var(--teal); border-width:0 2px 2px 0; transform:rotate(45deg); }
+.section-toggle[aria-expanded="true"]::after { transform:rotate(225deg); }
+.section-toggle:hover { color:var(--teal); }
+.section-body { margin-top:.65rem; }
+.panel h2 { font-size:clamp(1.35rem,3vw,1.8rem); line-height:1.35; letter-spacing:-.045em; margin:0; }
+.block { background:white; border:1px solid var(--line); border-radius:.55rem; margin:0 0 .85rem; padding:clamp(.95rem,2.7vw,1.45rem); }
+.block h3 { font-size:1.13rem; line-height:1.4; letter-spacing:-.03em; margin:0; }
+.block ul,.block ol { padding-left:1.15rem; }
+li+li { margin-top:.35rem; }
+li::marker { color:var(--teal); }
+.rtt { margin:.5rem 0 1rem; }
+.rtt figcaption { margin-bottom:.5rem; }
+.rtt div { display:grid; grid-template-columns:7.6rem minmax(1rem,1fr) 4.4rem; align-items:center; gap:.5rem; margin:.38rem 0; }
+.rtt i { background:#3c7561; width:var(--n); height:.65rem; border-radius:.1rem; }
+.rtt div:nth-of-type(2) i { background:#9b7058; }
+.rtt b { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+/* 서버 구조도 */
+.equipment-map .filters { display:flex; flex-wrap:wrap; gap:.35rem; margin:.15rem 0 .7rem; }
+.equipment-map .filters button { display:inline-flex; align-items:center; gap:.35rem; padding:.27rem .65rem; border:1px solid var(--line); border-radius:1rem; background:white; color:var(--sub); font-size:.84rem; font-weight:700; }
+.equipment-map .filters [aria-pressed="true"] { background:#234e3d; color:white; border-color:#234e3d; }
+.equipment-map .dot { width:.94rem; border-top:3px solid var(--c); }
+.equipment-map [data-choose="reward"] .dot { border-top-style:dashed; }
+.equipment-map [aria-pressed="true"] .dot { border-color:currentColor; }
+.equipment-map .symbols { position:absolute; width:0; height:0; pointer-events:none; }
+.equipment-map .desktop-map,.equipment-map .mobile-map { display:block; width:100%; height:auto; }
+.equipment-map .mobile-map { display:none; }
+.equipment-map .boundary { fill:#f6f8f5; stroke:#afc2b5; stroke-dasharray:5 4; }
+.equipment-map .boundary-label { fill:#4c6858; font-size:14px; font-weight:650; }
+.equipment-map .node-box { fill:white; stroke:#adc1b8; stroke-width:1.6; }
+.equipment-map .node-match .node-box { fill:#e9f5ec; stroke:#448568; stroke-width:2.4; }
+.equipment-map .pc-box { fill:#f2f6fb; stroke:#9db5cc; stroke-width:1.6; }
+.equipment-map .node-label { fill:#172f2c; font-size:23px; font-weight:750; letter-spacing:-1px; }
+.equipment-map .role { fill:#3c5850; font-size:16px; }
+.equipment-map .route-label,.equipment-map .mobile-label { font-size:17px; font-weight:700; }
+.equipment-map .mobile-label { font-size:15px; }
+.equipment-map .access-label { fill:#2a5580; }
+.equipment-map .allocation-label { fill:#215e47; }
+.equipment-map .reward-label { fill:#67466e; }
+.equipment-map .wire { fill:none; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; }
+.equipment-map .wire.reward { stroke-dasharray:6 5; }
+.equipment-map[data-focus="access"] [data-link]:not([data-link="access"]),
+.equipment-map[data-focus="allocation"] [data-link]:not([data-link="allocation"]),
+.equipment-map[data-focus="reward"] [data-link]:not([data-link="reward"]) { opacity:.12; }
+@media screen and (max-width:46rem) {
+ .equipment-map .desktop-map { display:none; }
+ .equipment-map .mobile-map { display:block; max-width:27rem; margin:auto; }
+ .equipment-map .node-label { font-size:20px; }
+ .equipment-map .role { font-size:15px; }
+}
+@media screen and (max-width:28rem) {
+ .block[aria-labelledby="structure"] { margin-inline:-.6rem; padding-inline:.65rem; }
+ .equipment-map .drawing { margin-inline:-.45rem; }
+}
+@media print {
+ .equipment-map .filters { display:none; }
+ .equipment-map [data-link] { opacity:1 !important; }
+}
+figcaption,.ref { margin-top:.55rem; color:var(--sub); font-size:.86rem; }
+table { width:100%; border-collapse:collapse; font-size:.93rem; }
+th,td { padding:.5rem .55rem; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+thead { background:var(--wash); }
+.diagram svg { width:100%; height:auto; display:block; }
+.diagram .steps { display:none; }
+code,pre { font-family:Consolas,monospace; }
+code { font-size:.92em; }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; word-break:break-word; background:#eff4ef; padding:.7rem; border-left:3px solid #82a88f; margin:.55rem 0; font-size:.82rem; }
+.ref code { overflow-wrap:anywhere; }
+@media(max-width:39rem) {
+ .tabs { gap:0; } .tab { font-size:.88rem; padding-inline:.53rem; }
+ .diagram svg { display:none; } .diagram .steps { display:block; }
+ .steps strong { display:block; font-size:.86rem; color:var(--teal); }
+ th,td { padding:.44rem .22rem; }
+}
+@media(max-width:36rem) {
+ :root { --bar:5.15rem; }
+ .tabs { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:0 .12rem; }
+ .tab { justify-content:center; padding:.26rem 0 .16rem; font-size:clamp(.76rem,3.45vw,.9rem); white-space:nowrap; }
+ .diagram .steps { border-inline-start:2px solid #b8d1c1; margin-left:.4rem; padding-left:1.85rem; }
+}
+@media print {
+ html,body { background:white; }
+ .toolbar { display:none; }
+ .panel[hidden],.section-body[hidden] { display:block !important; }
+ .section-actions,.section-toggle::after { display:none; }
+ .panel+.panel { break-before:page; }
+ .block { break-inside:avoid; }
+ .sheet { width:100%; }
+}
+</style>
+</head>
+<body>
+<header class="cover"><div class="sheet">
+  <small>War Of Dimension · Release x64 · LOCAL_TEST</small>
+  <h1>독립 매칭 서버 구현·검증</h1>
+  <p>두 로비에 나뉜 영웅 3명과 보스 1명이 같은 게임 슬롯에 입장해 로딩을 마쳤다.</p>
+</div></header>
+<div class="toolbar">
+  <nav role="tablist" aria-label="설계 주제" class="tabs sheet"><a href="#overview" class="tab" id="tab-overview" role="tab" aria-controls="overview">서버 구조</a>
+<a href="#messages" class="tab" id="tab-messages" role="tab" aria-controls="messages">통신·입장</a>
+<a href="#requests" class="tab" id="tab-requests" role="tab" aria-controls="requests">대기열·취소</a>
+<a href="#faults" class="tab" id="tab-faults" role="tab" aria-controls="faults">장애·정산</a>
+<a href="#build" class="tab" id="tab-build" role="tab" aria-controls="build">구현</a>
+<a href="#validation" class="tab" id="tab-validation" role="tab" aria-controls="validation">검증 결과</a></nav>
+  <aside class="toc" hidden>
+    <button type="button" id="toc-toggle" aria-controls="toc-items" aria-expanded="false">목차</button>
+    <nav id="toc-items" aria-label="현재 탭 목차" hidden></nav>
+  </aside>
+</div>
+<main class="sheet"><article class="panel" role="tabpanel" id="overview" aria-labelledby="tab-overview">
+<header class="panel-bar"><h2>서버 구조</h2>
+  <div class="section-actions" role="group" aria-label="현재 탭 항목" hidden>
+    <button type="button" data-expand="false">전체 접기</button>
+    <button type="button" data-expand="true">전체 펼치기</button>
+  </div>
+</header>
+<section class="block" aria-labelledby="structure">
+<h3 id="structure"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-structure">서버별 역할과 연결</button></h3>
+<div class="section-body" id="body-structure">
+<figure class="equipment-map" aria-labelledby="structure" data-focus="all">
+<div class="filters" role="group" aria-label="강조할 연결 경로"><button type="button" data-choose="all" aria-pressed="true">전체 경로</button><button type="button" data-choose="access" aria-pressed="false"><span class="dot" aria-hidden="true" style="--c:#386b9e"></span>접속</button><button type="button" data-choose="allocation" aria-pressed="false"><span class="dot" aria-hidden="true" style="--c:#216c53"></span>매칭</button><button type="button" data-choose="reward" aria-pressed="false"><span class="dot" aria-hidden="true" style="--c:#7b5684"></span>정산</button></div>
+<svg class="symbols" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><defs><marker id="head-access" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#386b9e" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="head-allocation" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#216c53" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></marker><marker id="head-reward" viewBox="0 0 10 10" refX="8.6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#7b5684" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></marker><symbol id="desktop" viewBox="0 0 80 70">
+ <g stroke="var(--device-ink)" stroke-width="2" stroke-linejoin="round">
+ <rect x="5" y="5" width="53" height="37" rx="4" fill="var(--device-light)"/><rect x="9" y="9" width="45" height="26" rx="2" fill="#719bc0"/>
+ <path d="M10 33 28 11H43L25 33Z" fill="#b2cde2" stroke="none"/><path d="M28 42V48L20 51H45L37 48V42" fill="var(--device-light)"/>
+ <rect x="62" y="13" width="12" height="35" rx="2" fill="var(--device-light)"/><path d="M65 19h6m-6 5h6" stroke-width="1.6"/>
+ <path d="M11 54H48L56 63H4Z" fill="var(--device-light)"/><rect x="62" y="54" width="10" height="11" rx="4" fill="var(--device-light)"/>
+ <path d="M13 58H45 M17 61H40 M67 55v4" stroke-width="1.2"/></g><circle cx="68" cy="41" r="2" fill="var(--device-ink)"/>
+ </symbol><symbol id="equipment" viewBox="0 0 80 70">
+ <g stroke="var(--device-ink)" stroke-width="1.8" stroke-linejoin="round">
+ <path d="M8 11 18 4 69 4 74 8 65 15Z" fill="var(--device-light)"/>
+ <path d="M65 15 74 8 74 52 65 60Z" fill="var(--device-shade)"/>
+ <path d="M8 12 64 12 Q66 12 66 15 V57 Q66 60 63 60 H11 Q8 60 8 57Z" fill="var(--device-light)"/>
+ <path d="M10 27H65 M10 43H65" fill="none"/>
+ <path d="M14 60V64H20V60 M54 60V64H60V60" fill="var(--device-ink)"/>
+ </g>
+ <g fill="var(--device-ink)"><rect x="15" y="17" width="17" height="4" rx="2"/><rect x="15" y="33" width="17" height="4" rx="2"/><rect x="15" y="49" width="17" height="4" rx="2"/>
+ <circle cx="57" cy="19" r="2.3"/><circle cx="57" cy="35" r="2.3"/><circle cx="57" cy="51" r="2.3"/></g>
+ <g fill="var(--device-shade)"><circle cx="49" cy="19" r="1.7"/><circle cx="49" cy="35" r="1.7"/><circle cx="49" cy="51" r="1.7"/></g>
+ </symbol></defs></svg>
+<div class="drawing"><svg class="desktop-map" viewBox="0 0 920 426" role="img" aria-label="플레이어 PC는 로비에서 입장 안내를 받고 게임에 접속한다. 여러 로비와 게임 서버가 하나의 매칭 서버에 연결되며 게임 결과는 지정 로비가 정산한다.">
+ <rect x="8" y="151" width="904" height="266" rx="13" class="boundary"/>
+ <g class="instance-layers" aria-hidden="true"><rect x="44" y="183" width="190" height="136" rx="12" fill="#c3d3ce" stroke="#78978b" stroke-width="1.5"/><rect x="37" y="190" width="190" height="136" rx="12" fill="#e3ebe7" stroke="#78978b" stroke-width="1.5"/><rect x="714" y="183" width="190" height="136" rx="12" fill="#c3d3ce" stroke="#78978b" stroke-width="1.5"/><rect x="707" y="190" width="190" height="136" rx="12" fill="#e3ebe7" stroke="#78978b" stroke-width="1.5"/></g>
+ <text x="460" y="176" class="boundary-label" text-anchor="middle">서버 프로세스</text>
+ <g data-link="access"><path d="M348 53H136Q125 53 125 64V181" class="wire access" stroke="#386b9e" marker-end="url(#head-access)" marker-start="url(#head-access)"/><path d="M572 53H784Q795 53 795 64V181" class="wire access" stroke="#386b9e" marker-end="url(#head-access)" marker-start="url(#head-access)"/>
+   <text x="138" y="90" class="route-label access-label" text-anchor="start">로그인 · 입장 안내</text>
+   <text x="782" y="90" class="route-label access-label" text-anchor="end">게임 직접 접속</text></g>
+ <g data-link="allocation"><path d="M235 246H363" class="wire allocation" stroke="#216c53" marker-end="url(#head-allocation)"/>
+   <text x="292" y="234" class="route-label allocation-label" text-anchor="middle">신청 · 취소</text>
+   <path d="M363 281H235" class="wire allocation" stroke="#216c53" marker-end="url(#head-allocation)"/>
+   <text x="292" y="303" class="route-label allocation-label" text-anchor="middle">배정 · 입장권</text>
+   <path d="M557 246H699" class="wire allocation" stroke="#216c53" marker-end="url(#head-allocation)"/>
+   <text x="628" y="234" class="route-label allocation-label" text-anchor="middle">명단 등록</text>
+   <path d="M699 281H557" class="wire allocation" stroke="#216c53" marker-end="url(#head-allocation)"/>
+   <text x="628" y="303" class="route-label allocation-label" text-anchor="middle">등록 ACK</text></g>
+ <g data-link="reward"><path d="M795 335V376Q795 384 787 384H133Q125 384 125 376V335" class="wire reward" stroke="#7b5684" marker-end="url(#head-reward)" marker-start="url(#head-reward)"/><rect x="304" y="371" width="312" height="27" rx="8" fill="#f6f8f5"/>
+   <text x="460" y="390" class="route-label reward-label" text-anchor="middle">지정 로비에 보상 전달 · 정산 ACK</text></g>
+ <g transform="translate(350 16)"><rect width="220" height="74" rx="12" class="pc-box"/><use href="#desktop" x="10" y="5" width="68" height="64" style="--device-ink:#355c82;--device-shade:#719ec7;--device-light:#e6f0fb"/>
+   <text x="87" y="37" class="node-label" text-anchor="start">플레이어 PC</text>
+   <text x="88" y="59" class="role" text-anchor="start">게임 클라이언트</text></g>
+ <g transform="translate(30 197)" class="node-lobby"><rect width="190" height="136" rx="12" class="node-box"/><use href="#equipment" x="13" y="14" width="66" height="60" style="--device-ink:#36596b;--device-shade:#7f9dae;--device-light:#eef4f7"/>
+   <text x="17" y="94" class="node-label" text-anchor="start">로비 서버</text>
+   <text x="17" y="119" class="role" text-anchor="start">세션 · 입장 안내</text></g>
+ <g transform="translate(365 197)" class="node-match"><rect width="190" height="136" rx="12" class="node-box"/><use href="#equipment" x="13" y="14" width="66" height="60" style="--device-ink:#276e54;--device-shade:#80b19b;--device-light:#e1f1e8"/>
+   <text x="17" y="94" class="node-label" text-anchor="start">매칭 서버</text>
+   <text x="17" y="119" class="role" text-anchor="start">공통 대기열 · 배정</text></g>
+ <g transform="translate(700 197)" class="node-game"><rect width="190" height="136" rx="12" class="node-box"/><use href="#equipment" x="13" y="14" width="66" height="60" style="--device-ink:#435989;--device-shade:#8c9ec7;--device-light:#eef1fa"/>
+   <text x="17" y="94" class="node-label" text-anchor="start">게임 서버</text>
+   <text x="17" y="119" class="role" text-anchor="start">경기 슬롯 · 전투</text></g>
+ </svg><svg class="mobile-map" viewBox="0 0 360 566" role="img" aria-label="플레이어 PC는 로비에서 입장 안내를 받고 게임에 접속한다. 여러 로비와 게임 서버가 하나의 매칭 서버에 연결되며 게임 결과는 지정 로비가 정산한다.">
+ <rect x="5" y="120" width="350" height="437" rx="12" class="boundary"/>
+ <g class="instance-layers" aria-hidden="true"><rect x="72" y="123" width="236" height="86" rx="12" fill="#c3d3ce" stroke="#78978b" stroke-width="1.5"/><rect x="67" y="128" width="236" height="86" rx="12" fill="#e3ebe7" stroke="#78978b" stroke-width="1.5"/><rect x="72" y="456" width="236" height="86" rx="12" fill="#c3d3ce" stroke="#78978b" stroke-width="1.5"/><rect x="67" y="461" width="236" height="86" rx="12" fill="#e3ebe7" stroke="#78978b" stroke-width="1.5"/></g>
+ <g data-link="access"><path d="M177 79V121" class="wire access" stroke="#386b9e" marker-end="url(#head-access)" marker-start="url(#head-access)"/>
+   <text x="165" y="108" class="mobile-label access-label" text-anchor="end">로그인 · 입장 안내</text>
+   <path d="M294 44H332Q343 44 343 55V511H310" class="wire access" stroke="#386b9e" marker-end="url(#head-access)" marker-start="url(#head-access)"/>
+   <text x="333" y="83" class="mobile-label access-label" text-anchor="end">게임</text>
+   <text x="333" y="103" class="mobile-label access-label" text-anchor="end">직접 접속</text></g>
+ <g data-link="allocation"><path d="M155 221V295" class="wire allocation" stroke="#216c53" marker-end="url(#head-allocation)"/>
+   <text x="147" y="257" class="mobile-label allocation-label" text-anchor="end">신청 · 취소</text>
+   <path d="M199 295V221" class="wire allocation" stroke="#216c53" marker-end="url(#head-allocation)"/>
+   <text x="208" y="257" class="mobile-label allocation-label" text-anchor="start">배정 · 입장권</text>
+   <path d="M155 386V454" class="wire allocation" stroke="#216c53" marker-end="url(#head-allocation)"/>
+   <text x="147" y="429" class="mobile-label allocation-label" text-anchor="end">명단 등록</text>
+   <path d="M199 454V386" class="wire allocation" stroke="#216c53" marker-end="url(#head-allocation)"/>
+   <text x="208" y="429" class="mobile-label allocation-label" text-anchor="start">등록 ACK</text></g>
+ <g data-link="reward"><path d="M60 511H28Q18 511 18 501V186Q18 176 28 176H60" class="wire reward" stroke="#7b5684" marker-end="url(#head-reward)" marker-start="url(#head-reward)"/><rect x="6" y="310" width="48" height="54" fill="#f6f8f5"/>
+   <text x="29" y="331" class="mobile-label reward-label" text-anchor="middle">보상</text>
+   <text x="29" y="351" class="mobile-label reward-label" text-anchor="middle">ACK</text></g>
+ <g transform="translate(63 5)"><rect width="230" height="72" rx="12" class="pc-box"/><use href="#desktop" x="10" y="5" width="68" height="62" style="--device-ink:#355c82;--device-shade:#719ec7;--device-light:#e6f0fb"/>
+   <text x="87" y="37" class="node-label" text-anchor="start">플레이어 PC</text>
+   <text x="88" y="59" class="role" text-anchor="start">게임 클라이언트</text></g>
+ <g transform="translate(62 133)" class="node-lobby"><rect width="236" height="86" rx="12" class="node-box"/><use href="#equipment" x="10" y="13" width="63" height="58" style="--device-ink:#36596b;--device-shade:#7f9dae;--device-light:#eef4f7"/>
+   <text x="83" y="40" class="node-label" text-anchor="start">로비 서버</text>
+   <text x="84" y="64" class="role" text-anchor="start">세션 · 입장 안내</text></g>
+ <g transform="translate(62 298)" class="node-match"><rect width="236" height="86" rx="12" class="node-box"/><use href="#equipment" x="10" y="13" width="63" height="58" style="--device-ink:#276e54;--device-shade:#80b19b;--device-light:#e1f1e8"/>
+   <text x="83" y="40" class="node-label" text-anchor="start">매칭 서버</text>
+   <text x="84" y="64" class="role" text-anchor="start">공통 대기열 · 배정</text></g>
+ <g transform="translate(62 466)" class="node-game"><rect width="236" height="86" rx="12" class="node-box"/><use href="#equipment" x="10" y="13" width="63" height="58" style="--device-ink:#435989;--device-shade:#8c9ec7;--device-light:#eef1fa"/>
+   <text x="83" y="40" class="node-label" text-anchor="start">게임 서버</text>
+   <text x="84" y="64" class="role" text-anchor="start">경기 슬롯 · 전투</text></g>
+ </svg></div>
+</figure>
+</div>
+</section>
+<section class="block" aria-labelledby="match-components">
+<h3 id="match-components"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-match-components">매칭 서버 내부 구성</button></h3>
+<div class="section-body" id="body-match-components">
+<ul><li><code>MatchService</code> · 피어 연결, 경기 ID 발급과 메시지 처리</li><li><code>MatchQueue</code> · 역할별 대기열과 신청·취소 순서 관리</li><li><code>MatchAllocation</code> · 경기 예약, 배정 확정과 자리별 안내 상태</li></ul>
+</div>
+</section>
+<section class="block" aria-labelledby="queue-split">
+<h3 id="queue-split"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-queue-split">분리 전 대기열</button></h3>
+<div class="section-body" id="body-queue-split">
+<ul>
+  <li>분리 전 <code>CMatchMgr::TryMakeMatch</code>는 각 로비의 영웅·보스 대기열에서만 후보를 찾는다.</li>
+  <li>로비 A에 영웅 2명, 로비 B에 영웅 1명·보스 1명이 있으면 분리 전에는 경기가 성사되지 않는다.</li>
+</ul><pre><code>while (m_waiting[0].size() &gt;= 3 &amp;&amp; !m_waiting[1].empty())
+{
+    const auto* peer = SelectGame();
+    if (!peer)
+        return;</code></pre><p class="ref"><code>Server/Lobby_Server/CMatchMgr.cpp · 기존 프로필의 TryMakeMatch</code></p>
+</div>
+</section>
+<section class="block" aria-labelledby="ownership">
+<h3 id="ownership"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-ownership">신청·경기·자리의 식별</button></h3>
+<div class="section-body" id="body-ownership">
+<ul>
+  <li>신청 ID는 취소 대상 한 건을, 계정 키는 여러 로비에서 같은 플레이어가 보낸 신청을 식별한다.</li>
+  <li>매칭 서버가 128비트 <code>Roster.id</code>를 한 번 발급한다. 전송 재시도에는 같은 ID를 쓰고 활성 경기와 겹치면 예약 전에 다시 발급한다.</li>
+  <li>게임 서버의 슬롯 번호와 자리별 일회용 입장권은 경기 ID와 별도로 관리한다.</li>
+</ul>
+</div>
+</section>
+</article>
+<article class="panel" role="tabpanel" id="messages" aria-labelledby="tab-messages">
+<header class="panel-bar"><h2>통신·입장</h2></header>
+<section class="block" aria-labelledby="sequence">
+<h3 id="sequence"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-sequence">두 로비에서 한 경기로</button></h3>
+<div class="section-body" id="body-sequence">
+<figure class="diagram"><svg viewBox="0 0 745 498" role="img" aria-labelledby="trace-title trace-desc" xmlns="http://www.w3.org/2000/svg"><title id="trace-title">로비 A·B와 매칭·게임 서버의 통신 순서</title><desc id="trace-desc">두 로비의 신청, 명단 등록 응답, 각 로비별 입장 안내 순서.</desc><defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 1 10 5 0 9Z" fill="#31675c"/></marker></defs><path d="M80 44V490" stroke="#96aea2" stroke-dasharray="4 4"/><rect x="17" y="3" width="126" height="38" rx="5" fill="#e3f0e5" stroke="#85a892"/><text x="80" y="28" text-anchor="middle" fill="#183d33" font-size="16" font-weight="700">로비 A</text><path d="M275 44V490" stroke="#96aea2" stroke-dasharray="4 4"/><rect x="212" y="3" width="126" height="38" rx="5" fill="#e3f0e5" stroke="#85a892"/><text x="275" y="28" text-anchor="middle" fill="#183d33" font-size="16" font-weight="700">로비 B</text><path d="M470 44V490" stroke="#96aea2" stroke-dasharray="4 4"/><rect x="407" y="3" width="126" height="38" rx="5" fill="#e3f0e5" stroke="#85a892"/><text x="470" y="28" text-anchor="middle" fill="#183d33" font-size="16" font-weight="700">매칭 서버</text><path d="M665 44V490" stroke="#96aea2" stroke-dasharray="4 4"/><rect x="602" y="3" width="126" height="38" rx="5" fill="#e3f0e5" stroke="#85a892"/><text x="665" y="28" text-anchor="middle" fill="#183d33" font-size="16" font-weight="700">게임 서버</text><path d="M84 76 H466" fill="none" stroke="#31675c" stroke-width="2" marker-end="url(#arrow)"/><text x="275" y="68" font-size="13" text-anchor="middle" fill="#143d33" stroke="white" stroke-width="5" paint-order="stroke">영웅 2명 신청</text>
+<path d="M279 121 H466" fill="none" stroke="#31675c" stroke-width="2" marker-end="url(#arrow)"/><text x="372.5" y="113" font-size="13" text-anchor="middle" fill="#143d33" stroke="white" stroke-width="5" paint-order="stroke">영웅 1명 · 보스 1명 신청</text>
+<path d="M466 166 H84" fill="none" stroke="#31675c" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arrow)"/><text x="275" y="158" font-size="13" text-anchor="middle" fill="#143d33" stroke="white" stroke-width="5" paint-order="stroke">로비 A 신청 확인</text>
+<path d="M466 211 H279" fill="none" stroke="#31675c" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arrow)"/><text x="372.5" y="203" font-size="13" text-anchor="middle" fill="#143d33" stroke="white" stroke-width="5" paint-order="stroke">로비 B 신청 확인</text>
+<path d="M474 256 H661" fill="none" stroke="#31675c" stroke-width="2" marker-end="url(#arrow)"/><text x="567.5" y="248" font-size="13" text-anchor="middle" fill="#143d33" stroke="white" stroke-width="5" paint-order="stroke">경기 ID · 네 자리 예약 요청</text>
+<path d="M661 301 H474" fill="none" stroke="#31675c" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arrow)"/><text x="567.5" y="293" font-size="13" text-anchor="middle" fill="#143d33" stroke="white" stroke-width="5" paint-order="stroke">명단 등록 확인</text>
+<path d="M474 346 H661" fill="none" stroke="#31675c" stroke-width="2" marker-end="url(#arrow)"/><text x="567.5" y="338" font-size="13" text-anchor="middle" fill="#143d33" stroke="white" stroke-width="5" paint-order="stroke">배정 확정 기록</text>
+<path d="M661 391 H474" fill="none" stroke="#31675c" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#arrow)"/><text x="567.5" y="383" font-size="13" text-anchor="middle" fill="#143d33" stroke="white" stroke-width="5" paint-order="stroke">확정 ACK</text>
+<path d="M466 436 H84" fill="none" stroke="#31675c" stroke-width="2" marker-end="url(#arrow)"/><text x="275" y="428" font-size="13" text-anchor="middle" fill="#143d33" stroke="white" stroke-width="5" paint-order="stroke">A의 두 참가자에게 입장 안내</text>
+<path d="M466 481 H279" fill="none" stroke="#31675c" stroke-width="2" marker-end="url(#arrow)"/><text x="372.5" y="473" font-size="13" text-anchor="middle" fill="#143d33" stroke="white" stroke-width="5" paint-order="stroke">B의 두 참가자에게 입장 안내</text></svg><ol class="steps"><li><strong>로비 A → 매칭 서버</strong>영웅 2명 신청</li><li><strong>로비 B → 매칭 서버</strong>영웅 1명 · 보스 1명 신청</li><li><strong>매칭 서버 → 로비 A</strong>로비 A 신청 확인</li><li><strong>매칭 서버 → 로비 B</strong>로비 B 신청 확인</li><li><strong>매칭 서버 → 게임 서버</strong>경기 ID · 네 자리 예약 요청</li><li><strong>게임 서버 → 매칭 서버</strong>명단 등록 확인</li><li><strong>매칭 서버 → 게임 서버</strong>배정 확정 기록</li><li><strong>게임 서버 → 매칭 서버</strong>확정 ACK</li><li><strong>매칭 서버 → 로비 A</strong>A의 두 참가자에게 입장 안내</li><li><strong>매칭 서버 → 로비 B</strong>B의 두 참가자에게 입장 안내</li></ol><figcaption>게임 서버가 배정을 확정한 뒤 각 로비가 자기 참가자에게 입장권을 보낸다.</figcaption></figure>
+</div>
+</section>
+<section class="block" aria-labelledby="contract">
+<h3 id="contract"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-contract">메시지와 확정 시점</button></h3>
+<div class="section-body" id="body-contract">
+<table aria-labelledby="contract">
+      <thead><tr><th scope="col">단계</th><th scope="col">보내는 정보</th><th scope="col">응답 후 처리</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">신청·취소<br>로비 → 매칭</th><td>계정 키, 신청 ID, 세션 세대, 요청 순번·역할</td><td>매칭 서버가 처리한 상태만 로비 UI에 반영한다.</td></tr>
+        <tr><th scope="row">명단 예약<br>매칭 → 게임</th><td>경기 ID, 네 자리의 참가자·입장권·복귀 로비, 정산 로비</td><td>등록 ACK가 오면 매칭 서버는 배정을 결정한다. 게임의 확정 ACK까지 받은 뒤 입장권을 발급한다.</td></tr>
+        <tr><th scope="row">입장 안내<br>매칭 → 로비</th><td>신청 ID, 경기 ID, 해당 자리·입장권, 게임 주소</td><td>로비는 현재 세션에만 전달한다. 전달 확인과 실제 게임 입장을 구분한다.</td></tr>
+        <tr><th scope="row">종료<br>게임 → 매칭·로비</th><td>매칭에는 경기 종료, 정산 로비에는 기존 보상 원문</td><td>매칭은 계정 점유를 해제하고, 정산 로비는 경기 ID로 중복 지급을 막는다.</td></tr>
+      </tbody>
+    </table>
+</div>
+</section>
+<section class="block" aria-labelledby="peer-format">
+<h3 id="peer-format"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-peer-format">내부 프로토콜 v3</button></h3>
+<div class="section-body" id="body-peer-format">
+<ul>
+  <li>v3 메시지는 신청·취소를 구분하는 <code>QueueRequest / QueueResult</code>, <code>Assignment / AssignmentAck</code>, <code>MatchClosed / ClosedAck</code>다.</li>
+  <li><code>RoutedRoster</code>가 자리별 복귀 경로를 담는다. 게임이 <code>CommitRoster</code>를 메모리에 반영하고 <code>Committed</code>로 응답하면 로비가 입장권을 전달한다. 기존 v2 명단과 별도 타입을 쓰고 호환 버전이 없는 피어는 풀에서 제외한다.</li>
+  <li>새 타입은 길이·역할·부팅 ID·유효기간을 검증한다. 기존 프레임 상한 16KiB를 유지하고 복구용 목록은 페이지로 나눈다.</li>
+</ul><p class="ref"><code>Shared/Protocol/Peer.h</code> · <code>Shared/Protocol/protocol.h</code></p>
+</div>
+</section>
+<section class="block" aria-labelledby="admission">
+<h3 id="admission"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-admission">예약 응답과 실제 입장</button></h3>
+<div class="section-body" id="body-admission">
+<ul>
+  <li>게임은 네 역할·이름·자리·입장권을 검증한다. 준비 상태이며 빈 슬롯이 있을 때만 등록하고, 동일 ID·동일 명단에는 기존 결과를 돌려준다.</li>
+  <li>만석 응답은 후보 순번을 유지한 채 다른 준비된 게임을 찾는다. 명단 거절은 원인을 정리한 뒤 재선발한다. 등록 ACK가 없으면 같은 명단을 재전송한다.</li>
+  <li>전달 ACK는 해당 로비가 안내를 처리했다는 뜻이다. 실제 입장 여부는 게임 서버가 확인한다.</li>
+</ul>
+</div>
+</section>
+<section class="block" aria-labelledby="client">
+<h3 id="client"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-client">클라이언트 호환</button></h3>
+<div class="section-body" id="body-client">
+<ul>
+  <li>클라이언트의 기존 신청·취소·입장 패킷 레이아웃을 유지한다. 로비가 오래된 응답을 걸러낸 뒤 <code>waiting=0</code>을 보내면 새 클라이언트는 신청 거절 때도 대기 UI를 해제한다.</li>
+  <li>클라이언트는 신청 거절을 받으면 <code>Requesting</code>에서 <code>Idle</code>로 돌아간다. 구형 <code>CS_MATCH</code>는 기존처럼 대기열 ACK를 생략한다.</li>
+  <li>단독 LOCAL_TEST 입장은 <code>Start-Local.ps1 -SoloTest</code>로 실행한다. 일반 4인용 게임 풀은 테스트 명단을 거절한다.</li>
+</ul><p class="ref"><code>Client/WarOfDimension/NetworkManager.cpp:946</code></p>
+</div>
+</section>
+</article>
+<article class="panel" role="tabpanel" id="requests" aria-labelledby="tab-requests">
+<header class="panel-bar"><h2>대기열·취소</h2></header>
+<section class="block" aria-labelledby="queue-index">
+<h3 id="queue-index"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-queue-index">대기 순번과 취소 비용</button></h3>
+<div class="section-body" id="body-queue-index">
+<ul>
+  <li><code>CMatchMgr</code>의 역할별 리스트와 위치 인덱스를 매칭 서버로 옮긴다. 키는 로비 소켓 번호에서 공통 계정 키로 바꿔 평균 O(1) 취소를 유지한다.</li>
+  <li>신청·취소·피어 상태·타임아웃을 한 실행 큐에서 순서대로 처리한다. 후보를 보류하는 동안 원래 큐 위치를 유지하고, 송신 완료를 기다리며 큐를 멈추지 않는다.</li>
+  <li>동일 역할 재전송은 순번을 유지한다. 역할 변경은 기존 항목을 새 역할 대기열 끝으로 이동한다.</li>
+</ul><p class="ref"><code>Server/Match_Server/MatchQueue.h</code> · <code>Server/Match_Server/MatchService.cpp</code></p>
+</div>
+</section>
+<section class="block" aria-labelledby="request-owner">
+<h3 id="request-owner"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-request-owner">요청 주체와 재전송</button></h3>
+<div class="section-body" id="body-request-owner">
+<ul>
+  <li>로그인한 이름의 영문 대문자를 소문자로 바꿔 로비 간 중복을 판별한다. LOCAL_TEST에서는 시험 계정 이름을 사용한다.</li>
+  <li>로비는 신청 ID를 로컬 소켓·세션 세대와 연결한다. 매칭 서버는 소속 로비·부팅 ID·신청 ID를 검사하고 같은 계정의 두 번째 활성 신청을 거절한다.</li>
+  <li>같은 요청에는 이전 결과를 반환한다. 취소한 신청 ID와 마지막 요청 순번을 재시도 기간 보관해 늦게 도착한 신청을 되살리지 않는다.</li>
+</ul><p class="ref"><code>Server/Lobby_Server/CPacketMgr.cpp · LoginPacket / UpdateMatchQueue</code></p>
+</div>
+</section>
+<section class="block" aria-labelledby="race">
+<h3 id="race"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-race">취소와 배정의 경합</button></h3>
+<div class="section-body" id="body-race">
+<ul>
+  <li><b>대기 중</b> · 신청 ID가 같을 때만 제거한다. 재신청은 대기열 끝에 넣는다.</li>
+  <li><b>예약 중 취소가 먼저</b> · 예약 해제를 확인한 뒤 취소를 확정한다. 나머지 세 명은 기존 순번을 유지한다.</li>
+  <li><b>배정 확정이 먼저</b> · 같은 경기의 안내를 다시 보낸다. 두 번째 경기를 만들지 않는다.</li>
+</ul>
+</div>
+</section>
+</article>
+<article class="panel" role="tabpanel" id="faults" aria-labelledby="tab-faults">
+<header class="panel-bar"><h2>장애·정산</h2></header>
+<section class="block" aria-labelledby="failure">
+<h3 id="failure"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-failure">단절·응답 유실</button></h3>
+<div class="section-body" id="body-failure">
+<ul>
+  <li><b>등록 ACK 유실</b> · 같은 게임에 같은 경기 ID와 원문으로 재시도한다.</li>
+  <li><b>로비 단절</b> · 해당 로비의 미확정 신청을 선발에서 제외하고 재연결 때 세션을 대조한다.</li>
+  <li><b>매칭 서버 재시작</b> · 신규 배정을 멈추고 로비의 신청과 게임의 예약·진행 명단을 대조한다. 기존 전투는 계속된다.</li>
+</ul>
+</div>
+</section>
+<section class="block" aria-labelledby="reconcile">
+<h3 id="reconcile"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-reconcile">매칭 서버 재시작</button></h3>
+<div class="section-body" id="body-reconcile">
+<ul>
+  <li>재시작 시 게임은 예약·확정 명단을, 로비는 아직 안내하지 않은 신청을 재전송한다. 매칭 서버가 게임에 남은 경기 ID와 계정 점유를 먼저 복원한다.</li>
+  <li>확정된 경기의 자리를 다시 안내하면 각 로비가 이미 전달한 자리를 걸러낸다. 상호 TLS에서는 설정된 게임의 초기 명단 대조를 모두 마친 후 신청을 처리한다.</li>
+  <li>아무도 안내받지 않은 미확정 예약은 기존 게임에서 취소를 확인한 뒤 유효 신청을 복구한다. 재시작 전 순번은 로비가 보관한 신청 ACK의 순번으로 대조한다.</li>
+</ul>
+</div>
+</section>
+<section class="block" aria-labelledby="release">
+<h3 id="release"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-release">입장 후 점유 해제</button></h3>
+<div class="section-body" id="body-release">
+<ul>
+  <li>입장권 발송 후에는 등록 기한이 지났다는 이유로 재배정하지 않는다. 일부 입장·진행 중이면 같은 경기로 유지하고, 게임의 취소·미입장 만료·종료 확인으로만 점유를 푼다.</li>
+  <li>경기 종료 통지는 매칭 서버가 확인할 때까지 재송신한다. 영속화 전에는 모든 프로세스가 함께 종료된 경우까지 복구할 수 없다.</li>
+</ul>
+</div>
+</section>
+<section class="block" aria-labelledby="settlement">
+<h3 id="settlement"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-settlement">참가자 복귀와 단일 정산</button></h3>
+<div class="section-body" id="body-settlement">
+<ul>
+  <li>게임은 명단에 담긴 참가자별 소속 로비와 복귀 주소를 보관한다. 매칭 피어의 인스턴스 번호를 로비 번호로 해석하는 기존 경로를 분리한다.</li>
+  <li>첫 영웅 자리의 로비가 한 경기의 정산을 맡는다. 게임과 정산 모드가 호환될 때만 배정하고, 담당 로비가 복귀하면 기존 큐에서 같은 보상을 재전송한다.</li>
+</ul><pre><code>Reward reward{slot.m_roster.id, slot.m_lobby, std::time(nullptr), slot.m_roster.slots, {}};</code></pre><p class="ref"><code>Server/Game_Server/CObjectMgr.cpp · 경기 보상 생성</code></p><p class="ref"><code>Server/Game_Server/CNetworkMgr.cpp · PeerPulse</code> · <code>Server/Lobby_Server/CNetworkMgr.cpp · 보상 처리</code></p>
+</div>
+</section>
+</article>
+<article class="panel" role="tabpanel" id="build" aria-labelledby="tab-build">
+<header class="panel-bar"><h2>구현</h2></header>
+<section class="block" aria-labelledby="implementation">
+<h3 id="implementation"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-implementation">신설 모듈</button></h3>
+<div class="section-body" id="body-implementation">
+<ul>
+  <li><code>Server/Match_Server</code>가 독립 실행 파일로 동작한다. <code>MatchService</code>는 <code>wod::core::PeerManager</code>의 내부 통신을, <code>MatchQueue</code>는 대기열을, <code>MatchAllocation</code>은 경기별 예약·확정·자리별 전달 ACK를 보관한다.</li>
+  <li>매칭 서버가 내부 리스너를 열고 로비·게임이 접속한다. 게임과 로비의 직접 연결은 준비 상태와 보상·ACK를 교환한다.</li>
+</ul><p class="ref"><code>Server/Match_Server</code> · <code>Server/ServerCore/src/PeerManager.cpp</code></p>
+</div>
+</section>
+<section class="block" aria-labelledby="identity">
+<h3 id="identity"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-identity">피어 역할과 인증</button></h3>
+<div class="section-body" id="body-identity">
+<ul>
+  <li>매칭 피어에 <code>Role::Match = 4</code>를 사용한다. 현재 TLS 시험의 관찰자 역할 3과 분리하고 역할·인스턴스별 송신 권한을 검사한다.</li>
+  <li>v3 게임 풀은 지정된 매칭 피어 한 곳의 명단만 받는다. v2는 명시적으로 선택한 기존 로비 프로필에서 사용한다.</li>
+</ul><pre><code>enum class Role : uint8_t { Lobby = 1, Game = 2, Match = 4 };</code></pre><p class="ref"><code>Shared/Protocol/Peer.h:20</code></p>
+</div>
+</section>
+<section class="block" aria-labelledby="local">
+<h3 id="local"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-local">로컬 실행과 빌드</button></h3>
+<div class="section-body" id="body-local">
+<ul>
+  <li>로컬 실행 스크립트가 개발용 인증서와 피어 구성을 준비한다. 기본 포트는 로비 8910·피어 8912, 게임 8911, 매칭 8913이다. DB 없이 세 역할이 상호 TLS로 연결된다.</li>
+  <li><code>NewWod.slnx</code>와 서버 솔루션 필터가 세 서버 프로젝트를 함께 빌드한다. 빌드와 로컬 시작·종료가 같은 모듈 목록을 사용한다.</li>
+</ul><p class="ref"><code>NewWod.Servers.slnf</code> · <code>scripts/Development.ps1</code> · <code>scripts/Build.ps1</code> · <code>scripts/Start-Local.ps1</code> · <code>scripts/Stop-Local.ps1</code></p>
+</div>
+</section>
+<section class="block" aria-labelledby="cutover">
+<h3 id="cutover"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-cutover">전환과 롤백</button></h3>
+<div class="section-body" id="body-cutover">
+<ul>
+  <li>기본 실행은 독립 매칭 서버를 사용한다. 기존 풀은 전 구성원에 <code>WOD_MATCH_LEGACY=1</code>을 적용한다. 전환·롤백은 새 신청을 막고 예약을 해소한 뒤 게임 풀 단위로 진행한다.</li>
+  <li>같은 게임 풀에서는 한 배정자만 명단을 등록한다. 기존 경기는 종료까지 기존 보상 경로를 사용한다.</li>
+</ul>
+</div>
+</section>
+</article>
+<article class="panel" role="tabpanel" id="validation" aria-labelledby="tab-validation">
+<header class="panel-bar"><h2>검증 결과</h2></header>
+<section class="block" aria-labelledby="tests">
+<h3 id="tests"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-tests">두 로비에서 같은 경기로 입장</button></h3>
+<div class="section-body" id="body-tests">
+<table><thead><tr><th>실행 환경</th><th>로비 A / B</th><th>게임 서버 기록</th></tr></thead>
+<tbody><tr><th>루프백</th><td>영웅 2 / 영웅 1·보스 1</td><td>경기 1개 · 같은 슬롯 · 4명 로딩</td></tr>
+<tr><th>상호 TLS</th><td>영웅 2 / 영웅 1·보스 1</td><td>경기 1개 · 같은 슬롯 · 4명 로딩</td></tr></tbody></table>
+<ul><li>각 실행에서 네 클라이언트가 서로 다른 입장권으로 게임에 접속했다. 게임 로그의 경기 ID와 슬롯은 같고 자리 번호는 0·1·2·3이었다.</li>
+<li>네 곳에서 클래스 선택, 준비와 로딩을 마치고 첫 게임 객체 패킷을 수신했다. 입장권 생략과 잘못된 입장권은 거절됐다.</li>
+<li>상호 TLS 경기 ID <code>1960e366e796afaa0c3c76ee1076e29f</code> · 게임 슬롯 0</li></ul>
+<p class="ref">Windows · Release x64 · LOCAL_TEST · DB 미사용 · 실제 서버 프로세스와 TCP 시험 클라이언트</p>
+<pre><code>python scripts/Test-CrossLobbyMatch.py --output artifacts/logs/cross-lobby-match.json</code></pre>
+<p class="ref">상호 TLS는 <code>--openssl</code>에 실행 경로를, 승패 고정 시험은 <code>--outcome-game</code>에 전용 게임 실행 파일을 지정한다.</p>
+</div>
+</section>
+<section class="block" aria-labelledby="acceptance">
+<h3 id="acceptance"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-acceptance">취소·재시작·경기 종료</button></h3>
+<div class="section-body" id="body-acceptance">
+<ul>
+<li><b>대기열</b> · 다른 로비의 동일 계정 신청을 거절했다. 취소·재신청을 연달아 보낸 8개 요청에 순서대로 응답했다.</li>
+<li><b>예약</b> · 게임 등록 ACK를 유실시키자 같은 경기 ID와 명단을 재전송했다. 등록 중 취소한 자리에는 입장권이 발급되지 않았다.</li>
+<li><b>재시작</b> · 대기 중과 네 명 입장 후 매칭 프로세스를 재기동했다. 원래 대기 순번과 진행 중인 경기의 계정 점유를 각각 확인했다.</li>
+<li><b>예약 중 강제 종료</b> · ACK를 보류하고 매칭 프로세스를 종료했다. 재기동 후 게임에 남은 미확정 예약을 해제하고 동일 네 명을 새 경기 하나에 배정했다.</li>
+<li><b>게임 선택</b> · 게임 프로세스 2개 중 우선순위가 높은 곳의 상태를 만석·종료 예정으로 바꾸자, 빈자리가 있는 다른 게임에만 입장했다.</li>
+<li><b>종료</b> · 종료 통지 후 같은 계정이 다시 신청했다. 승패 고정 시험에서는 네 명이 원래 로비에 재로그인했고 첫 영웅의 로비에만 보상 영수증 1건이 남았다.</li></ul>
+<p class="ref"><code>scripts/Test-CrossLobbyMatch.py</code> · 장애 주입은 루프백 프록시 사용 · 승패 고정 시험은 별도 게임 바이너리 사용</p>
+</div>
+</section>
+<section class="block" aria-labelledby="baseline">
+<h3 id="baseline"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-baseline">400명 대기 시 신청·취소 응답</button></h3>
+<div class="section-body" id="body-baseline">
+<figure class="rtt"><figcaption>클라이언트 왕복 p99 · 짧을수록 빠름</figcaption>
+<div><span>기존 로비 내부</span><i style="--n:3.53%"></i><b>2.23 ms</b></div>
+<div><span>분리 직후</span><i style="--n:100%"></i><b>63.26 ms</b></div>
+<div><span>송신 즉시 깨우기</span><i style="--n:4.99%"></i><b>3.16 ms</b></div></figure>
+<table><thead><tr><th>대기 인원</th><th>로비 내부<br>p95 / p99</th><th>독립 서버 최종<br>p95 / p99</th></tr></thead>
+<tbody><tr><th>16명</th><td>1.81 / 1.98 ms</td><td>2.91 / 3.13 ms</td></tr><tr><th>400명</th><td>2.03 / 2.23 ms</td><td>2.84 / 3.16 ms</td></tr></tbody></table>
+<ul><li>송신 큐에 작업이 들어오면 대기 중인 피어 스레드를 깨운다. 기존에는 다음 네트워크 이벤트 또는 최대 10ms의 폴링 대기를 거쳤다.</li>
+<li>400명에서 분리 직후보다 p99가 95% 줄었다. 로비 내부 처리와 비교하면 최종 p99는 0.92ms 길었다.</li>
+<li>같은 PC의 로비 1대·4채널×100명, 평문 루프백. 16명이 목표 주기 125ms마다 취소·재신청을 4번 반복했다.</li>
+<li>알림 수정 전후 각각 로비 내부·독립 서버를 1회씩 측정했다. 수정 전 로비 내부 p99는 2.37ms였다.</li><li>예열 4회·측정 24회. 대기 인원별 응답 3,072건의 순서를 확인했다. 수치는 클라이언트 전송부터 응답까지다.</li></ul>
+<p class="ref"><code>tools/server_lab/matchmaking_benchmark.py</code> · 다중 로비 기능 시험과 단일 로비 부하 측정은 별도 실행</p>
+</div>
+</section>
+<section class="block" aria-labelledby="follow-up">
+<h3 id="follow-up"><button class="section-toggle" type="button" aria-expanded="true" aria-controls="body-follow-up">Redis와 게임 서버 크래시 복구</button></h3>
+<div class="section-body" id="body-follow-up">
+<ul>
+  <li><b>후속</b> — Redis 세션 등록과 게임 서버 크래시 복원은 이 경로가 검증된 후 연결한다.</li>
+  <li>후속 설계에서는 매칭 서버가 참가 명단과 경기 ID를 Redis에 기록한다. 게임은 마지막으로 확정한 전투 상태를 갱신한다.</li>
+  <li>재접속한 로비가 계정으로 경기를 조회하고, 기존 게임 종료가 확인되면 한 곳에서만 대체 게임 서버를 배정한다.</li>
+</ul>
+</div>
+</section>
+</article></main>
+<script>(() => {
+  const map = document.querySelector('.equipment-map');
+  const routeButtons = map.querySelectorAll('[data-choose]');
+  for (const button of routeButtons) {
+    button.addEventListener('click', () => {
+      map.dataset.focus = button.dataset.choose;
+      for (const route of routeButtons)
+        route.setAttribute('aria-pressed', String(route === button));
+    });
+  }
+  const toolbar = document.querySelector('.toolbar');
+  const tabs = [...document.querySelectorAll('[role="tab"]')];
+  const panels = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
+  const toc = document.querySelector('.toc');
+  const toggle = document.getElementById('toc-toggle');
+  const list = document.getElementById('toc-items');
+  const actions = document.querySelector('.section-actions');
+  const foldAll = actions.querySelector('[data-expand="false"]');
+  const unfoldAll = actions.querySelector('[data-expand="true"]');
+  let active, headings = [], mode, frame, selectedAnchor;
+  const expanded = { side:true, overlay:false };
+
+  function setSection(heading, open) {
+    const button = heading.querySelector('.section-toggle');
+    document.getElementById(button.getAttribute('aria-controls')).hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+  }
+
+  function syncSectionActions() {
+    const open = active.querySelectorAll('.section-toggle[aria-expanded="true"]').length;
+    foldAll.setAttribute('aria-disabled', String(open === 0));
+    unfoldAll.setAttribute('aria-disabled', String(open === headings.length));
+  }
+
+  actions.addEventListener('click', event => {
+    const button = event.target.closest('[data-expand]');
+    if (!button || button.getAttribute('aria-disabled') === 'true') return;
+    for (const heading of headings) setSection(heading, button.dataset.expand === 'true');
+    syncSectionActions();
+    schedulePosition();
+  });
+
+  document.querySelector('main').addEventListener('click', event => {
+    const button = event.target.closest('.section-toggle');
+    if (!button) return;
+    setSection(button.parentElement, button.getAttribute('aria-expanded') === 'false');
+    syncSectionActions();
+    schedulePosition();
+  });
+
+  function syncToggle() {
+    toggle.setAttribute('aria-expanded', String(expanded[mode]));
+    toggle.setAttribute('aria-label', expanded[mode] ? '목차 접기' : '목차 펼치기');
+    list.hidden = !expanded[mode];
+  }
+
+  function measureMode() {
+    const edge = document.querySelector('main').getBoundingClientRect().right;
+    const next = document.documentElement.clientWidth - edge >= 192 ? 'side' : 'overlay';
+    if (next !== mode) {
+      mode = next;
+      toolbar.dataset.mode = mode;
+      syncToggle();
+    }
+  }
+
+  function updatePosition() {
+    frame = 0;
+    measureMode();
+    toolbar.classList.toggle('pinned', toolbar.getBoundingClientRect().top <= 0);
+    if (!active || toc.hidden) return;
+    const barBottom = toolbar.getBoundingClientRect().bottom;
+    const available = innerHeight - list.getBoundingClientRect().top - 12;
+    if (!list.hidden) list.style.setProperty('--toc-room', Math.max(0, available) + 'px');
+    let current = headings[0];
+    for (const heading of headings) {
+      if (heading.getBoundingClientRect().top > barBottom + 28) break;
+      current = heading;
+    }
+    if (scrollY > 0 && Math.ceil(innerHeight + scrollY) >= document.documentElement.scrollHeight - 1)
+      current = headings[headings.length - 1];
+    if (selectedAnchor && Math.abs(selectedAnchor.y - scrollY) < 2) current = selectedAnchor.heading;
+    else selectedAnchor = null;
+    for (const link of list.children) {
+      if (link.hash === '#' + current.id) link.setAttribute('aria-current','location');
+      else link.removeAttribute('aria-current');
+    }
+  }
+
+  function schedulePosition() {
+    if (!frame) frame = requestAnimationFrame(updatePosition);
+  }
+
+  function openTab(panel) {
+    if (active === panel) return;
+    active = panel;
+    selectedAnchor = null;
+    for (const [index, tab] of tabs.entries()) {
+      const selected = panels[index] === panel;
+      panels[index].hidden = !selected;
+      tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      if (selected) {
+        const track = tab.parentElement, rect = tab.getBoundingClientRect(), bounds = track.getBoundingClientRect();
+        if (rect.left < bounds.left) track.scrollLeft += rect.left - bounds.left;
+        if (rect.right > bounds.right) track.scrollLeft += rect.right - bounds.right;
+      }
+    }
+    headings = [...panel.querySelectorAll('.block > h3[id]')];
+    panel.querySelector('.panel-bar').append(actions);
+    actions.hidden = false;
+    syncSectionActions();
+    list.replaceChildren(...headings.map(heading => {
+      const link = document.createElement('a');
+      link.href = '#' + heading.id;
+      link.textContent = heading.textContent;
+      return link;
+    }));
+    list.scrollTop = 0;
+    toc.hidden = headings.length < 2;
+    list.setAttribute('aria-label', panel.querySelector('h2').textContent + ' 목차');
+    expanded.overlay = false;
+    syncToggle();
+  }
+
+  function go(id, push, focusHeading = false) {
+    const target = document.getElementById(id);
+    const panel = target?.closest('.panel') || panels[0];
+    const heading = target?.matches('.block > h3') ? target : null;
+    const wasPinned = toolbar.getBoundingClientRect().top <= 1;
+    if (push && location.hash !== '#' + id) history.pushState(null,'','#' + id);
+    openTab(panel);
+    if (mode === 'overlay') {
+      expanded.overlay = false;
+      syncToggle();
+    }
+    if (heading) {
+      setSection(heading, true);
+      syncSectionActions();
+      if (focusHeading) heading.querySelector('button').focus({preventScroll:true});
+      heading.scrollIntoView({block:'start'});
+      selectedAnchor = {heading,y:scrollY};
+    } else if (wasPinned) {
+      const top = document.querySelector('.cover').getBoundingClientRect().bottom + scrollY;
+      window.scrollTo(0,top);
+    }
+    updatePosition();
+  }
+
+  for (const [index, tab] of tabs.entries()) {
+    tab.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      go(panels[index].id,true);
+    });
+    tab.addEventListener('keydown', event => {
+      const next = {ArrowLeft:(index + tabs.length - 1) % tabs.length,
+        ArrowRight:(index + 1) % tabs.length, Home:0, End:tabs.length - 1}[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      go(panels[next].id,true);
+      tabs[next].focus({preventScroll:true});
+    });
+  }
+  toggle.addEventListener('click', () => {
+    expanded[mode] = !expanded[mode];
+    syncToggle();
+    updatePosition();
+  });
+  list.addEventListener('click', event => {
+    const link = event.target.closest('a');
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    go(link.hash.slice(1), true, true);
+  });
+  function dismiss(restoreFocus) {
+    if (mode !== 'overlay' || !expanded.overlay) return;
+    expanded.overlay = false;
+    syncToggle();
+    if (restoreFocus) toggle.focus({preventScroll:true});
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') dismiss(true); });
+  document.addEventListener('pointerdown', e => { if (!toc.contains(e.target)) dismiss(false); });
+  document.addEventListener('focusin', e => { if (!toc.contains(e.target)) dismiss(false); });
+  window.addEventListener('scroll',schedulePosition,{passive:true});
+  window.addEventListener('resize',schedulePosition);
+  window.addEventListener('hashchange',() => go(location.hash.slice(1),false));
+  measureMode();
+  go(location.hash.slice(1),false);
+})();
+</script>
+</body>
+</html>

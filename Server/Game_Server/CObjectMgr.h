@@ -7,6 +7,7 @@
 #include "CMinion.h"
 #include <Protocol/Peer.h>
 #include <map>
+#include <set>
 
 namespace wod_server {
 
@@ -25,7 +26,7 @@ namespace wod_server {
         uint8_t m_admitted = 0;
         uint8_t m_disconnected = 0;
         std::array<int, MAX_PLAYER> m_clients{};
-        wod::peer::PublicEndpoint m_returnTo;
+        std::array<wod::peer::PublicEndpoint, 4> m_returnTo;
         bool m_complete = false;
         bool m_closing = false;
     };
@@ -45,7 +46,12 @@ namespace wod_server {
 		void DisconnectClient(int _key);
 		bool InitializeClient(const SOCKET& _socket, int _socketID);
 
-        wod::peer::RosterAck RegisterRoster(uint16_t _lobby, const wod::peer::PublicEndpoint& _returnTo, const wod::peer::Roster& _roster);
+        wod::peer::RosterAck RegisterRoster(uint16_t _lobby, const wod::peer::PublicEndpoint& _returnTo, const wod::peer::Roster& _roster, const std::array<wod::peer::Origin, 4>* _origins = nullptr);
+        std::vector<wod::peer::GameRoster> ActiveRosters() const;
+        std::optional<uint16_t> CommitRoster(const wod::peer::Id& _id);
+        void AckClosure(const wod::peer::Id& _id);
+        std::vector<wod::peer::Id> PendingClosures() const;
+        bool HasRoster(const wod::peer::Id& _id) const;
         wod::peer::RosterAck CancelRoster(uint16_t _lobby, const wod::peer::Cancel& _cancel);
         void ExpireRosters();
         UserDataFromLobby Admit(const std::string& _name, int _client, const UserDataFromLobby& _expected, const wod::peer::Id& _ticket);
@@ -76,7 +82,7 @@ namespace wod_server {
         {
             wod::peer::Roster m_roster{};
             uint16_t m_lobby = 0;
-            wod::peer::PublicEndpoint m_returnTo;
+            std::array<wod::peer::PublicEndpoint, 4> m_returnTo;
             uint64_t m_admitDeadline = 0;
             uint8_t m_admitted = 0;
             uint8_t m_confirmed = 0;
@@ -85,6 +91,8 @@ namespace wod_server {
             bool m_closing = false;
             bool m_disconnectRequested = false;
             uint64_t m_forceCloseAt = 0;
+            std::array<wod::peer::Origin, 4> m_origins{};
+            bool m_committed = false;
         };
 
         struct RosterResult
@@ -95,10 +103,12 @@ namespace wod_server {
         };
 
         void RemoveRosterNames(const Reservation& _slot);
+        void FreeReservation(Reservation& _slot);
         void BeginClose(Reservation& _slot, uint64_t _forceCloseAt);
         void ReleaseClient(int _id);
         std::array<Reservation, MAX_MATCH> m_reservations;
         std::map<wod::peer::Id, RosterResult> m_rosterResults;
+        std::set<wod::peer::Id> m_pendingClosures;
         bool m_acceptReservations = true;
         bool m_requireAdmissionTickets = false;
 

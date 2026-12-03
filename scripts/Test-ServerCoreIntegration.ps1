@@ -8,7 +8,7 @@ New-Item -ItemType Directory -Force -Path $logs | Out-Null
 $env:PYTHONIOENCODING = 'utf-8'
 $results = [Collections.Generic.List[object]]::new()
 foreach ($case in @('network','boss4','boss5')) {
-    & "$PSScriptRoot/Start-Local.ps1" -Configuration $Configuration -ServersOnly
+    & "$PSScriptRoot/Start-Local.ps1" -Configuration $Configuration -ServersOnly -SoloTest:($case -eq 'network')
     try {
         $output = Join-Path $logs "$case.json"
         if ($case -eq 'network') {
