@@ -129,3 +129,19 @@ docs/diagrams/server-baseline/server-baseline.architecture.html -text whitespace
 
 docs/diagrams/lobby-channel-parallelism/*.json -text whitespace=cr-at-eol
 docs/diagrams/lobby-channel-parallelism/*.html -text whitespace=cr-at-eol
+docs/diagrams/lobby-movement-load/movement.architecture.json -text whitespace=cr-at-eol
+docs/diagrams/lobby-movement-load/movement.html -text whitespace=cr-at-eol
+docs/diagrams/lobby-io-cleanup/cleanup.architecture.json -text whitespace=cr-at-eol
+docs/diagrams/lobby-io-cleanup/cleanup.html -text whitespace=cr-at-eol
+docs/diagrams/lobby-cell-comparison/comparison.architecture.json -text whitespace=cr-at-eol
+docs/diagrams/lobby-cell-comparison/comparison.html -text whitespace=cr-at-eol
+
+docs/diagrams/lobby-cell-process/process.architecture.json -text whitespace=cr-at-eol
+docs/diagrams/lobby-cell-process/process.html -text whitespace=cr-at-eol
+docs/diagrams/iocp-send-batch/iocp-send-batch.sequence.json -text whitespace=cr-at-eol
+docs/diagrams/iocp-send-batch/iocp-send-batch.sequence.html -text whitespace=cr-at-eol
+docs/diagrams/matchmaking-queue/queue.sequence.json -text whitespace=cr-at-eol
+docs/diagrams/matchmaking-queue/queue.sequence.html -text whitespace=cr-at-eol
+docs/diagrams/matchmaking-queue/dispatch.workflow.json -text whitespace=cr-at-eol
+docs/diagrams/matchmaking-queue/dispatch.workflow.html -text whitespace=cr-at-eol
+docs/development/evidence/matchmaking-index-20261129/baseline.patch -text whitespace=-blank-at-eol,-blank-at-eof

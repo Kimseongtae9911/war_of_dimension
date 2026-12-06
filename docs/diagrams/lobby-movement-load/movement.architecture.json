@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "로비 이동 · 조회와 송신 부하 절감",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1160,
+      550
+    ]
+  },
+  "components": [
+    {
+      "id": "motion",
+      "type": "backend",
+      "label": "이동 적분",
+      "sublabel": "위치 소속 갱신 · 변경 유저 표시",
+      "pos": [
+        40,
+        60
+      ],
+      "size": [
+        230,
+        100
+      ]
+    },
+    {
+      "id": "visibility",
+      "type": "backend",
+      "label": "채널 Cell 배치",
+      "sublabel": "셀 후보 재사용 · 쌍당 한 번 판정",
+      "pos": [
+        465,
+        60
+      ],
+      "size": [
+        230,
+        100
+      ]
+    },
+    {
+      "id": "fanout",
+      "type": "messagebus",
+      "label": "수신자 패킷 묶음",
+      "sublabel": "주기 본인·주변 좌표 함께 제출",
+      "pos": [
+        890,
+        60
+      ],
+      "size": [
+        230,
+        100
+      ]
+    },
+    {
+      "id": "waiting",
+      "type": "messagebus",
+      "label": "미제출 송신 대기",
+      "sublabel": "같은 ID 이동만 최신 값 병합",
+      "pos": [
+        890,
+        365
+      ],
+      "size": [
+        230,
+        100
+      ]
+    },
+    {
+      "id": "native",
+      "type": "backend",
+      "label": "진행 중 native 전송",
+      "sublabel": "배치 버퍼 불변 · 부분 전송",
+      "pos": [
+        465,
+        365
+      ],
+      "size": [
+        230,
+        100
+      ]
+    },
+    {
+      "id": "retire",
+      "type": "backend",
+      "label": "완료와 자원 반환",
+      "sublabel": "제출 context마다 한 번 회수",
+      "pos": [
+        40,
+        365
+      ],
+      "size": [
+        230,
+        100
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "motion-view",
+      "from": "motion",
+      "to": "visibility",
+      "label": "채널 작업 하나로 모음"
+    },
+    {
+      "id": "view-fanout",
+      "from": "visibility",
+      "to": "fanout",
+      "label": "가까운 관찰자 목록"
+    },
+    {
+      "id": "fanout-wait",
+      "from": "fanout",
+      "to": "waiting",
+      "label": "제출 잠금 한 번",
+      "labelDy": 24
+    },
+    {
+      "id": "wait-native",
+      "from": "waiting",
+      "to": "native",
+      "label": "일반 패킷 순서 보존"
+    },
+    {
+      "id": "native-retire",
+      "from": "native",
+      "to": "retire",
+      "label": "IOCP 완료"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "셀과 일괄 처리의 이유",
+      "items": [
+        "변경 유저만 모으고 같은 셀의 주변 후보를 재사용",
+        "이전 시야도 대조해 멀리 이동한 대상의 REMOVE 보장"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "유지하는 계약과 한계",
+      "items": [
+        "셀은 채널 소유 · 최종 판정은 3D 거리 30 유지",
+        "모두 가까운 경우 방송량은 여전히 N² · 송신 잠금 유지"
+      ]
+    }
+  ]
+}

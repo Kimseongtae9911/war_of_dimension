@@ -28,31 +28,41 @@ def build(summary):
         if fixture != reference:
             raise ValueError("선택/모델/adapter 비교 조건 불일치")
         trace = [s for s in data["snapshots"] if s["phase"].startswith("reuse_")]
-        if len(trace) != 5:
+        if len(trace) != len(expected_trace):
             raise ValueError("전체 종류 재생 구간 누락")
+        final = data["snapshots"][-1]
+        count = final["particleCreatedCount"]
+        capacity = final["particleCapacity"]
+        capacity_sum = final.get("particleCapacitySum", count * capacity)
+        uniform = capacity_sum == count * capacity
         for i, sample in enumerate(trace):
             if sample["poolAllocationFailures"] or sample["poolPendingPairs"]:
                 raise ValueError("GPU 완료/할당 실패 상태")
             leased = 72 if mode == "dedicated" else expected_trace[i]
-            allocated = 72 if mode == "dedicated" else (4 if i == 0 else 19)
-            if sample["poolLeasedPairs"] != leased or sample["poolAllocatedPairs"] != allocated:
+            allocated = sample["poolAllocatedPairs"]
+            if sample["poolLeasedPairs"] != leased or not leased <= allocated <= 72 or allocated != sample["particleCreatedCount"]:
                 raise ValueError("고정 재생 풀 크기 불일치")
-        final = data["snapshots"][-1]
-        count = 72 if mode == "dedicated" else 19
-        if final["phase"] != "ingame_ready" or final["particleCreatedCount"] != count:
+            if uniform and allocated != (72 if mode == "dedicated" else (4 if i == 0 else 19)):
+                raise ValueError("균일 용량 기준의 고정 재생 풀 크기 불일치")
+        if final["phase"] != "ingame_ready" or count != trace[-1]["poolAllocatedPairs"]:
             raise ValueError("최종 생성 개수 불일치")
-        if final["particleCapacity"] != 300000 or final["particleVertexStride"] != 32:
+        stride = final["particleVertexStride"]
+        if stride != 32 or capacity != 300000 or not count <= capacity_sum <= count * capacity:
             raise ValueError("입자 용량/stride 불일치")
-        if final["particleLargeBufferPayloadBytes"] != count * 300000 * 32 * 2:
+        if final["particleLargeBufferPayloadBytes"] != capacity_sum * stride * 2:
             raise ValueError("payload byte 합계 불일치")
         if final["particleLargeBufferAllocationBytes"] != final["poolAllocationBytes"]:
             raise ValueError("현재 풀 allocation과 생성 계측 불일치")
-        if mode == "pooled" and final["poolReuseCount"] != 30:
+        if mode == "pooled" and uniform and final["poolReuseCount"] != 30:
             raise ValueError("종류 간 재사용 횟수 불일치")
         modes[mode].append(final)
     runs = summary["runsPerMode"]
     if runs < 1 or any(len(items) != runs for items in modes.values()):
         raise ValueError("모드별 반복 횟수 불일치")
+    pooled = modes["pooled"][0]
+    pooled_keys = ("poolAllocatedPairs", "poolLeasedPairs", "poolReuseCount")
+    if any(any(sample[key] != pooled[key] for key in pooled_keys) for sample in modes["pooled"]):
+        raise ValueError("반복 실행의 풀 상태 불일치")
     metrics = {}
     for metric in ("privateBytes", "workingSetBytes", "dxgiLocalUsageBytes", "particleLargeBufferPayloadBytes", "particleLargeBufferAllocationBytes"):
         before = statistics.mean(s[metric] for s in modes["dedicated"])
@@ -62,8 +72,8 @@ def build(summary):
     return {"schemaVersion": 1, "kind": "same_binary_all_category_particle_pool_synthetic_replay",
             "measuredAtUtc": summary["measuredAtUtc"], "runsPerMode": runs,
             "executableSha256": summary["executableSha256"], "measurementSourcesSha256": summary["measurementSourcesSha256"],
-            "logicalEffectObjects": 72, "dedicatedPairs": 72, "pooledPairs": 19, "pooledFinalLeasedPairs": 18,
-            "pooledReuseCount": 30, "activeEffectTrace": expected_trace, "framesPerTraceStep": 2,
+            "logicalEffectObjects": 72, "dedicatedPairs": 72, "pooledPairs": pooled["poolAllocatedPairs"],
+            "pooledFinalLeasedPairs": pooled["poolLeasedPairs"], "pooledReuseCount": pooled["poolReuseCount"], "activeEffectTrace": expected_trace, "framesPerTraceStep": 2,
             "loadout": reference[0], "heroModels": reference[1], "adapter": reference[2],
             "particleReleaseCheckedEveryRun": True, "runtimePeakMeasured": False,
             "scope": "fixed_synthetic_effect_replay_not_full_gameplay_peak_or_retained_heap_attribution",
@@ -108,7 +118,8 @@ def main():
             ax.bar_label(bars, fmt="%.1f", padding=3)
         ax.set_xticks(range(3), ["Large GPU allocation", "Private commit", "DXGI LOCAL"])
         ax.set_ylabel("MiB (separate metrics; do not add)")
-        ax.set_title("All-category particle replay: 72 dedicated pairs vs 19 pooled pairs\nSynthetic sequence, " + str(result["runsPerMode"]) + " runs per mode; not gameplay peak")
+        ax.set_title(f"All-category particle replay: {result['dedicatedPairs']} dedicated pairs vs {result['pooledPairs']} pooled pairs\n"
+                     f"Synthetic sequence, {result['runsPerMode']} runs per mode")
         ax.legend(); ax.set_ylim(0, max(before) * 1.18); fig.tight_layout()
         figures = args.output.parent / "figures"; figures.mkdir(exist_ok=True)
         for suffix in ("png", "svg"):

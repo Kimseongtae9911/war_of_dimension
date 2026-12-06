@@ -105,7 +105,6 @@ public:
     bool m_bFlicker = false;
 
     //Lobby
-    bool m_bMatchingClick = false;
     bool m_bHeroClick = false;
     bool m_bBossClick = false;
 

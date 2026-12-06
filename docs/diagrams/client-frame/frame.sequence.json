@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "클라이언트 프레임 제출과 자원 재사용",
+    "subtitle": "인게임 프레임의 상태 갱신, 3D·UI 제출, 결과 회수",
+    "locale": "en",
+    "quality_profile": "showcase",
+    "column_fit": "spread",
+    "viewBox": [
+      1100,
+      650
+    ]
+  },
+  "participants": [
+    {
+      "id": "frame",
+      "type": "frontend",
+      "label": "프레임 스레드"
+    },
+    {
+      "id": "scene",
+      "type": "backend",
+      "label": "씬과 파티클"
+    },
+    {
+      "id": "ui",
+      "type": "frontend",
+      "label": "Direct2D UI"
+    },
+    {
+      "id": "queue",
+      "type": "messagebus",
+      "label": "D3D12 큐"
+    }
+  ],
+  "messages": [
+    {
+      "id": "advance",
+      "from": "frame",
+      "to": "scene",
+      "y": 175,
+      "label": "프레임 상태 한 번 갱신",
+      "variant": "emphasis"
+    },
+    {
+      "id": "record",
+      "from": "scene",
+      "to": "frame",
+      "y": 229,
+      "label": "그림자·본 렌더 명령",
+      "variant": "return"
+    },
+    {
+      "id": "execute",
+      "from": "frame",
+      "to": "queue",
+      "y": 282,
+      "label": "3D 명령 제출"
+    },
+    {
+      "id": "overlay",
+      "from": "frame",
+      "to": "ui",
+      "y": 335,
+      "label": "백 버퍼 UI 기록"
+    },
+    {
+      "id": "handoff",
+      "from": "ui",
+      "to": "queue",
+      "y": 389,
+      "label": "PRESENT 전이와 Flush",
+      "variant": "emphasis"
+    },
+    {
+      "id": "signal",
+      "from": "frame",
+      "to": "queue",
+      "y": 443,
+      "label": "Present 후 fence 신호"
+    },
+    {
+      "id": "complete",
+      "from": "queue",
+      "to": "frame",
+      "y": 497,
+      "label": "큐 작업 완료",
+      "variant": "return"
+    },
+    {
+      "id": "readback",
+      "from": "frame",
+      "to": "scene",
+      "y": 552,
+      "label": "입자 개수 읽기",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "공유 상태",
+      "items": [
+        "CPU가 결합한 본 행렬로 두 패스의 정점을 변형한다.",
+        "맵의 상수 페이지는 장면을 떠날 때 반환한다."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "재사용 시점",
+      "items": [
+        "UI Flush 뒤 GPU 완료를 확인한다.",
+        "다음 프레임은 완료된 allocator와 상수를 재사용한다."
+      ]
+    }
+  ]
+}

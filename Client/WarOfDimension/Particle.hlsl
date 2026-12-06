@@ -1011,17 +1011,17 @@ void BigbangParticle(VS_PARTICLE_INPUT input, inout PointStream<VS_PARTICLE_INPU
             f4Random *= 12;
             
             particle.position = input.position + float3(f4Random.x, f4Random.y, f4Random.z);
-             // ±¸ÀÇ ¹ÝÁö¸§ º¤ÅÍ
+             // êµ¬ì˜ ë°˜ì§€ë¦„ ë²¡í„°
             float3 radiusDirection = normalize(particle.position - input.position);
 
-            // ±¸ÀÇ Ç¥¸éÀ¸·Î Åõ¿µÇÑ ÁöÁ¡
+            // êµ¬ì˜ í‘œë©´ìœ¼ë¡œ íˆ¬ì˜í•œ ì§€ì 
             float3 projectedPosition = normalize(particle.position) * 12.0f;
 
-            // ÆÄÆ¼Å¬ÀÇ À§Ä¡¿Í ±¸ÀÇ Ç¥¸éÀ¸·Î Åõ¿µÇÑ ÁöÁ¡À» ¿¬°áÇÏ´Â º¤ÅÍ (±¸ÀÇ xzÆò¸é¿¡ ´ëÇØ¼­ Á¢ÇÏ´Â º¤ÅÍ)
+            // íŒŒí‹°í´ì˜ ìœ„ì¹˜ì™€ êµ¬ì˜ í‘œë©´ìœ¼ë¡œ íˆ¬ì˜í•œ ì§€ì ì„ ì—°ê²°í•˜ëŠ” ë²¡í„° (êµ¬ì˜ xzí‰ë©´ì— ëŒ€í•´ì„œ ì ‘í•˜ëŠ” ë²¡í„°)
             float3 tangentVector = normalize(projectedPosition - particle.position);
 
-            // ±¸ÇÑ Á¢¼± º¤ÅÍ¸¦ ÆÄÆ¼Å¬ÀÇ ¼Óµµ·Î ¼³Á¤
-            float velocityMagnitude = 10.0f; // ¿øÇÏ´Â ¼Óµµ Å©±â¸¦ Á¶Àý
+            // êµ¬í•œ ì ‘ì„  ë²¡í„°ë¥¼ íŒŒí‹°í´ì˜ ì†ë„ë¡œ ì„¤ì •
+            float velocityMagnitude = 10.0f; // ì›í•˜ëŠ” ì†ë„ í¬ê¸°ë¥¼ ì¡°ì ˆ
            
             particle.velocity = tangentVector * velocityMagnitude;
 			
@@ -1234,12 +1234,12 @@ void GSParticleDraw(point VS_PARTICLE_DRAW_OUTPUT input[1], inout TriangleStream
         UVs[3] = float2(width * (widthNum + 1), Height * (HeightNum + 1));
     }
 	
+    // The inverse-view rotation and the view rotation cancel for camera-facing corners.
+    float4 centerV = mul(float4(input[0].position, 1.0f), gmtxView);
     for (int i = 0; i < 4; i++)
     {
-        float3 positionW = mul(gf3Positions[i] * gfParticleSize, (float3x3) gmtxInverseView) + input[0].position;
-        if (giboolLean == 1)
-            positionW = mul(gf3LeanPositions[i] * gfParticleSize, (float3x3) gmtxInverseView) + input[0].position;
-        output.position = mul(mul(float4(positionW, 1.0f), gmtxView), gmtxProjection);
+        float3 corner = giboolLean == 1 ? gf3LeanPositions[i] : gf3Positions[i];
+        output.position = mul(float4(centerV.xyz + corner * gfParticleSize, centerV.w), gmtxProjection);
         output.uv = gf2QuadUVs[i];
         if (gTotalSpriteNum != 0)
         {

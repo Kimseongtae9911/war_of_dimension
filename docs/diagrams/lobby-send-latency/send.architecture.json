@@ -1,0 +1,146 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "이동 송신 · context 준비 전 결합",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1100,
+      610
+    ]
+  },
+  "components": [
+    {
+      "id": "frames",
+      "type": "backend",
+      "label": "이전 · 개별 이동 패킷",
+      "sublabel": "수신자 수만큼 context 준비",
+      "pos": [
+        30,
+        75
+      ],
+      "size": [
+        260,
+        110
+      ]
+    },
+    {
+      "id": "contexts",
+      "type": "messagebus",
+      "label": "이전 · 송신 큐",
+      "sublabel": "패킷 하나가 context 하나",
+      "pos": [
+        420,
+        75
+      ],
+      "size": [
+        260,
+        110
+      ]
+    },
+    {
+      "id": "native-old",
+      "type": "external",
+      "label": "이전 · native 묶음",
+      "sublabel": "큐 뒤에서 모아 WSASend",
+      "pos": [
+        810,
+        75
+      ],
+      "size": [
+        260,
+        110
+      ]
+    },
+    {
+      "id": "pack",
+      "type": "backend",
+      "label": "개선 · 수신자별 결합",
+      "sublabel": "수신자별 최대 4KiB 패킷 결합",
+      "pos": [
+        30,
+        400
+      ],
+      "size": [
+        260,
+        110
+      ]
+    },
+    {
+      "id": "bounded",
+      "type": "messagebus",
+      "label": "개선 · 제한된 제출",
+      "sublabel": "최대 8개 block씩 SendMany",
+      "pos": [
+        420,
+        400
+      ],
+      "size": [
+        260,
+        110
+      ]
+    },
+    {
+      "id": "native-new",
+      "type": "external",
+      "label": "개선 · 기존 IOCP 완료",
+      "sublabel": "분할 송신·반환 소유권 유지",
+      "pos": [
+        810,
+        400
+      ],
+      "size": [
+        260,
+        110
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "frames-to-contexts",
+      "from": "frames",
+      "to": "contexts"
+    },
+    {
+      "id": "contexts-to-native-old",
+      "from": "contexts",
+      "to": "native-old"
+    },
+    {
+      "id": "pack-to-bounded",
+      "from": "pack",
+      "to": "bounded"
+    },
+    {
+      "id": "bounded-to-native-new",
+      "from": "bounded",
+      "to": "native-new"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "선택 이유",
+      "items": [
+        "작은 패킷마다 반복하던 풀·큐 처리를 줄인다.",
+        "패킷 형식과 수신자별 순서는 유지한다."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "소유권",
+      "items": [
+        "채널 직렬 실행 안에서만 임시 버퍼를 쓴다.",
+        "제출 시 복사하며 다음 flush로 기다리지 않는다."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "확인할 비용",
+      "items": [
+        "묶음 개수 감소와 실제 대기 감소를 구분한다.",
+        "pending 바이트와 송신 시작 대기를 함께 측정한다."
+      ]
+    }
+  ]
+}

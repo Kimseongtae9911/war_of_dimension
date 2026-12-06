@@ -186,12 +186,6 @@ class CClient : public std::enable_shared_from_this<CClient>, public wod::core::
         m_workQueue.SetChannel(_channel);
     }
 
-    void SetSection(int _x, int _z)
-    {
-        m_sectionX = _x;
-        m_sectionZ = _z;
-    }
-
     void SetID(const int _id)
     {
         m_id = _id;
@@ -238,8 +232,6 @@ class CClient : public std::enable_shared_from_this<CClient>, public wod::core::
     char m_name[NAME_SIZE] = {};
 
     int m_channel = -1;
-    int m_sectionX = -1;
-    int m_sectionZ = -1;
 
     CTransform* m_transform;
     CPhysic* m_physics;

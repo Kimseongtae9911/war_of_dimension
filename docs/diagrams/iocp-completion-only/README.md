@@ -1,5 +1,7 @@
 # m_deferred와 전송 완료 처리
 
+이 문서의 배치 구성원별 게시 흐름은 이전 구현이다. 현재 송신은 [같은 Poll에서 배치 작업 객체를 반환](../iocp-send-batch/README.md)한다.
+
 [흐름도 HTML](iocp-completion-only.workflow.html) · [수정 원본 JSON](iocp-completion-only.workflow.json)
 
 `m_deferred`는 Send 배치 처리 또는 Disconnect 보류 판단을 건너뛰고 개별 완료 처리로 진행하도록 하는 표시다. `true`여도 `Complete()`와 완료 결과 반환은 실행한다. 이름과 달리 앞으로 처리를 미루라는 명령이 아니다.

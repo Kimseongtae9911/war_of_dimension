@@ -5,7 +5,7 @@ import random
 import time
 
 HISTOGRAMS = ('job_wait_us', 'packet_job_wait_us', 'tick_delay_us', 'tick_duration_us', 'lobby_movement_gap_us')
-OPTIONAL_HISTOGRAMS = ('tick_timer_lateness_us', 'tick_dispatch_wait_us')
+OPTIONAL_HISTOGRAMS = ('tick_timer_lateness_us', 'tick_dispatch_wait_us', 'send_wait_us')
 
 
 def histogram_delta(before, after):
@@ -31,6 +31,42 @@ def histogram_delta(before, after):
                 result[name] = (0 if index == 0 else 2 ** (index - 1)) if index < 32 else None
                 break
     return result
+
+
+def expected_nearby_checks(peer_rows):
+    """지연된 이동으로 실제 배치가 달라질 수 있으므로 정원 대신 최종 관측 좌표로 검사 분모를 계산한다."""
+    positions = []
+    for row in peer_rows:
+        position = tuple(row.get(key) for key in ('x', 'y', 'z'))
+        if type(row.get('lobby_channel')) is not int or any(type(number) not in (int, float) or not math.isfinite(number) for number in position):
+            raise ValueError('실제 채널/유한 최종 좌표가 필요합니다')
+        positions.append((row['lobby_channel'], position))
+
+    return sum(first != second and left[0] == right[0] and math.dist(left[1], right[1]) <= 30
+               for first, left in enumerate(positions) for second, right in enumerate(positions))
+
+
+def verify_nearby_stop(observer, peers, channels):
+    """같은 채널·최종 3D 거리30 이내 관찰자의 마지막 위치/방향을 소유자 응답과 대조한다."""
+    from protocol import unpack
+    if type(channels.get(observer.index)) is not int:
+        raise AssertionError('주변 정지 검사에 실제 채널 배정이 필요합니다')
+    own = unpack('SC_MOVE_PLAYER', observer.moves[observer.player_id][1])
+    checked = 0
+    for other in peers:
+        if other is observer or channels[observer.index] != channels.get(other.index):
+            continue
+        expected = unpack('SC_MOVE_PLAYER', other.moves[other.player_id][1])
+        if math.dist(own[1:4], expected[1:4]) > 30:
+            continue
+        if other.player_id not in observer.moves:
+            raise AssertionError(f'가까운 유저 위치 누락: {other.index}')
+        actual = unpack('SC_MOVE_PLAYER', observer.moves[other.player_id][1])
+        if actual[1:5] != expected[1:5] or actual[4] != 0:
+            raise AssertionError(f'주변 최종 정지 상태 불일치: {other.index}')
+        checked += 1
+
+    return checked
 
 
 async def exercise(state, peers, setup_match):
@@ -86,6 +122,9 @@ async def exercise(state, peers, setup_match):
                 await peer.expect('SC_MOVE_PLAYER', markers[peer], lambda body: unpack('SC_MOVE_PLAYER', body)[0] == peer.player_id and unpack('SC_MOVE_PLAYER', body)[4] == 0)
             else:
                 deadline = asyncio.get_running_loop().time() + peer.timeout
+                if 'settle_s' in config:
+                    await peer.expect('SC_MOVE_PLAYER', markers[peer], lambda body: unpack('SC_MOVE_PLAYER', body)[0] == peer.player_id and unpack('SC_MOVE_PLAYER', body)[4] == 0)
+
                 while True:
                     marker = peer.sequence
                     await asyncio.sleep(.4)
@@ -102,6 +141,17 @@ async def exercise(state, peers, setup_match):
             return False
 
     passed = await asyncio.gather(*(verify(peer) for peer in peers))
+    if config.get('verify_nearby') and not drain_error and all(passed):
+        with state.lock:
+            channels = {peer.index: state.peers[str(peer.index)].get('lobby_channel') for peer in peers}
+        for peer in peers:
+            async def check_nearby(observer=peer):
+                state.peer(observer.index, nearby_stop_checks=verify_nearby_stop(observer, peers, channels))
+            try:
+                await peer.check('nearby-final-stop', check_nearby)
+            except Exception:
+                passed.append(False)
+
     state.phase('cleanup')
     if drain_error:
         raise RuntimeError(str(drain_error)) from drain_error

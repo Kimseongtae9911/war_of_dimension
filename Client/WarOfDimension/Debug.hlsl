@@ -210,11 +210,11 @@ float4 PSDebugLightingToViewport(VS_TEXTURED_OUTPUT input) : SV_Target
     float4 Position = gtxtInputTextures[2].Load(texCoord);
     float4 Specular = float4(0.0f, 0.0f, 0.0f, 1.0f);
     float4 Ambient = float4(0.0f, 0.0f, 0.0f, 1.0f);
-    float4 Diffuse = gtxtInputTextures[5].Load(texCoord);
+    float4 Diffuse = gtxtInputTextures[4].Load(texCoord);
 
     Position.x = Position.x * (POSITION_MAX - POSITION_MIN) + POSITION_MIN;
     Position.y = Position.y * (POSITION_MAX - POSITION_MIN) + POSITION_MIN;
-    Position.z = Position.z * (POSITION_MAX - POSITION_MIN) + POSITION_MIN; //πÆ¡¶¡° aliasing
+    Position.z = Position.z * (POSITION_MAX - POSITION_MIN) + POSITION_MIN; //Î¨∏Ï†úÏ†ê aliasing
     float3 pos = Position.xyz;
 
     float4 Illumination = DeferredLighting(pos, Normal, Specular, Diffuse, Ambient);

@@ -3,6 +3,8 @@
 //-----------------------------------------------------------------------------
 
 #pragma once
+#include <optional>
+#include <utility>
 
 #include "Shader.h"
 #include "Player.h"
@@ -72,7 +74,7 @@ public:
     void BeginObjectConstantFrame(UINT frame) { if (m_objectConstantArena) m_objectConstantArena->BeginFrame(frame); }
     void SubmitObjectConstantFrame(ID3D12CommandQueue* queue) { if (m_objectConstantArena) m_objectConstantArena->SubmitFrame(queue); }
 
-	virtual void OnPrepareRender(ID3D12GraphicsCommandList* pd3dCommandList, CCamera* pCamera, bool bIsAnimate = true);
+	virtual void OnPrepareRender(ID3D12GraphicsCommandList* pd3dCommandList, CCamera* pCamera, bool _useCamera = true);
 	virtual void OnMTPrepareRender(ID3D12GraphicsCommandList* pd3dCommandList);
 
 	virtual void ReleaseUploadBuffers();
@@ -264,4 +266,7 @@ public:
 	int			m_iParticleTextureNum = 0;
 	CTexture**  m_pParticleTexture = nullptr;
 	static const wchar_t* ParticleTextureAddress[ADDRESS_COUNT];
+
+private:
+	std::array<std::optional<std::pair<ModelCustomize, JOB>>, INGAME_PLAYER> m_renderedAppearances;
 };

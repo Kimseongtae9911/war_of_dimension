@@ -1,5 +1,6 @@
 #pragma once
 #include "TCPSocket.h"
+#include <ServerCore/PacketBatch.h>
 
 namespace wod_server {
 	class CPacketSender
@@ -19,12 +20,17 @@ namespace wod_server {
 		void SendLoginFailPacket(char _reason) const;
 
 		void SendMovePacket(int _id, const vec3& _pos, char _dir) const;
-		void SendRotatePacket(int _id, const vec3& _look, const vec3& _right) const;
+        static constexpr size_t m_movementSubmitCount = 8;
+        using MovementBatch = wod::core::PacketBatch<Session, wod::core::IoContext::m_SendCapacity, m_movementSubmitCount>;
+        void AppendMovement(MovementBatch& _batch, int _slot, int _id, const vec3& _pos, char _dir, long long _time) const;
+        static void SubmitMovement(std::span<const MovementBatch::Block> _blocks);
+        void SendRotatePacket(int _id, const vec3& _look, const vec3& _right) const;
 
-		void SendAddPlayerPacket(int _id, int _socketNum, const vec3& _look, const vec3& _right, const ModelCustomize& _model);
+        void SendAddPlayerPacket(int _id, int _socketNum, const vec3& _look, const vec3& _right, const ModelCustomize& _model);
 		void SendRemovePlayerPacket(int _id, int _socketNum);
 
 		void SendMatchPacket(int _id);
+		void SendMatchQueuePacket(bool _waiting);
 
 		void SendModelCustomizePacket(int _id, const ModelCustomize& _model) const;
 		void SendShopPacket(int _customizePart, int _customizeDetail) const;
@@ -57,4 +63,4 @@ namespace wod_server {
 		long long m_clientTimeDifference = 0;
 	};
 
-}
+    }

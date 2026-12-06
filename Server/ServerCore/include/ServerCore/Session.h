@@ -18,6 +18,80 @@ template <class Context> class BasicSession
 
     virtual ~BasicSession() = default;
 
+    struct SendFrame
+    {
+        BasicSession* m_session;
+        std::span<const char> m_bytes;
+        std::optional<uint64_t> m_latestKey = std::nullopt;
+        bool m_packetBlock = false;
+    };
+
+    // frame은 호출 중에만 읽고 pooled context에 복사한다. 이후 수명은 기존 IOCP 완료가 소유한다.
+    static void SendMany(std::span<const SendFrame> _frames)
+    {
+        struct Prepared
+        {
+            BasicSession* m_session;
+            Context* m_context;
+        };
+
+        std::vector<Prepared> prepared;
+        std::vector<IocpService::SendRequest> requests;
+        prepared.reserve(_frames.size());
+        requests.reserve(_frames.size());
+        IocpService* service = nullptr;
+        const auto release = [&] {
+            for (size_t index = 0; index < prepared.size(); ++index)
+            {
+                // 완료 worker가 이미 pending을 내렸어도 제출된 context를 여기서 반환하지 않는다.
+                if (index < requests.size() && requests[index].m_submitted)
+                    continue;
+
+                const auto& entry = prepared[index];
+                if (!entry.m_context->m_pending.load())
+                    entry.m_session->m_release(entry.m_context);
+            }
+        };
+        try
+        {
+            for (const auto& frame : _frames)
+            {
+                auto* session = frame.m_session;
+                if (!session || session->m_sock == INVALID_SOCKET)
+                    continue;
+
+                if (service && service != &session->m_service)
+                    throw std::invalid_argument("send group uses different IOCP services");
+
+                service = &session->m_service;
+                auto* context = session->m_acquire();
+                prepared.push_back({session, context});
+                if (frame.m_packetBlock)
+                {
+                    if (frame.m_latestKey)
+                        throw std::invalid_argument("packed frames cannot use entity coalescing");
+
+                    context->CopyPackets(frame.m_bytes);
+                }
+                else
+                {
+                    context->CopyPacket(frame.m_bytes);
+                }
+                context->SetTransportOperation(IoOperation::Send);
+                requests.push_back({session->m_sock, context, frame.m_latestKey});
+            }
+
+            if (service)
+                service->SendMany(requests);
+        }
+        catch (...)
+        {
+            release();
+            throw;
+        }
+        release();
+    }
+
     void Send(void *_packet)
     {
         if (!_packet || m_sock == INVALID_SOCKET)

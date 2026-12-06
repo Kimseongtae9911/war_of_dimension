@@ -1,11 +1,13 @@
 #include "pch.h"
 #include "CUserMgr.h"
+#include "LobbyHeightQuery.h"
 
 namespace wod_server {
 	std::vector<Triangle> GameUtil::m_naviMesh;
 	std::vector<Triangle> GameUtil::m_heightMesh;
     TerrainSpatialIndex GameUtil::m_naviIndex;
     TerrainSpatialIndex GameUtil::m_heightIndex;
+    LobbyHeightCache GameUtil::m_heightCache;
 	PlayerBoundingBox GameUtil::m_playerInitBB;
 	std::array<std::array<Section, SECTION_NUM>, SECTION_NUM> GameUtil::m_sections;
 
@@ -51,6 +53,7 @@ namespace wod_server {
 			return false;
 
         m_heightIndex.Reset();
+        m_heightCache.Reset();
 		std::vector<vec3> vertices;
 
 		std::string line;
@@ -78,6 +81,7 @@ namespace wod_server {
         const bool indexed = m_heightIndex.Build(m_heightMesh.size(), [](size_t _id) -> const Triangle& {
             return m_heightMesh[_id];
         });
+        m_heightCache.Build(m_heightMesh, m_heightIndex);
         LogPrinter::PrintMsg("Lobby HeightMesh spatial index=" + std::to_string(indexed) + " cells=" + std::to_string(m_heightIndex.Cells()) + " global=" + std::to_string(m_heightIndex.GlobalCandidates()));
 
 		return true;
@@ -90,7 +94,7 @@ namespace wod_server {
                    std::to_string(_index.References()) + ",\"global\":" + std::to_string(_index.GlobalCandidates()) + ",\"bytes\":" + std::to_string(_index.Bytes()) + ",\"prepared_bytes\":" + std::to_string(_index.PreparedBytes()) + "}";
         };
 
-        return "{\"schema_version\":1,\"nav\":" + describe(m_naviIndex, m_naviMesh.size()) + ",\"height\":" + describe(m_heightIndex, m_heightMesh.size()) + "}";
+        return "{\"schema_version\":1,\"nav\":" + describe(m_naviIndex, m_naviMesh.size()) + ",\"height\":" + describe(m_heightIndex, m_heightMesh.size()) + ",\"height_query_bytes\":" + std::to_string(m_heightCache.Bytes()) + "}";
     }
 
 	bool GameUtil::LoadMap(std::string _filename)
@@ -150,28 +154,12 @@ namespace wod_server {
         if (navigable)
         {
             wod::core::TickProfile::Scope height(wod::core::TickProfile::Stage::LobbyHeight);
-            ray.RayCast(m_heightMesh, _height, &m_heightIndex);
+            m_heightCache.Cast(ray, m_heightMesh, _height, m_heightIndex);
 
             return true;
         }
 
         return false;
     }
-
-	void GameUtil::UpdateSection(int _socketNum, int _beforeX, int _beforeZ, int _sectionX, int _sectionZ)
-	{
-		try {
-			m_sections[_beforeX][_beforeZ].m_clientLock.lock();
-			m_sections[_beforeX][_beforeZ].m_clients.erase(_socketNum);
-			m_sections[_beforeX][_beforeZ].m_clientLock.unlock();
-
-			m_sections[_sectionX][_sectionZ].m_clientLock.lock();
-			m_sections[_sectionX][_sectionZ].m_clients.insert(_socketNum);
-			m_sections[_sectionX][_sectionZ].m_clientLock.unlock();
-		}
-		catch (std::exception ex) {
-			LogPrinter::PrintMsg("Err(GameUtil UpdateSection), " + std::string(ex.what()));
-		}
-	}
 
 }

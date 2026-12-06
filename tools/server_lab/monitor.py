@@ -8,7 +8,7 @@ import threading
 import time
 import os
 from performance import HISTOGRAMS, histogram_delta
-from process_cpu import sample as process_cpu_sample
+from process_cpu import sample as process_cpu_sample, sample_host
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -132,7 +132,7 @@ class Lab:
                         self.state.world.apply_schedule(self.feed.content, game['instance'], game['stopped'])
                 sample = {'timestamp_ms': time.time_ns() // 1_000_000, 'servers': servers,
                           'observer_cpu_seconds': time.process_time(), 'logical_processors': os.cpu_count(),
-                          'process_cpu': process_cpu_sample(ROOT),
+                          'process_cpu': process_cpu_sample(ROOT), 'host_cpu': sample_host(),
                           'run_id': run['run_id'] if run else None, 'dummy': run['counters'] if run else None}
                 self.series.append(sample)
                 if self.worker and self.worker.is_alive():

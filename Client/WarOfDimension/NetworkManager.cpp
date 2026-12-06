@@ -219,6 +219,7 @@ void NetworkManager::Initialize(string ip)
     m_packetfunc.insert({ SC_REMOVE_PLAYER, [this](BASE_PACKET* packet, int id) {NetworkManager::RemovePlayerPacket(id, packet); } });
     m_packetfunc.insert({ SC_MOVE_PLAYER, [this](BASE_PACKET* packet, int id) {NetworkManager::MovePacket(id, packet); } });
     m_packetfunc.insert({ SC_MATCH_PLAYER, [this](BASE_PACKET* packet, int id) {NetworkManager::MatchPacket(id, packet); } });
+    m_packetfunc.insert({ SC_MATCH_QUEUE, [this](BASE_PACKET* packet, int id) { MatchQueuePacket(id, packet); } });
     m_packetfunc.insert({ SC_MATCH_END, [this](BASE_PACKET* packet, int id) {NetworkManager::MatchEndPacket(id, packet); } });
     m_packetfunc.insert({ SC_CHAT, [this](BASE_PACKET* packet, int id) {NetworkManager::ChatPacket(id, packet); } });
     m_packetfunc.insert({ SC_ROTATE_PLAYER, [this](BASE_PACKET* packet, int id) {NetworkManager::RotatePacket(id, packet); } });
@@ -336,6 +337,7 @@ void NetworkManager::Disconnect()
 
 void NetworkManager::Reset()
 {
+    m_matchQueueState = MatchQueueState::Idle;
     {
         std::lock_guard lock(m_appearanceMutex);
         m_appearanceReceived.fill(false);
@@ -492,10 +494,32 @@ IngameSkillLoadout NetworkManager::GetIngameSkillLoadout() const
 
 void NetworkManager::SendPacket(BASE_PACKET* packet) const
 {
-    if (ClientMemoryProfileActive()) { delete packet; return; }
-    OverlapEx* over = new OverlapEx(packet);
-    WSASend(m_socket, &over->GetWSA(), 1, 0, 0, &over->GetOver(), 0);
+    TrySendPacket(packet);
     delete packet;
+}
+
+bool NetworkManager::TrySendPacket(BASE_PACKET* packet) const
+{
+    if (ClientMemoryProfileActive())
+        return false;
+
+    auto* over = new OverlapEx(packet);
+    if (WSASend(m_socket, &over->GetWSA(), 1, nullptr, 0, &over->GetOver(), nullptr) == 0 || WSAGetLastError() == WSA_IO_PENDING)
+        return true;
+
+    delete over;
+
+    return false;
+}
+
+void NetworkManager::MarkMatchQueueUnavailable()
+{
+    auto state = m_matchQueueState.load();
+    while (state != MatchQueueState::Transferring && state != MatchQueueState::Unavailable)
+    {
+        if (m_matchQueueState.compare_exchange_weak(state, MatchQueueState::Unavailable))
+            return;
+    }
 }
 
 void NetworkManager::RecvPacket()
@@ -520,8 +544,18 @@ void NetworkManager::WorkerThread()
 
         if (false == err) {
             cout << "GQCS err" << endl;
-            if (OP_TYPE::OP_SEND == over_ex->GetOP())
+            if (over_ex && OP_TYPE::OP_SEND == over_ex->GetOP())
+            {
+                if (over_ex->GetSendBuf()[1] == CS_MATCH_QUEUE)
+                    MarkMatchQueueUnavailable();
+
                 delete over_ex;
+            }
+            else if (over_ex && OP_TYPE::OP_RECV == over_ex->GetOP())
+            {
+                MarkMatchQueueUnavailable();
+            }
+
             continue;
         }
 
@@ -619,6 +653,12 @@ const void NetworkManager::SendTestIngamePacket() const
 
 void NetworkManager::Recv(int id, int bytes, OverlapEx* over_ex)
 {
+    if (bytes == 0)
+    {
+        MarkMatchQueueUnavailable();
+        return;
+    }
+
     int remainData = bytes + m_remainData;
     char* packet = over_ex->GetSendBuf();
 
@@ -643,6 +683,9 @@ void NetworkManager::Recv(int id, int bytes, OverlapEx* over_ex)
 
 void NetworkManager::Send(int id, int bytes, OverlapEx* over_ex)
 {
+    if (over_ex->GetSendBuf()[1] == CS_MATCH_QUEUE && bytes != sizeof(CS_MATCH_QUEUE_PACKET))
+        MarkMatchQueueUnavailable();
+
     delete over_ex;
 }
 
@@ -678,6 +721,11 @@ void NetworkManager::Connect(int id, int bytes, OverlapEx* over_ex)
 void NetworkManager::LoginInfoPacket(int id, BASE_PACKET* packet)
 {
     SC_LOGIN_INFO_PACKET* p = reinterpret_cast<SC_LOGIN_INFO_PACKET*>(packet);
+    if (playerScene != SCENEKIND::READY)
+    {
+        auto unavailable = MatchQueueState::Unavailable;
+        m_matchQueueState.compare_exchange_strong(unavailable, MatchQueueState::Idle);
+    }
 
     if (playerScene != SCENEKIND::READY) {
         m_id = p->id;
@@ -831,6 +879,7 @@ void NetworkManager::MovePacket(int id, BASE_PACKET* packet)
 
 void NetworkManager::MatchPacket(int id, BASE_PACKET* packet)
 {
+    m_matchQueueState = MatchQueueState::Transferring;
     SC_MATCH_PACKET* p = reinterpret_cast<SC_MATCH_PACKET*>(packet);
   
     m_id = p->id;
@@ -855,6 +904,19 @@ void NetworkManager::MatchPacket(int id, BASE_PACKET* packet)
 
     playerScene = SCENEKIND::READY;
     ListChating.clear();
+}
+
+void NetworkManager::MatchQueuePacket(int id, BASE_PACKET* packet)
+{
+    if (packet->size != sizeof(SC_MATCH_QUEUE_PACKET))
+        return;
+
+    const auto* response = reinterpret_cast<const SC_MATCH_QUEUE_PACKET*>(packet);
+    if (response->waiting > 1)
+        return;
+
+    auto pending = response->waiting ? MatchQueueState::Requesting : MatchQueueState::Cancelling;
+    m_matchQueueState.compare_exchange_strong(pending, response->waiting ? MatchQueueState::Waiting : MatchQueueState::Idle);
 }
 
 void NetworkManager::MatchEndPacket(int id, BASE_PACKET* packet)
@@ -1285,15 +1347,21 @@ void NetworkManager::SendSkillSelectPacket(int storage, int skill) const
     SendPacket(p);
 }
 
-void NetworkManager::SendMatchPacket(char role, bool match) const
+bool NetworkManager::SendMatchPacket(char role, bool match)
 {
-    CS_MATCH_PACKET* p = new CS_MATCH_PACKET;
-    p->size = sizeof(CS_MATCH_PACKET);
-    p->type = CS_MATCH;
-    p->match_time = static_cast<unsigned int>(chrono::duration_cast<chrono::milliseconds>(chrono::high_resolution_clock::now().time_since_epoch()).count());
-    p->character = role;
-    p->match = true;
-    SendPacket(p);
+    auto current = match ? MatchQueueState::Idle : MatchQueueState::Waiting;
+    const auto pending = match ? MatchQueueState::Requesting : MatchQueueState::Cancelling;
+    if (!m_matchQueueState.compare_exchange_strong(current, pending))
+        return false;
+
+    CS_MATCH_QUEUE_PACKET packet = {{sizeof(CS_MATCH_QUEUE_PACKET), CS_MATCH_QUEUE}, static_cast<unsigned char>(match), static_cast<unsigned char>(role)};
+    if (TrySendPacket(&packet))
+        return true;
+
+    auto expected = pending;
+    m_matchQueueState.compare_exchange_strong(expected, MatchQueueState::Unavailable);
+
+    return false;
 }
 
 void NetworkManager::SendReadyPacket(bool ready) const

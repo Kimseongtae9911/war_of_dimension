@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IOCP 소켓별 송신 잠금 측정</title>
+<style>
+:root{color-scheme:dark;background:#111c1e;color:#edf2ef;font:16px/1.6 "Malgun Gothic",system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0}main{width:min(100% - 36px,1180px);margin:42px auto 64px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(1.75rem,3.4vw,2.7rem);line-height:1.25;word-break:keep-all}h2{font-size:1.25rem}h3{font-size:1rem}
+header>p,p.note{color:#bdcbca;margin:.7rem 0 1.15rem}section{margin:32px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:12px}
+.stat,figure,.flow li{background:#1a292b;border:1px solid #3d5254;border-radius:10px;padding:15px}
+.stat h2{font-size:.95rem;color:#bdcbca}.stat p{margin:.55rem 0 0;font-size:1.15rem;font-variant-numeric:tabular-nums}
+.stat strong,a{color:#9de6d1}.stat.higher strong{color:#ffcc9d}.stat span{color:#b6c5c4}code{color:#c2dbfd}.flow{list-style:none;display:flex;gap:10px;padding:0;flex-wrap:wrap}
+.flow li{min-width:min(100%,230px);flex:1}.tablewrap{overflow-x:auto;border:1px solid #3d5254;border-radius:8px;margin-top:.55rem}
+table{border-collapse:collapse;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{padding:8px 11px;text-align:left;border-bottom:1px solid #3d5254}th{background:#202e31}tr:last-child td{border:0}
+figure{margin:0}figcaption{margin-bottom:.6rem;font-weight:bold}.bar{display:grid;grid-template-columns:2rem 1fr 6.1rem;gap:.45rem;align-items:center}
+.bar strong{text-align:right;font-size:.88rem}.track{background:#314245;height:.55rem;border-radius:4px}.track i{display:block;height:100%;background:#a6bacf;border-radius:4px}.after i{background:#78d8bb}.after.higher i{background:#f1b677}
+</style></head><body><main>
+<header><h1>IOCP 소켓별 송신 잠금 측정</h1><p>소켓별 잠금으로 송신 시작 대기가 줄었다. 짧은 송신 큐에서는 배치가 작아져 WSASend 호출과 로비 CPU 사용량이 늘었다.</p></header>
+<div class="grid"><article class="stat"><h2>입력 처리 대기 p99</h2><p>32.768 ms <span aria-label="에서">→</span> <strong>8.192 ms</strong></p></article><article class="stat"><h2>송신 시작 대기 p99</h2><p>16,384 µs <span aria-label="에서">→</span> <strong>1 µs</strong></p></article>
+<article class="stat higher"><h2>WSASend 호출</h2><p>23,269/s <span aria-label="에서">→</span> <strong>88,645/s</strong></p></article><article class="stat higher"><h2>로비 CPU</h2><p>10.7% <span aria-label="에서">→</span> <strong>16.0%</strong></p></article></div>
+<p class="note">첫 요약은 전체 교차 측정의 유효 5쌍에서 얻은 실행별 중앙값이다. p99는 히스토그램 구간 상한이다.</p>
+<section><h2>분석한 원인</h2><ul class="flow">
+<li>IOCP worker가 소켓 A의 완료를 받는다.</li><li>공용 락을 잡은 채 A의 다음 <code>WSASend</code>를 발행한다.</li>
+<li>소켓 B의 응답 등록과 같은 채널의 다음 입력이 대기한다.</li></ul>
+<p>이전 소유자 계측에서는 <code>WSASend</code> 구간이 응답 등록의 공용 락 대기 중 64.9%와 겹쳤다. <a href="../../tasks/todo.md">초기 계측 기록</a></p></section>
+<section><h2>해결 방식</h2><ul class="flow">
+<li>등록 테이블에서 소켓 상태 참조를 확보한 뒤 공용 락을 해제한다.</li>
+<li>소켓 상태 락에서 FIFO, 부분 송신, 다음 발행과 연결 종료를 직렬화한다.</li>
+<li>한 번의 최종 완료에서 배치의 모든 작업 객체를 돌려준다.</li></ul>
+<p>대기 바이트 조회는 소켓별 누적 수치를 읽는다. 서버 종료 시 발행 중인 호출이 반환되고 미완료 I/O가 회수되면 IOCP 워커가 종료된다. <a href="../diagrams/iocp-send-batch/iocp-send-batch.sequence.html">송신 흐름도</a> · <a href="../../Server/ServerCore/src/Net.cpp">ServerCore 구현</a></p></section>
+<section><h2>실제 측정</h2>
+<p class="note">Release x64 · LOCAL_TEST · DB 미사용 · 4채널×100명 · 250ms 동시 입력 · 워밍업 5초 · 측정 20초 · 실행당 입력 32,000건</p>
+<div class="grid"><figure><figcaption>입력 처리 대기 p99</figcaption>
+      <div class="bar"><span>기존</span><div class="track"><i style="width:100.00000%"></i></div><strong>32.768 ms</strong></div>
+      <div class="bar after"><span>수정</span><div class="track"><i style="width:25.00000%"></i></div><strong>8.192 ms</strong></div>
+    </figure><figure><figcaption>송신 시작 대기 p99</figcaption>
+      <div class="bar"><span>기존</span><div class="track"><i style="width:100.00000%"></i></div><strong>16,384 µs</strong></div>
+      <div class="bar after"><span>수정</span><div class="track"><i style="width:0.00610%"></i></div><strong>1 µs</strong></div>
+    </figure>
+<figure><figcaption>초당 WSASend 호출</figcaption>
+      <div class="bar"><span>기존</span><div class="track"><i style="width:26.24941%"></i></div><strong>23,269/s</strong></div>
+      <div class="bar after higher"><span>수정</span><div class="track"><i style="width:100.00000%"></i></div><strong>88,645/s</strong></div>
+    </figure><figure><figcaption>로비 CPU</figcaption>
+      <div class="bar"><span>기존</span><div class="track"><i style="width:66.82632%"></i></div><strong>10.7%</strong></div>
+      <div class="bar after higher"><span>수정</span><div class="track"><i style="width:100.00000%"></i></div><strong>16.0%</strong></div>
+    </figure></div>
+<p class="note">입력 처리 대기는 입력 작업의 등록부터 실행 시작까지다. 송신 시작 대기는 응답이 소켓 큐에 등록된 뒤 <code>WSASend</code>에 넘길 배치에 포함될 때까지다.</p>
+<section><h3>초기 교차 측정 · 유효 3쌍</h3>
+      <div class="tablewrap" tabindex="0" aria-label="초기 교차 측정 표를 가로로 볼 수 있습니다">
+        <table><thead><tr><th>시드</th><th>실행</th><th>입력 p95</th><th>입력 p99</th><th>송신 p99</th><th>WSASend</th><th>처리 입력</th><th>로비 CPU</th><th>호스트 CPU</th><th>판정</th></tr></thead>
+        <tbody><tr><td>1</td><td>기존</td><td>16.384 ms</td><td>32.768 ms</td><td>16,384 µs</td><td>23,269/s</td><td>1,604/s</td><td>10.4%</td><td>67.0%</td><td>통과</td></tr><tr><td>1</td><td>수정</td><td>8.192 ms</td><td>8.192 ms</td><td>1 µs</td><td>88,645/s</td><td>1,598/s</td><td>16.8%</td><td>72.6%</td><td>통과</td></tr><tr><td>3</td><td>수정</td><td>8.192 ms</td><td>32.768 ms</td><td>1 µs</td><td>70,429/s</td><td>1,599/s</td><td>16.0%</td><td>94.4%</td><td>통과</td></tr><tr><td>3</td><td>기존</td><td>32.768 ms</td><td>65.536 ms</td><td>16,384 µs</td><td>22,003/s</td><td>1,601/s</td><td>10.9%</td><td>100.0%</td><td>통과</td></tr><tr><td>5</td><td>기존</td><td>32.768 ms</td><td>65.536 ms</td><td>16,384 µs</td><td>21,376/s</td><td>1,599/s</td><td>11.3%</td><td>100.0%</td><td>통과</td></tr><tr><td>5</td><td>수정</td><td>32.768 ms</td><td>131.072 ms</td><td>1 µs</td><td>54,273/s</td><td>1,596/s</td><td>13.0%</td><td>98.8%</td><td>통과</td></tr></tbody></table></div></section><section><h3>추가 교차 재측정 · 유효 2쌍</h3>
+      <div class="tablewrap" tabindex="0" aria-label="추가 교차 재측정 표를 가로로 볼 수 있습니다">
+        <table><thead><tr><th>시드</th><th>실행</th><th>입력 p95</th><th>입력 p99</th><th>송신 p99</th><th>WSASend</th><th>처리 입력</th><th>로비 CPU</th><th>호스트 CPU</th><th>판정</th></tr></thead>
+        <tbody><tr><td>7</td><td>수정</td><td>4.096 ms</td><td>8.192 ms</td><td>1 µs</td><td>100,984/s</td><td>1,600/s</td><td>15.2%</td><td>57.0%</td><td>통과</td></tr><tr><td>7</td><td>기존</td><td>16.384 ms</td><td>32.768 ms</td><td>16,384 µs</td><td>24,805/s</td><td>1,584/s</td><td>10.7%</td><td>46.8%</td><td>통과</td></tr><tr><td>9</td><td>기존</td><td>16.384 ms</td><td>32.768 ms</td><td>16,384 µs</td><td>24,428/s</td><td>1,604/s</td><td>10.5%</td><td>51.7%</td><td>통과</td></tr><tr><td>9</td><td>수정</td><td>4.096 ms</td><td>8.192 ms</td><td>1 µs</td><td>98,413/s</td><td>1,585/s</td><td>16.3%</td><td>61.0%</td><td>통과</td></tr></tbody></table></div></section>
+<p class="note">추가 측정 중 5초 간격 확인 36회에서 게임 클라이언트를 관측한 횟수는 36회였다.</p>
+<p>검사 기준을 통과한 실행 10/10회에서 각 39,600건의 주변 정지 좌표를 확인했다. 두 서버의 종료 pending I/O·소켓·대여 객체는 각각 0이었다.</p>
+<p>지연을 주입한 소켓 A의 종료는 A의 발행 반환을 기다렸고, B의 독립 송신 등록과 대기 바이트 조회가 먼저 끝났다. Debug/Release ServerCore 및 Release 네트워크·보스·초기화 실패 통합을 통과했다. <a href="evidence/lobby-socket-lock-20261129/summary.json">실행별 수치·해시·검증 근거</a></p>
+</section><section><h2>추가로 확인한 비용과 한계</h2>
+<ul><li>송신 대기는 줄었고, 실제 <code>WSASend</code> 호출은 늘었다. 여러 프레임이 같은 시점에 이미 쌓여 있을 때만 native 배치가 합쳐진다.</li>
+<li>시드 5의 입력 p99가 65.536 ms에서 131.072 ms로 늘었다. 수정형 호스트 CPU는 98.8%였다.</li><li>고정 부하에서 입력 처리율을 확인했다. 최대 동접과 실제 클라이언트의 왕복 지연은 별도 측정 항목이다.</li></ul>
+</section></main></body></html>

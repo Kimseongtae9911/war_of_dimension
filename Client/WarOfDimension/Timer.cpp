@@ -10,6 +10,8 @@ CGameTimer::CGameTimer()
 	::QueryPerformanceFrequency((LARGE_INTEGER *)&m_nPerformanceFrequencyPerSec);
 	::QueryPerformanceCounter((LARGE_INTEGER *)&m_nLastPerformanceCounter); 
 	m_fTimeScale = 1.0 / (double)m_nPerformanceFrequencyPerSec;
+	m_nCurrentPerformanceCounter = m_nLastPerformanceCounter;
+	m_frameTimer = ::CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_MODIFY_STATE | SYNCHRONIZE);
 
 	m_nBasePerformanceCounter = m_nLastPerformanceCounter;
 	m_nPausedPerformanceCounter = 0;
@@ -23,6 +25,8 @@ CGameTimer::CGameTimer()
 
 CGameTimer::~CGameTimer()
 {
+	if (m_frameTimer)
+		::CloseHandle(m_frameTimer);
 }
 
 void CGameTimer::Tick(float fLockFPS)
@@ -37,14 +41,40 @@ void CGameTimer::Tick(float fLockFPS)
 	::QueryPerformanceCounter((LARGE_INTEGER *)&m_nCurrentPerformanceCounter);
 	fTimeElapsed = float((m_nCurrentPerformanceCounter - m_nLastPerformanceCounter) * m_fTimeScale);
 
-    if (fLockFPS > 0.0f)
-    {
-        while (fTimeElapsed < (1.0f / fLockFPS))
-        {
-	        ::QueryPerformanceCounter((LARGE_INTEGER *)&m_nCurrentPerformanceCounter);
-	        fTimeElapsed = float((m_nCurrentPerformanceCounter - m_nLastPerformanceCounter) * m_fTimeScale);
-        }
-    } 
+	if (fLockFPS > 0.0f)
+	{
+		const auto frameTicks = static_cast<__int64>(std::ceil(m_nPerformanceFrequencyPerSec / static_cast<double>(fLockFPS)));
+		auto deadline = m_nextFrameDeadline;
+		if (!deadline || m_framePeriodTicks != frameTicks)
+			deadline = m_nLastPerformanceCounter + frameTicks;
+
+		// Resume from the current counter after falling a full frame behind.
+		if (m_nCurrentPerformanceCounter - deadline >= frameTicks)
+			deadline = m_nCurrentPerformanceCounter;
+
+		while (m_nCurrentPerformanceCounter < deadline)
+		{
+			const double remaining = (deadline - m_nCurrentPerformanceCounter) * m_fTimeScale;
+			LARGE_INTEGER dueTime{};
+			dueTime.QuadPart = -static_cast<__int64>(std::ceil(remaining * 10000000.0));
+			if (!m_frameTimer || !::SetWaitableTimer(m_frameTimer, &dueTime, 0, nullptr, nullptr, FALSE) ||
+				::WaitForSingleObject(m_frameTimer, INFINITE) != WAIT_OBJECT_0)
+			{
+				::Sleep(static_cast<DWORD>((std::max)(1.0, std::ceil(remaining * 1000.0))));
+			}
+
+			::QueryPerformanceCounter((LARGE_INTEGER*)&m_nCurrentPerformanceCounter);
+		}
+
+		// Keep the next deadline independent of the actual wake-up time.
+		m_nextFrameDeadline = deadline + frameTicks;
+		m_framePeriodTicks = frameTicks;
+		fTimeElapsed = static_cast<float>((m_nCurrentPerformanceCounter - m_nLastPerformanceCounter) * m_fTimeScale);
+	}
+	else
+	{
+		m_nextFrameDeadline = 0;
+	}
 
 	m_nLastPerformanceCounter = m_nCurrentPerformanceCounter;
 
@@ -98,6 +128,7 @@ void CGameTimer::Reset()
 
 	m_nBasePerformanceCounter = nPerformanceCounter;
 	m_nLastPerformanceCounter = nPerformanceCounter;
+	m_nextFrameDeadline = 0;
 	m_nStopPerformanceCounter = 0;
 	m_bStopped = false;
 }
@@ -110,6 +141,7 @@ void CGameTimer::Start()
 	{
 		m_nPausedPerformanceCounter += (nPerformanceCounter - m_nStopPerformanceCounter);
 		m_nLastPerformanceCounter = nPerformanceCounter;
+		m_nextFrameDeadline = 0;
 		m_nStopPerformanceCounter = 0;
 		m_bStopped = false;
 	}

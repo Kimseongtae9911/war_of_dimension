@@ -240,31 +240,42 @@ packing과 wire 필드 배치는 유지했다.
 
 ## I/O와 자원 수명
 
+### 연결 정리 이후 재사용 대기 상태와 원인별 오류 관측
+
+`SocketState::m_disconnecting`은 native DisconnectEx 진행 상태이며 완료 뒤 해제된다. 별도 `m_connectionEnded`는 Disconnect 시작/Close 뒤 계속 유지하고 성공한 Connect 또는 AcceptEx의 accept-context 갱신 뒤에만 해제한다. 유효한 재사용 핸들로 늦게 도착한 정리 Send가 WSASend10057을 내던 경로를 OS 제출 전에 차단한다. 거부 context의 호출자 반환, 기존 개별 완료/풀 반환·부분 송신 계약은 유지한다. Receive·중복 Disconnect도 새 연결 전에는 거부한다.
+
+선택적 `io_error_details`는 오류 code/연산/출처/frame_type/로컬 종료 상태/발생 시각과 개별 완료 수를64조합+overflow 상한으로 제공한다. 기존 io_errors 합계는 변경하지 않는다. `send_queue.rejected_ended`는 기존 유효성 검사 후 종료 연결 때문에 거부한 Send 요청 수다. 이전 서버에 키가 없으면 미지원이다. 상세 계약·실제 전후 재현·한계는 [정리 오류 설계](../diagrams/lobby-io-cleanup/README.md)를 따른다. Cell 성능30회는 이 추가 계측/수정 전 보존 EXE로 측정했으며 최종 빌드 비용과 혼동하지 않는다.
+
 | 자원 | 소유자 | 반환 시점 |
 |---|---|---|
 | Winsock·IOCP | `NetworkRuntime`·`IocpService` | 모든 worker와 완료를 정리한 뒤 |
 | native socket | `IocpService` | 취소·close 후 잔여 완료 배출 |
 | 수신/accept context | Session·listener | native 완료 후 소유 객체 종료 |
 | 송신/앱 이벤트 context | `ObjectPool<OverlapEx>` | 마지막 완료 후 풀 반환 |
-| 송신 byte | 송신 context | 부분 송신을 모두 완료한 뒤 |
+| 송신 byte | 원본 frame은 context, native 배치 복사본은 연결 상태 | 해당 native 부분 송신을 모두 완료한 뒤 |
 | 작업 패킷 | Job 캡처 | 실행 또는 큐 정리 후 |
 | worker | `ThreadGroup` | 생산자 종료 → IOCP 종료/join |
 
 같은 소켓의 송신은 큐에서 순서대로 제출한다.
 부분 송신은 offset을 늘려 나머지를 다시 제출한다.
+
+로비 주변 이동은 `BasicSession::SendMany`로 여러 수신자의 frame을 준비한다. `IocpService::SendMany`는 같은 소켓의 연속 요청마다 상태 락을 한 번 획득한다. 수신자별 시각 보정과 각 연결의 순서를 유지하며 기존 WSASend native 배치와 구분한다. 선택 `latestKey`는 일반 송신 사이에 있는 같은 연결·객체의 미제출 상태만 대체한다. 본인 입력 응답·방향0·ADD/REMOVE는 일반 송신 경계이며 이미 native batch에 포함된 context/buffer는 변경하지 않는다. 제출된 context는 완료 worker가, 거부/병합 후보는 호출자가 반환한다. 일반 Send만 사용하는 게임 서버는 상태 병합을 사용하지 않는다. [이전 일괄 등록의 성능 기록](../development/LOBBY_MOVEMENT_LOAD.md)
+
+`send_queue.submissions/submit_locks/coalesced`는 프로세스 누적 논리 시도/소켓 상태의 제출 락 획득/미제출 상태 대체 수다. 기존 frames는 native 배치에 포함된 context 수이며 coalesced 후보는 제외한다. `PendingSendBytes`는 소켓별로 발행 및 대기 중인 frame의 누적 바이트를 읽는다.
 즉시 오류도 추적 가능한 완료로 돌려줘 풀 반환 경로를 통일한다.
 
-완료 callback은 연결별 mutex로 직렬화한다.
-IOCP 상태 mutex를 해제한 뒤 callback mutex를 기다린다.
+소켓 등록 테이블에서 상태의 공유 참조를 획득하고 등록 락을 놓는다. 일반 송수신·완료·종료는 해당 소켓의 상태 락에서 처리한다. Accept는 수락 소켓을 완료까지 참조하고, 두 소켓의 상태 락을 함께 획득한다.
+완료는 연결별 callback 실행권을 얻은 뒤 상태 락을 얻는다. 상태 락은 `Poll`이 결과를 반환할 때 해제된다.
 `Completion::Clear()`는 guard를 먼저 풀고 mutex 소유권을 반환한다.
 
 `IocpService::Poll`은 완료 대기·callback 실행권 확보·공통 최종 완료를 담당한다.
 `HandleCompletion`의 switch가 고정된 IoOperation을 분류하고 Send·Disconnect·Accept 처리는 private 함수에 위임한다.
 Receive는 성공 byte를 계측하고 AppEvent는 그대로 최종 전달한다.
 부분 송신 재발행·다른 I/O를 기다리는 Disconnect 보류는 `ContinuePolling`을 반환한다.
-`Deliver`일 때만 Poll에서 오류 계측과 `Complete`를 한 번 실행하고 결과와 callback guard를 반환한다.
-공개 API·잠금 순서·전송 배치·m_deferred 의미는 유지하며 가상 함수나 동적 핸들러 등록은 추가하지 않았다.
-[완료 흐름도와 함수별 책임](../diagrams/iocp-completion-only/README.md)을 참조한다. 이 책임 분리의 성능 효과는 별도 측정 대상이다.
+`Deliver`일 때만 Poll에서 오류를 계측하고 최종 `Complete`를 실행한다. 송신 배치에서는 각 구성원을 함께 완료한다.
+`Completion`은 대표 context, `AdditionalSends()`, callback guard를 반환한다. 로비·게임 worker는 같은 결과에서 모든 송신 객체를 풀에 반환한다.
+`m_deferred`는 발행 전 대기 송신의 취소 또는 보류 Disconnect가 개별 완료로 진행하는 데 사용한다.
+[송신 배치 완료 순서도와 소유권](../diagrams/iocp-send-batch/README.md) · [채널당 100명 4채널 전후 측정](../development/LOBBY_SEND_BATCH_COMPLETION.html)
 
 Disconnect는 다른 native I/O를 취소한다.
 미제출 송신을 실패 완료로 반환하고, native 완료가 배출된 뒤 재사용 callback을 전달한다.
@@ -395,3 +406,21 @@ Core Send는 기존 mutex 획득 대기와 획득 후 body를 구분해 측정�
 순서·소유권·실패·종료의 선택 근거는 [구조도 README](../diagrams/database-async/README.md), 수치와 실제 DB 검증은 [DB 개선 보고서](../development/DATABASE_IMPROVEMENT.md)에 있다. DB 없는 기존 Core 회귀와 별도로 격리 LocalDB의 Debug/Release TCP→ODBC 통합 20개를 검사했다. 운영 DB와 블록체인까지 검증했다는 뜻은 아니다.
 
 후속 [정합성 수정](../development/DATABASE_CONSISTENCY.md)은 Core각1694검사·DB각25개·추가정합성각26개로 확장했다. inbox256건/65536bytes와 cleanup/Resume 우회, 계정 예약·rowversion 잔액, 디스크 writer→SQL 원장 복구를 검사한다. writer를 먼저 drain한 뒤 SQL 큐를 drain하며 `Stop-Local.ps1`은 timeout에서 자동 강제 종료하지 않는다. 개별 보상의 SQL 큐 수락은 디스크 확정 이후이며 producer 간 수신 시각 전체를 정렬하지 않는다. 구조와 비용은 [복구 구조도](../diagrams/database-consistency/README.md)를 참조한다.
+
+## 로비 시야의 실행 소유권 (2026-10-22 후속)
+
+로비 `CViewList`는 채널 직렬 callback 또는 전역 배타 구간만 접근하므로 자체 mutex를 제거했다. `GetView()`는 같은 구간 안에서만 유효한 const 참조다. 이를 외부/비동기 작업에 넘기거나 순회 중 같은 집합을 수정하지 않는다. `LobbyDispatcher::ExecutionScope`의 thread-local 표식과 CViewList Debug assert는 잘못된 소유자 접근을 진단한다. 외부 `LockGlobal()`은 배타 잠금과 표식을 묶는 `GlobalGuard`를 반환하며 기존 DB 호출자는 `auto`로 소유한다. 채널 큐/전역 barrier·송신 큐의 동기화는 유지한다.
+
+[설계 이유·호출 경계·후속 검증](../diagrams/lobby-movement-load/README.md#시야-잠금-제거--후속-변경)을 따른다. 기존 이동 성능 수치는 이 후속 변경 이전의 측정이며 이번 제거의 효과로 해석하지 않는다.
+
+Cell 후속 변경: `CUserMgr`가 채널마다 `VisibilityCells`와 고정 라우팅 SessionWorkQueue를 소유한다. 입력에서 Move(false)한 위치도 즉시 Cell 소속에 반영하며, 주기 발행 때 dirty만 표시한다. 2026-10-23 후속 구현은 셀 소속 배열을 dirty/나머지 구간으로 나누고, 기존 시야 중 새 이웃 셀 밖의 쌍을 먼저 제거한 뒤 셀 간 가시 쌍을 직접 순회한다. 같은 Cell의 dirty끼리는 삼각 영역, 서로 다른 Cell의 dirty끼리는 좌표 순서 한 방향, dirty/정지는 dirty 쪽에서 한 번만 판정한다. 개인별 후보 복사·합집합은 제거했다. 모든 판정 뒤 dirty 유저의 최신 이동을 발행한다.
+
+`CViewList::GetView()`는 `const unordered_map<int, CClient*>&`를 빌려준다. socket key와 서버 수명 동안 유지되는 CClient 참조를 함께 저장하여 이동·회전·모델 발행과 이전 시야 정리에서 전역 사용자 맵을 다시 조회하지 않는다. 채널 이탈/Reset은 ID·slot 변경 전에 양쪽 목록을 제거한다. reporter/IOCP/비동기 작업에 이 참조를 넘기지 않는다. 실제 거리≤30·Y축·개인 시야·전역 barrier·채널 직렬 실행 계약은 유지한다. [셀 쌍 처리의 선택 이유와 비용](../diagrams/lobby-cell-process/README.md)을 따른다. 기존 Cell 후보 합집합 설명은 이전 구현 기록이다.
+
+## 제출 이전 패킷 결합과 송신 대기 관측
+
+`PacketBatch<Target, Capacity, SubmitCount>`는 직렬 소유자 전용 수신자별 임시 결합기다. 로비는4KiB payload·8개 제출 단위를 사용한다. `BasicSession::SendMany`의 명시적 packetBlock 경로만 여러 완전한 wire frame을 허용한다. `IoContext::CopyPacket`의 단일 frame 검증·256B 수신 버퍼는 유지하고 `CopyPackets`는 총4KiB와 모든 frame 경계를 검사한다. packed context는 entity latestKey를 사용할 수 없다. 로비가 느린 수신자64KiB 이상에서 개별 이동 frame 경로로 전환하며 stop/FIFO barrier를 보존한다. 이 전환은 hard queue cap이 아니다.
+
+큰 송신 payload는 context의 별도 vector가 소유하며 pool 재사용 중 capacity를 보존한다. 최초 제출부터 부분 송신 완료까지 bytes가 유지된다. 기존 IOCP의 부분 완료·활성 batch·반환 소유권은 바꾸지 않는다. 준비/제출 예외는 제출되지 않은 context만 반환한다. [설계 이유와 비용](../diagrams/lobby-send-latency/README.md), [지표 의미](../development/SERVER_LAB.md#로비-송신-지연-추가-지표와-native-수신-검사).
+
+`DeadlineWait`는 auto-reset 알림 event와 waitable timer를 함께 기다리는 RAII 객체다. 더 이른 마감/종료 알림을 보존하고 깨어난 호출자가 queue 조건을 다시 검사한다. high resolution 생성이 미지원이면 일반 timer로 돌아간다. worker join 전 객체를 파괴하지 않는다.

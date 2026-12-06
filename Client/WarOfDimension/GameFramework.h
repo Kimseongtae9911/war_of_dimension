@@ -68,8 +68,7 @@ public:
 	void CreateShaderVariables();
 	void UpdateShaderVariables();
 
-	static DWORD WINAPI ThreadProc(LPVOID lpParam);
-	void LoadingRender();
+	void LoadingRender(std::stop_token stop);
 
 	void Resize(int width, int height);
 
@@ -111,8 +110,8 @@ private:
 	ID3D12CommandAllocator* m_pd3dMTCommandAllocator = NULL;
 
 	ID3D12Fence					*m_pd3dFence = NULL;
-	UINT64						m_nFenceValues[m_nSwapChainBuffers];
-	HANDLE						m_hFenceEvent;
+	UINT64 m_gpuFenceValue = 0;
+	std::mutex m_gpuFenceSignalMutex;
 
 	SCENEKIND					m_nCurScene = SCENEKIND::TITLE;
 

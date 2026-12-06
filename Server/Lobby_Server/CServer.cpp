@@ -98,7 +98,8 @@ void CServer::Run()
         [terrainStats] {
             return std::string("{\"channel_capacity\":") + std::to_string(LOBBY_CHANNEL_CAPACITY) + ",\"storage_capacity\":" + std::to_string(MAX_CLIENT) +
                    ",\"movement_interval_us\":" + std::to_string(std::chrono::duration_cast<std::chrono::microseconds>(CClient::m_movementInterval).count()) + ",\"movement_single_pending\":true,\"logic_workers\":" + std::to_string(LOBBY_WORKERS) +
-                   ",\"database\":" + network::GetInstance()->GetDataBaseThread()->SnapshotJson() + ",\"dispatcher\":" + GLobbyDispatcher->SnapshotJson() + ",\"terrain_index\":" + terrainStats + '}';
+                   ",\"database\":" + network::GetInstance()->GetDataBaseThread()->SnapshotJson() +
+                   ",\"high_resolution_timer\":" + std::string(network::GetInstance()->HighResolutionTimer() ? "true" : "false") + ",\"dispatcher\":" + GLobbyDispatcher->SnapshotJson() + ",\"visibility\":" + CUserMgr::GetInstance()->VisibilityStatsJson() + ",\"terrain_index\":" + terrainStats + '}';
         });
     const unsigned int count = 4u;
     const auto failure = [](std::exception_ptr _error) {

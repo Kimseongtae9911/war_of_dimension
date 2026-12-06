@@ -12,7 +12,7 @@ class CShader;
 class CStandardShader;
 class ModelPartSelection;
 class SharedDdsTexture;
-class ObjectConstantArena;
+#include "ObjectConstantArena.h"
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //
@@ -191,6 +191,8 @@ public:
 
 	ID3D12Resource* m_pd3dcbMaterial = NULL;
 	MATERIAL_INFO* m_pcbMappedMaterial = NULL;
+	D3D12_GPU_VIRTUAL_ADDRESS m_staticMaterialAddress = 0;
+	void SetStaticShaderVariables(ObjectConstantArena::StaticPages& pages);
 
 	void LoadTextureFromFile(ID3D12Device *pd3dDevice, ID3D12GraphicsCommandList *pd3dCommandList, UINT nType, UINT nRootParameter, _TCHAR *pwstrTextureName, CTexture **ppTexture, CGameObject *pParent, FILE *pInFile, CShader *pShader);
 
@@ -497,6 +499,9 @@ public:
 	
 	virtual void ReleaseShaderVariables();
 
+	void SetStaticShaderVariables(ObjectConstantArena::StaticPages& pages, std::vector<CGameObject*>& drawOrder);
+	void RenderMesh(ID3D12GraphicsCommandList* commands, CCamera* camera, int sharedIndex, int pipelineState);
+	D3D12_GPU_VIRTUAL_ADDRESS m_staticObjectAddress = 0;
 	virtual void UpdateShaderVariable(ID3D12GraphicsCommandList *pd3dCommandList, XMFLOAT4X4 *pxmf4x4World, int ShardNum = 0);
 	virtual void UpdateShaderVariable(ID3D12GraphicsCommandList *pd3dCommandList, CMaterial *pMaterial);
 	virtual void UpdateShaderVariable(ID3D12GraphicsCommandList* pd3dCommandList, bool dissovle);
@@ -579,6 +584,12 @@ class CMap : public CGameObject
 public:
 	CMap(ID3D12Device* pd3dDevice, ID3D12GraphicsCommandList* pd3dCommandList, ID3D12RootSignature* pd3dGraphicsRootSignature, CLoadedModelInfo* pModel, int nAnimationTracks);
 	virtual ~CMap();
+	void FinalizeConstants(ID3D12Device* device);
+	void Render(ID3D12GraphicsCommandList* commands, CCamera* camera, int sharedIndex, int pipelineState) override;
+
+private:
+	std::unique_ptr<ObjectConstantArena::StaticPages> m_mapConstants;
+	std::vector<CGameObject*> m_drawOrder;
 };
 
 class CModularModel : public CGameObject

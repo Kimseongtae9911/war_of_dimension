@@ -25,6 +25,7 @@ void ParallelAndSerial()
     auto first = entered.get_future();
     auto second = other.get_future();
     auto third = serial.get_future();
+    std::atomic_bool ownership = true;
     wod::core::ThreadGroup workers(
         [&] {
             dispatcher.Stop();
@@ -38,14 +39,23 @@ void ParallelAndSerial()
         dispatcher.ProcessJob();
     });
     dispatcher.Post(a, false, [&] {
+        if (!dispatcher.CanAccessChannel(0) || dispatcher.CanAccessChannel(1))
+            ownership = false;
+
         entered.set_value();
         block.wait();
     });
     const bool started = first.wait_for(2s) == std::future_status::ready;
     dispatcher.Post(same, false, [&] {
+        if (!dispatcher.CanAccessChannel(0) || dispatcher.CanAccessChannel(1))
+            ownership = false;
+
         serial.set_value();
     });
     dispatcher.Post(b, false, [&] {
+        if (!dispatcher.CanAccessChannel(1) || dispatcher.CanAccessChannel(0))
+            ownership = false;
+
         other.set_value();
     });
     const bool parallel = second.wait_for(2s) == std::future_status::ready;
@@ -55,8 +65,62 @@ void ParallelAndSerial()
     workers.StopAndJoin();
     dispatcher.Clear();
     Check(started && parallel && held && finished, "channel parallelism and same-channel exclusion");
+    Check(ownership && !dispatcher.CanAccessChannel(0) && !dispatcher.CanAccessChannel(1), "ownership belongs only to executing channel callback");
     const auto stats = dispatcher.SnapshotJson();
     Check(stats.find("\"max_parallel\":2") != std::string::npos && stats.find("\"owner_violations\":0") != std::string::npos, "ownership telemetry");
+}
+
+void OwnerScopes()
+{
+    struct ScopeExit
+    {
+    };
+    LobbyDispatcher dispatcher(2), other(1);
+    Check(!dispatcher.CanAccessChannel(0), "unowned thread cannot access channel");
+    try
+    {
+        auto global = dispatcher.LockGlobal();
+        Check(dispatcher.CanAccessChannel(0) && dispatcher.CanAccessChannel(1) && dispatcher.CanAccessChannel(-1), "external global guard covers channels and reset clients");
+        Check(!other.CanAccessChannel(0), "ownership is dispatcher-specific");
+        auto probe = std::async(std::launch::async, [&] {
+            return dispatcher.CanAccessChannel(0);
+        });
+        Check(!probe.get(), "global ownership is not inherited by other threads");
+        {
+            auto nested = other.LockGlobal();
+            Check(other.CanAccessChannel(0) && !dispatcher.CanAccessChannel(0), "nested foreign dispatcher owns current execution");
+        }
+        Check(dispatcher.CanAccessChannel(1) && !other.CanAccessChannel(0), "nested scope restores prior owner");
+        throw ScopeExit{};
+    }
+    catch (const ScopeExit&)
+    {
+    }
+
+    Check(!dispatcher.CanAccessChannel(0) && !other.CanAccessChannel(0), "exception unwinds global ownership");
+}
+
+void WorkerOwnerUnwind()
+{
+    LobbyDispatcher dispatcher(2);
+    LobbyDispatcher::SessionWorkQueue work;
+    work.SetChannel(1);
+    std::atomic_bool hadOwner = false;
+    std::promise<bool> restored;
+    auto completion = restored.get_future();
+    wod::core::ThreadGroup workers([&] { dispatcher.Stop(); }, [&](std::exception_ptr) {
+        restored.set_value(!dispatcher.CanAccessChannel(1));
+    });
+    workers.Launch([&] { dispatcher.ProcessJob(); });
+    dispatcher.Post(work, false, [&] {
+        hadOwner = dispatcher.CanAccessChannel(1) && !dispatcher.CanAccessChannel(0);
+        throw std::runtime_error("intentional worker failure");
+    });
+    const bool finished = completion.wait_for(2s) == std::future_status::ready;
+    workers.StopAndJoin();
+    dispatcher.Clear();
+    work.Clear();
+    Check(finished && hadOwner && completion.get(), "channel exception restores worker ownership before failure handler");
 }
 
 void MigrationOrder()
@@ -112,6 +176,7 @@ void GlobalBarrier()
     a.SetChannel(0);
     b.SetChannel(1);
     std::promise<void> channelEntered, globalEntered, channelDone, releaseChannel, releaseGlobal;
+    std::atomic_bool ownership = true;
     auto channelReady = channelEntered.get_future();
     auto globalReady = globalEntered.get_future();
     auto done = channelDone.get_future();
@@ -134,6 +199,9 @@ void GlobalBarrier()
     });
     const bool started = channelReady.wait_for(2s) == std::future_status::ready;
     dispatcher.PostGlobal([&] {
+        if (!dispatcher.CanAccessChannel(0) || !dispatcher.CanAccessChannel(1))
+            ownership = false;
+
         globalEntered.set_value();
         secondBlock.wait();
     });
@@ -149,6 +217,7 @@ void GlobalBarrier()
     workers.StopAndJoin();
     dispatcher.Clear();
     Check(started && globalWaited && globalStarted && channelWaited && finished, "global and channel work exclude each other");
+    Check(ownership, "global callback owns all channels");
 }
 
 void StopWithPending()
@@ -197,6 +266,8 @@ int RunLobbyDispatcherTests()
     MigrationOrder();
     GlobalBarrier();
     StopWithPending();
+    OwnerScopes();
+    WorkerOwnerUnwind();
 
-    return 207;
+    return 217;
 }

@@ -188,9 +188,16 @@ void SoundManager::Play_BGM(const wstring& strSoundKey, const float volume)
 
 	FMOD::Channel* pChannel = nullptr;
 
-	m_pSystem->playSound(iter_find->second, 0, false, &pChannel);
-	pChannel->setMode(FMOD_LOOP_NORMAL);
-	pChannel->setVolume(volume + m_masterVolume);
+	if (m_pSystem->playSound(iter_find->second, nullptr, true, &pChannel) != FMOD_OK || !pChannel)
+		return;
+
+	if (pChannel->setMode(FMOD_LOOP_NORMAL) != FMOD_OK ||
+		pChannel->setVolume(volume + m_masterVolume) != FMOD_OK ||
+		pChannel->setPaused(false) != FMOD_OK)
+	{
+		pChannel->stop();
+		return;
+	}
 
 	m_pChannel[static_cast<int>(CHANNELID::BGM)].push_back(pChannel);
 
@@ -248,7 +255,7 @@ void SoundManager::ChangeVolume(float volume)
 	}
 }
 
-HRESULT SoundManager::Load_SoundFile(const char* pFilePath)
+HRESULT SoundManager::Load_SoundFile(const char* pFilePath, FMOD_MODE mode)
 {
 	_finddata_t fd;
 
@@ -258,7 +265,7 @@ HRESULT SoundManager::Load_SoundFile(const char* pFilePath)
 	strcat_s(pFindFirstPath, "*.*");
 	intptr_t Handle = _findfirst(pFindFirstPath, &fd);
 
-	if (0 == Handle)
+	if (Handle == -1)
 		return E_FAIL;
 
 	int iResult = 0;
@@ -270,29 +277,18 @@ HRESULT SoundManager::Load_SoundFile(const char* pFilePath)
 
 	while (iResult != -1)
 	{
-		strcpy_s(szFullPath, szCurPath);
-		strcat_s(szFullPath, fd.name);
-
-		FMOD::Sound* pSound = nullptr;
-
-		FMOD_RESULT eRes = m_pSystem->createSound(szFullPath, FMOD_DEFAULT, nullptr, &pSound);
-		if (eRes == FMOD_OK)
+		wchar_t soundKey[_countof(fd.name)]{};
+		if (!(fd.attrib & _A_SUBDIR) &&
+			MultiByteToWideChar(CP_ACP, 0, fd.name, -1, soundKey, _countof(soundKey)) &&
+			!m_mapSound.contains(soundKey))
 		{
-			int iLen = (int)strlen(fd.name) + 1;
-
-			TCHAR* pSoundKey = new TCHAR[iLen];
-			ZeroMemory(pSoundKey, iLen);
-
-			MultiByteToWideChar(CP_ACP, 0, fd.name, iLen, pSoundKey, iLen);
-
-			m_mapSound.emplace(pSoundKey, pSound);
-
-			if (pSoundKey)
-			{
-				delete[] pSoundKey;
-				pSoundKey = nullptr;
-			}
+			strcpy_s(szFullPath, szCurPath);
+			strcat_s(szFullPath, fd.name);
+			FMOD::Sound* pSound = nullptr;
+			if (m_pSystem->createSound(szFullPath, mode, nullptr, &pSound) == FMOD_OK)
+				m_mapSound.emplace(soundKey, pSound);
 		}
+
 		iResult = _findnext(Handle, &fd);
 	}
 	_findclose(Handle);

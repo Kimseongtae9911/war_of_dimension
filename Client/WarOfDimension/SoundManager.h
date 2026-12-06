@@ -27,7 +27,7 @@ public:
 	void ChangeVolume(float volume);
 
 public:
-	HRESULT	Load_SoundFile(const char* pFilePath);
+	HRESULT	Load_SoundFile(const char* pFilePath, FMOD_MODE mode = FMOD_DEFAULT);
 
 private:
 	map<wstring, FMOD::Sound*> m_mapSound;

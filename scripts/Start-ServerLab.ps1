@@ -27,7 +27,7 @@ try {
         $env:WOD_METRICS_DIRECTORY = Join-Path $labDirectory 'metrics'
         if ($DisableMetrics) { $env:WOD_METRICS_DIRECTORY = $null }
         if ($UncapAdmission) { $env:WOD_PERF_UNCAPPED = '1' }
-        & "$PSScriptRoot/Start-Local.ps1" -Configuration $Configuration -ServersOnly
+        & "$PSScriptRoot/Start-Local.ps1" -Configuration $Configuration -ServersOnly -LoopbackOnly
         $startedServers = $true
     }
     $monitorScript = Join-Path $script:RepoRoot 'tools/server_lab/monitor.py'

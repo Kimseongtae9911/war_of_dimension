@@ -43,9 +43,7 @@ CGameFramework::CGameFramework()
 
 	m_pPipelineState = NULL;
 
-	m_hFenceEvent = NULL;
 	m_pd3dFence = NULL;
-	for (int i = 0; i < m_nSwapChainBuffers; i++) m_nFenceValues[i] = 0;
 
 	m_nWndClientWidth = FRAME_BUFFER_WIDTH;
 	m_nWndClientHeight = FRAME_BUFFER_HEIGHT;
@@ -203,9 +201,7 @@ void CGameFramework::CreateDirect3DDevice()
 	m_bMsaa4xEnable = (m_nMsaa4xQualityLevels > 1) ? true : false;
 
 	hResult = m_pd3dDevice->CreateFence(0, D3D12_FENCE_FLAG_NONE, __uuidof(ID3D12Fence), (void **)&m_pd3dFence);
-	for (UINT i = 0; i < m_nSwapChainBuffers; i++) m_nFenceValues[i] = 0;
 
-	m_hFenceEvent = ::CreateEvent(NULL, FALSE, FALSE, NULL);
 
 	::gnCbvSrvDescriptorIncrementSize = m_pd3dDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 	::gnRtvDescriptorIncrementSize = m_pd3dDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
@@ -663,19 +659,14 @@ void CGameFramework::ChangeScene(SCENEKIND nSceneKind)
 {
 	if (nSceneKind != SceneManager::GetInstance()->m_nCurScene)
 	{
-		HANDLE hThread = nullptr;
-		if (nSceneKind != SCENEKIND::TITLE && !ClientMemoryProfileActive())
-		{
-			hThread = CreateThread(NULL, 0, ThreadProc, (void*)this, 0, NULL);
-
-			if (hThread == NULL)
-			{
-				cout << "Thread fail" << endl;
-			}
-		}
-
 		ChangeSceneReleaseObject();
-		SceneManager::GetInstance()->m_nCurScene = nSceneKind;
+		auto* sceneManager = SceneManager::GetInstance();
+		sceneManager->m_nCurScene = nSceneKind;
+		sceneManager->m_fLoadingProgressPercent = 0.f;
+		std::jthread loadingWorker;
+		if (nSceneKind != SCENEKIND::TITLE && !ClientMemoryProfileActive() && m_pUILayer)
+			loadingWorker = std::jthread([this](std::stop_token stop) { LoadingRender(stop); });
+
 		SoundManager::GetInstance()->Stop_All();
 
 		switch (nSceneKind)
@@ -734,7 +725,7 @@ void CGameFramework::ChangeScene(SCENEKIND nSceneKind)
 				D3D12_CPU_DESCRIPTOR_HANDLE d3dRtvCPUDescriptorHandle = m_pd3dRtvDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
 				d3dRtvCPUDescriptorHandle.ptr += (::gnRtvDescriptorIncrementSize * m_nSwapChainBuffers);
 
-				DXGI_FORMAT pdxgiResourceFormats[DEFERREDNUM] = { DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R32G32B32A32_FLOAT, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM };
+				DXGI_FORMAT pdxgiResourceFormats[DEFERREDNUM] = { DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R32G32B32A32_FLOAT, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM };
 				m_pPostProcessingShader->CreateResourcesAndViews(m_pd3dDevice, m_pd3dCommandList, DEFERREDNUM, pdxgiResourceFormats, FRAME_BUFFER_WIDTH, FRAME_BUFFER_HEIGHT, d3dRtvCPUDescriptorHandle, DEFERREDNUM + 1); //SRV to (Render Targets) + (Depth Buffer)
 
 				DXGI_FORMAT pdxgiDepthSrvFormats[1] = { DXGI_FORMAT_R32_FLOAT };
@@ -881,10 +872,11 @@ void CGameFramework::ChangeScene(SCENEKIND nSceneKind)
 		if (m_pScene) m_pScene->ReleaseUploadBuffers();
 		if (m_pPlayer) m_pPlayer->ReleaseUploadBuffers();
 
-		if (nSceneKind != SCENEKIND::TITLE && !ClientMemoryProfileActive())
+		if (loadingWorker.joinable())
 		{
-			WaitForSingleObject(hThread, INFINITE);
-			CloseHandle(hThread);
+			loadingWorker.request_stop();
+			loadingWorker.join();
+			m_pUILayer->ResetLoadingValue();
 		}
 
 		m_GameTimer.Reset();	
@@ -1034,7 +1026,7 @@ void CGameFramework::CreateGraphicsRootSignature()
 
 	pd3dDescriptorRanges[11].RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
 	pd3dDescriptorRanges[11].NumDescriptors = DEFERREDNUM + 1;
-	pd3dDescriptorRanges[11].BaseShaderRegister = 18; //t18: DEFERREDNUM is 6
+	pd3dDescriptorRanges[11].BaseShaderRegister = 18; // G-buffer and depth SRVs
 	pd3dDescriptorRanges[11].RegisterSpace = 0;
 	pd3dDescriptorRanges[11].OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
@@ -1068,7 +1060,7 @@ void CGameFramework::CreateGraphicsRootSignature()
 	pd3dDescriptorRanges[16].RegisterSpace = 0;
 	pd3dDescriptorRanges[16].OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
 
-	D3D12_ROOT_PARAMETER pd3dRootParameters[26];
+	D3D12_ROOT_PARAMETER pd3dRootParameters[26]{};
 
 	pd3dRootParameters[0].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
 	pd3dRootParameters[0].Descriptor.ShaderRegister = 1; //Camera
@@ -1173,8 +1165,8 @@ void CGameFramework::CreateGraphicsRootSignature()
 	//pd3dRootParameters[20].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 
 	pd3dRootParameters[18].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
-	pd3dRootParameters[18].Constants.ShaderRegister = 6; //Time
-	pd3dRootParameters[18].Constants.RegisterSpace = 0;
+	pd3dRootParameters[18].Descriptor.ShaderRegister = 6; //Time
+	pd3dRootParameters[18].Descriptor.RegisterSpace = 0;
 	pd3dRootParameters[18].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 
 	pd3dRootParameters[19].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
@@ -1212,7 +1204,7 @@ void CGameFramework::CreateGraphicsRootSignature()
 	pd3dRootParameters[25].Descriptor.RegisterSpace = 0;
 	pd3dRootParameters[25].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
 
-	D3D12_STATIC_SAMPLER_DESC pd3dSamplerDescs[4];
+	D3D12_STATIC_SAMPLER_DESC pd3dSamplerDescs[4]{};
 
 	pd3dSamplerDescs[0].Filter = D3D12_FILTER_MIN_MAG_MIP_LINEAR;
 	pd3dSamplerDescs[0].AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
@@ -1278,15 +1270,20 @@ void CGameFramework::CreateGraphicsRootSignature()
 	d3dRootSignatureDesc.pStaticSamplers = pd3dSamplerDescs;
 	d3dRootSignatureDesc.Flags = d3dRootSignatureFlags;
 
-	ID3DBlob* pd3dSignatureBlob = NULL;
-	ID3DBlob* pd3dErrorBlob = NULL;
-	auto a = D3D12SerializeRootSignature(&d3dRootSignatureDesc, D3D_ROOT_SIGNATURE_VERSION_1, &pd3dSignatureBlob, &pd3dErrorBlob);
-	size_t rootSignatureSize = pd3dSignatureBlob->GetBufferSize();
+	Microsoft::WRL::ComPtr<ID3DBlob> signature;
+	Microsoft::WRL::ComPtr<ID3DBlob> errors;
+	const HRESULT serialized = D3D12SerializeRootSignature(&d3dRootSignatureDesc, D3D_ROOT_SIGNATURE_VERSION_1, &signature, &errors);
+	if (FAILED(serialized))
+	{
+		if (errors)
+			throw std::runtime_error(static_cast<const char*>(errors->GetBufferPointer()));
 
-	m_pd3dDevice->CreateRootSignature(0, pd3dSignatureBlob->GetBufferPointer(), pd3dSignatureBlob->GetBufferSize(), __uuidof(ID3D12RootSignature), (void**)&m_pd3dGraphicsRootSignature);
+		throw std::runtime_error("D3D12 root signature 직렬화 실패");
+	}
 
-	if (pd3dSignatureBlob) pd3dSignatureBlob->Release();
-	if (pd3dErrorBlob) pd3dErrorBlob->Release();
+	if (FAILED(m_pd3dDevice->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(),
+		__uuidof(ID3D12RootSignature), reinterpret_cast<void**>(&m_pd3dGraphicsRootSignature))))
+		throw std::runtime_error("D3D12 root signature 생성 실패");
 }
 
 bool CGameFramework::CheckUIPopUp()
@@ -1340,7 +1337,6 @@ void CGameFramework::OnDestroy()
     ReleaseObjects();
 	SoundManager::GetInstance()->Release();
 
-	::CloseHandle(m_hFenceEvent);
 
 	if (m_pd3dDepthStencilBuffer) m_pd3dDepthStencilBuffer->Release();
 	if (m_pd3dDsvDescriptorHeap) m_pd3dDsvDescriptorHeap->Release();
@@ -1420,7 +1416,7 @@ void CGameFramework::BuildObjects()
 	D3D12_CPU_DESCRIPTOR_HANDLE d3dRtvCPUDescriptorHandle = m_pd3dRtvDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
 	d3dRtvCPUDescriptorHandle.ptr += (::gnRtvDescriptorIncrementSize * m_nSwapChainBuffers);
 
-	DXGI_FORMAT pdxgiResourceFormats[DEFERREDNUM] = { DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R32G32B32A32_FLOAT, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM };
+	DXGI_FORMAT pdxgiResourceFormats[DEFERREDNUM] = { DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R32G32B32A32_FLOAT, DXGI_FORMAT_R8G8B8A8_UNORM, DXGI_FORMAT_R8G8B8A8_UNORM };
 	m_pPostProcessingShader->CreateResourcesAndViews(m_pd3dDevice, m_pd3dCommandList, DEFERREDNUM, pdxgiResourceFormats, FRAME_BUFFER_WIDTH, FRAME_BUFFER_HEIGHT, d3dRtvCPUDescriptorHandle, DEFERREDNUM + 2); //SRV to (Render Targets) + (Depth Buffer)
 
 	DXGI_FORMAT pdxgiDepthSrvFormats[1] = { DXGI_FORMAT_R32_FLOAT };
@@ -1461,7 +1457,7 @@ void CGameFramework::BuildObjects()
 	ProfileMemorySnapshot("startup_render_ui_ready");
 	SoundManager::GetInstance()->Initialize();
 	SoundManager::GetInstance()->Load_SoundFile("Sound/Archer/");
-	SoundManager::GetInstance()->Load_SoundFile("Sound/BGM/");
+	SoundManager::GetInstance()->Load_SoundFile("Sound/BGM/", FMOD_CREATESTREAM | FMOD_LOOP_NORMAL);
 	SoundManager::GetInstance()->Load_SoundFile("Sound/Button/");
 	SoundManager::GetInstance()->Load_SoundFile("Sound/Effect/");
 	SoundManager::GetInstance()->Load_SoundFile("Sound/Fighter/");
@@ -1582,16 +1578,14 @@ void CGameFramework::ProcessInput()
 	{
 		float cxDelta = 0.0f, cyDelta = 0.0f;
 		POINT ptCursorPos;
-		/*if (SceneManager::GetInstance()->m_nCurScene == SCENEKIND::INGAME && !CTextureShader::GetInstance()->IsShopping())
+		HWND capturedWindow = ::GetCapture();
+		if (capturedWindow)
 		{
-			::SetCapture(m_hWnd);
+			::ReleaseCapture();
+			capturedWindow = ::GetCapture();
 		}
-		else if (SceneManager::GetInstance()->m_nCurScene == SCENEKIND::INGAME && CTextureShader::GetInstance()->IsShopping()) {
-			ReleaseCapture();
-		}*/
-		ReleaseCapture();
 
-		if (GetCapture() == m_hWnd && SceneManager::GetInstance()->m_nCurScene != SCENEKIND::TITLE)
+		if (capturedWindow == m_hWnd && SceneManager::GetInstance()->m_nCurScene != SCENEKIND::TITLE)
 		{
 			SetCursor(NULL);
 			GetCursorPos(&ptCursorPos);
@@ -1645,9 +1639,9 @@ void CGameFramework::ProcessInput()
 void CGameFramework::AnimateObjects()
 {
 	float fTimeElapsed = m_GameTimer.GetTimeElapsed();
-	float animateTime = isShadowRender ? fTimeElapsed * 0.5f : fTimeElapsed;
-
 	isShadowRender = SceneManager::GetInstance()->m_shadow;
+	const bool sharedPose = SceneManager::GetInstance()->m_nCurScene == SCENEKIND::INGAME;
+	const float animateTime = isShadowRender && !sharedPose ? fTimeElapsed * 0.5f : fTimeElapsed;
 
 	if (m_pScene) m_pScene->AnimateObjects(animateTime);
 
@@ -1671,28 +1665,26 @@ void CGameFramework::AnimateObjects()
 
 void CGameFramework::WaitForGpuComplete()
 {
-	const UINT64 nFenceValue = ++m_nFenceValues[m_nSwapChainBufferIndex];
-	HRESULT hResult = m_pd3dCommandQueue->Signal(m_pd3dFence, nFenceValue);
-
-	if (m_pd3dFence->GetCompletedValue() < nFenceValue)
+	UINT64 waitValue;
 	{
-		hResult = m_pd3dFence->SetEventOnCompletion(nFenceValue, m_hFenceEvent);
-		::WaitForSingleObject(m_hFenceEvent, INFINITE);
+		std::lock_guard lock(m_gpuFenceSignalMutex);
+		waitValue = ++m_gpuFenceValue;
+		if (FAILED(m_pd3dCommandQueue->Signal(m_pd3dFence, waitValue)))
+			throw std::runtime_error("GPU fence 제출 실패");
 	}
+
+	const UINT64 completed = m_pd3dFence->GetCompletedValue();
+	if (completed == UINT64_MAX)
+		throw std::runtime_error("GPU 장치 연결 해제");
+
+	if (completed < waitValue && FAILED(m_pd3dFence->SetEventOnCompletion(waitValue, nullptr)))
+		throw std::runtime_error("GPU fence 대기 실패");
 }
 
 void CGameFramework::MoveToNextFrame()
 {
+	WaitForGpuComplete();
 	m_nSwapChainBufferIndex = m_pdxgiSwapChain->GetCurrentBackBufferIndex();
-
-	UINT64 nFenceValue = ++m_nFenceValues[m_nSwapChainBufferIndex];
-	HRESULT hResult = m_pd3dCommandQueue->Signal(m_pd3dFence, nFenceValue);
-
-	if (m_pd3dFence->GetCompletedValue() < nFenceValue)
-	{
-		hResult = m_pd3dFence->SetEventOnCompletion(nFenceValue, m_hFenceEvent);
-		::WaitForSingleObject(m_hFenceEvent, INFINITE);
-	}
 }
 
 //#define _WITH_PLAYER_TOP
@@ -1791,7 +1783,13 @@ void CGameFramework::FrameAdvance()
 		Update();
 
 		HRESULT hResult = m_pd3dCommandAllocator->Reset();
-		hResult = m_pd3dCommandList->Reset(m_pd3dCommandAllocator, NULL);
+		if (FAILED(hResult))
+			throw std::runtime_error("프레임 command allocator 초기화 실패");
+
+		hResult = m_pd3dCommandList->Reset(m_pd3dCommandAllocator, nullptr);
+		if (FAILED(hResult))
+			throw std::runtime_error("프레임 command list 초기화 실패");
+
 		if (m_pScene) m_pScene->BeginObjectConstantFrame(m_nSwapChainBufferIndex);
 
 		D3D12_RESOURCE_BARRIER d3dResourceBarrier;
@@ -1803,17 +1801,6 @@ void CGameFramework::FrameAdvance()
 		d3dResourceBarrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
 		d3dResourceBarrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
 		m_pd3dCommandList->ResourceBarrier(1, &d3dResourceBarrier);
-
-		D3D12_CPU_DESCRIPTOR_HANDLE d3dRtvCPUDescriptorHandle = m_pd3dRtvDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
-		d3dRtvCPUDescriptorHandle.ptr += (m_nSwapChainBufferIndex * ::gnRtvDescriptorIncrementSize);
-
-		//float pfClearColor[4] = { 0.0f, 0.125f, 0.3f, 1.0f };
-		//m_pd3dCommandList->ClearRenderTargetView(d3dRtvCPUDescriptorHandle, pfClearColor/*Colors::Azure*/, 0, NULL);
-
-		//
-
-		//m_pd3dCommandList->OMSetRenderTargets(1, &d3dRtvCPUDescriptorHandle, TRUE, &d3dDsvCPUDescriptorHandle);
-
 
 		if (m_pScene) m_pScene->OnPrepareRender(m_pd3dCommandList, m_pCamera, false);
 		D3D12_VIEWPORT viewport = m_ShadowMap->Viewport();
@@ -1870,7 +1857,6 @@ void CGameFramework::FrameAdvance()
 		::memcpy(&m_pShadowMappedCamera->m_xmf3Position, &pos, sizeof(XMFLOAT3));
 
 		D3D12_GPU_VIRTUAL_ADDRESS d3dGPUVirtualAddress = m_pShadowCamera->GetGPUVirtualAddress();
-		m_pd3dCommandList->SetDescriptorHeaps(1, &m_pScene->m_pd3dCbvSrvDescriptorHeap);
 		m_pd3dCommandList->SetGraphicsRootConstantBufferView(0, d3dGPUVirtualAddress);
 
 
@@ -1879,7 +1865,6 @@ void CGameFramework::FrameAdvance()
 			if (SceneManager::GetInstance()->m_nCurScene != SCENEKIND::READY)
 				m_pScene->Render(m_pd3dCommandList, m_pCamera);
 			else {
-				m_pScene->m_ppHierarchicalGameObjects[0]->UpdateTransform(NULL);
 				m_pScene->m_ppHierarchicalGameObjects[0]->Render(m_pd3dCommandList, m_pCamera, 0, -1);
 			}
 
@@ -1912,7 +1897,8 @@ void CGameFramework::FrameAdvance()
 		D3D12_CPU_DESCRIPTOR_HANDLE d3dDsvCPUDescriptorHandle = m_pd3dDsvDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
 		m_pd3dCommandList->ClearDepthStencilView(d3dDsvCPUDescriptorHandle, D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL, 1.0f, 0, 0, NULL);
 		m_pPostProcessingShader->OnPrepareRenderTarget(m_pd3dCommandList, 1, &m_pd3dSwapChainBackBufferRTVCPUHandles[m_nSwapChainBufferIndex], d3dDsvCPUDescriptorHandle);
-		if (m_pScene) m_pScene->Render(m_pd3dCommandList, m_pCamera);
+		const bool needsSceneUpdate = !isShadowRender || SceneManager::GetInstance()->m_nCurScene != SCENEKIND::INGAME;
+		if (m_pScene) m_pScene->Render(m_pd3dCommandList, m_pCamera, needsSceneUpdate);
 #ifdef _WITH_PLAYER_TOP
 		m_pd3dCommandList->ClearDepthStencilView(d3dDsvCPUDescriptorHandle, D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL, 1.0f, 0, 0, NULL);
 #endif
@@ -2013,7 +1999,10 @@ void CGameFramework::FrameAdvance()
 				CTextureShader::GetInstance()->PostRender(m_pd3dCommandList, m_pCamera, m_pScene->GetDescriptorHeap());
 
 		}
-		::SynchronizeResourceTransition(m_pd3dCommandList, m_ppd3dSwapChainBackBuffers[m_nSwapChainBufferIndex], D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
+		// The wrapped resource moves from RENDER_TARGET to PRESENT when the UI releases it.
+		if (!m_pUILayer)
+			::SynchronizeResourceTransition(m_pd3dCommandList, m_ppd3dSwapChainBackBuffers[m_nSwapChainBufferIndex], D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
+
 
 
 		hResult = m_pd3dCommandList->Close();
@@ -2022,11 +2011,6 @@ void CGameFramework::FrameAdvance()
 		m_pd3dCommandQueue->ExecuteCommandLists(1, ppd3dCommandLists);
         if (m_pScene) m_pScene->SubmitParticleFrame(m_pd3dCommandQueue);
 		if (m_pScene) m_pScene->SubmitObjectConstantFrame(m_pd3dCommandQueue);
-
-		WaitForGpuComplete();
-
-		if (SceneManager::GetInstance()->m_nCurScene == SCENEKIND::INGAME)
-			m_pScene->OnPostRenderParticle();
 
 		if (m_pUILayer)
 		{
@@ -2052,6 +2036,8 @@ void CGameFramework::FrameAdvance()
 		SoundManager::GetInstance()->Update_SoundManager();
 
 		MoveToNextFrame();
+		if (SceneManager::GetInstance()->m_nCurScene == SCENEKIND::INGAME)
+			m_pScene->OnPostRenderParticle();
 
 		m_GameTimer.GetFrameRate(m_pszFrameRate + 12, 37);
 		size_t nLength = _tcslen(m_pszFrameRate);
@@ -2059,28 +2045,20 @@ void CGameFramework::FrameAdvance()
 		_stprintf_s(m_pszFrameRate + nLength, 70 - nLength, _T("(%4f, %4f, %4f)"), xmf3Position.x, xmf3Position.y, xmf3Position.z);
 		::SetWindowText(m_hWnd, m_pszFrameRate);
 	}
-	catch (exception ex) {
+	catch (const std::exception& ex) {
 		cout << "Err: " << ex.what() << endl;
 	}
 }
 
-DWORD WINAPI CGameFramework::ThreadProc(LPVOID lpParam)
+void CGameFramework::LoadingRender(std::stop_token stop)
 {
-	//CGameFramework* test = (CGameFramework*)lpParam;
-	CGameFramework* test = reinterpret_cast<CGameFramework*>(lpParam);
-	test->LoadingRender();
-
-	SceneManager::GetInstance()->m_bWorkingThread = true;
-	return 0;
-
-}
-
-void CGameFramework::LoadingRender()
-{
+	CGameTimer loadingTimer;
 	try {
-		while (SceneManager::GetInstance()->m_bWorkingThread)
+		while (!stop.stop_requested())
 		{
-			m_GameTimer.Tick(60.0f);
+			loadingTimer.Tick(60.0f);
+			if (stop.stop_requested())
+				break;
 
 			HRESULT hResult = m_pd3dMTCommandAllocator->Reset();
 			hResult = m_pd3dMTCommandList->Reset(m_pd3dMTCommandAllocator, NULL);
@@ -2106,30 +2084,14 @@ void CGameFramework::LoadingRender()
 
 			m_pd3dMTCommandList->OMSetRenderTargets(1, &d3dRtvCPUDescriptorHandle, TRUE, &d3dDsvCPUDescriptorHandle);
 
-			::SynchronizeResourceTransition(m_pd3dMTCommandList, m_ppd3dSwapChainBackBuffers[m_nSwapChainBufferIndex], D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
 
 			hResult = m_pd3dMTCommandList->Close();
 
 			ID3D12CommandList* ppd3dCommandLists[] = { m_pd3dMTCommandList };
 			m_pd3dCommandQueue->ExecuteCommandLists(1, ppd3dCommandLists);
 
-			WaitForGpuComplete();
-
-
-
-			if (m_pUILayer)
-			{
-				if (m_pUILayer->GetLerpProgressing() >= 1.f && m_pUILayer->GetLoadingPreProgressPercent() >= 1.f)
-				{
-					SceneManager::GetInstance()->m_bWorkingThread = false;
-					m_pUILayer->ResetLoadingValue();
-					SceneManager::GetInstance()->m_fLoadingProgressPercent = 0.f;
-				}
-
-				bool bLoading = SceneManager::GetInstance()->m_bWorkingThread;
-				if (bLoading)
-					UILayer::GetInstance()->Render(m_nSwapChainBufferIndex, bLoading);
-			}
+			m_pUILayer->SetElapseTime(loadingTimer.GetTimeElapsed());
+			m_pUILayer->Render(m_nSwapChainBufferIndex, true);
 
 #ifdef _WITH_PRESENT_PARAMETERS
 			DXGI_PRESENT_PARAMETERS dxgiPresentParameters;
@@ -2238,7 +2200,8 @@ void CGameFramework::ProfileParticleReuseFrames()
     renderBatch(mixed, "reuse_mixed_eighteen");
     const auto stats = m_pScene->m_particleBufferPool->GetStatistics();
     if (!ClientMemoryProfileDedicatedParticleBuffers() &&
-        (stats.allocatedPairs != 19 || stats.leasedPairs != 18 || stats.reuseCount < 1 || stats.allocationFailures))
+        (stats.leasedPairs != mixed.size() || stats.allocatedPairs >= skills.size() + slots.size() + environment.size() ||
+            stats.reuseCount == 0 || stats.pendingPairs || stats.allocationFailures))
         throw std::runtime_error("파티클 전체 종류 재사용/확장 검사 실패");
     if (diagnostics)
         for (UINT64 i = diagnosticStart; i < diagnostics->GetNumStoredMessages(); ++i)

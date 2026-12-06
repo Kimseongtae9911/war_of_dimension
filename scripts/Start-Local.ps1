@@ -1,7 +1,8 @@
 param(
     [ValidateSet('Debug', 'Release')][string] $Configuration = 'Debug',
     [switch] $ServersOnly,
-    [switch] $Database
+    [switch] $Database,
+    [switch] $LoopbackOnly
 )
 . "$PSScriptRoot/Development.ps1"
 $runtimeRoot = Join-Path $script:RepoRoot '.runtime'
@@ -13,7 +14,10 @@ foreach ($port in @(8910, 8911)) {
 [System.IO.Directory]::CreateDirectory($runtimeRoot) | Out-Null
 [System.IO.Directory]::CreateDirectory((Join-Path $script:RepoRoot 'artifacts/logs')) | Out-Null
 $started = [System.Collections.Generic.List[object]]::new()
+$previousLoopback = $env:WOD_LOOPBACK_ONLY
 try {
+    if ($LoopbackOnly) { $env:WOD_LOOPBACK_ONLY = '1' }
+    $expectedAddress = if ($env:WOD_LOOPBACK_ONLY -eq '1') { '127.0.0.1' } else { '' }
     foreach ($entry in Get-WodModules) {
         if ($ServersOnly -and $entry.Name -eq 'Client') { continue }
         $executable = Get-WodExecutable $entry.Name $Configuration
@@ -41,12 +45,14 @@ try {
             $env:WOD_DB_CONFIG = $oldConfig
         }
         $started.Add(@{ Module = $entry.Name; ProcessId = $process.Id; Executable = $executable; StartTimeUtc = $process.StartTime.ToUniversalTime().ToString('O') })
-        if ($entry.Name -eq 'LobbyServer') { Wait-WodListener $process 8910 }
-        if ($entry.Name -eq 'GameServer') { Wait-WodListener $process 8911 }
+        if ($entry.Name -eq 'LobbyServer') { Wait-WodListener $process 8910 -ExpectedAddress $expectedAddress }
+        if ($entry.Name -eq 'GameServer') { Wait-WodListener $process 8911 -ExpectedAddress $expectedAddress }
         Write-Host "시작 완료: $($entry.Name) (PID $($process.Id))"
     }
     $started.ToArray() | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath $statePath -Encoding utf8
 } catch {
     foreach ($record in $started) { Get-Process -Id $record.ProcessId -ErrorAction SilentlyContinue | Stop-Process -ErrorAction SilentlyContinue }
     throw
+} finally {
+    $env:WOD_LOOPBACK_ONLY = $previousLoopback
 }

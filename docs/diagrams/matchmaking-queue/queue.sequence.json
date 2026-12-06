@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "매칭 신청·취소의 로비 확인",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1040,
+      529
+    ],
+    "column_fit": "spread",
+    "legend": {
+      "entries": {
+        "emphasis": {
+          "label": "클라이언트 요청"
+        },
+        "return": {
+          "label": "로비 대기 상태"
+        },
+        "default": {
+          "label": "매치 확정"
+        }
+      }
+    }
+  },
+  "participants": [
+    {
+      "id": "client",
+      "type": "frontend",
+      "label": "게임 클라이언트",
+      "sublabel": "확인 대기 중 중복 입력 차단"
+    },
+    {
+      "id": "lobby",
+      "type": "backend",
+      "label": "로비 서버",
+      "sublabel": "전역 큐에서 순서대로 처리"
+    }
+  ],
+  "segments": [
+    {
+      "from": 158,
+      "to": 377,
+      "label": "신청 · 취소 · 재신청"
+    },
+    {
+      "from": 392,
+      "to": 453,
+      "label": "취소 처리 전에 매치가 확정된 경우"
+    }
+  ],
+  "messages": [
+    {
+      "id": "apply",
+      "from": "client",
+      "to": "lobby",
+      "y": 179,
+      "label": "CS_MATCH_QUEUE · match=1",
+      "variant": "emphasis"
+    },
+    {
+      "id": "waiting",
+      "from": "lobby",
+      "to": "client",
+      "y": 218,
+      "label": "SC_MATCH_QUEUE · waiting=1",
+      "variant": "return"
+    },
+    {
+      "id": "cancel",
+      "from": "client",
+      "to": "lobby",
+      "y": 257,
+      "label": "CS_MATCH_QUEUE · match=0",
+      "variant": "emphasis"
+    },
+    {
+      "id": "cancelled",
+      "from": "lobby",
+      "to": "client",
+      "y": 296,
+      "label": "SC_MATCH_QUEUE · waiting=0",
+      "variant": "return"
+    },
+    {
+      "id": "reapply",
+      "from": "client",
+      "to": "lobby",
+      "y": 338,
+      "label": "CS_MATCH_QUEUE · 재신청",
+      "variant": "emphasis"
+    },
+    {
+      "id": "matched",
+      "from": "lobby",
+      "to": "client",
+      "y": 426,
+      "label": "SC_MATCH_PLAYER · 게임 서버와 참가자 슬롯"
+    }
+  ]
+}

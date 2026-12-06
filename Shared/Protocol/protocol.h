@@ -170,6 +170,7 @@ constexpr char CS_BUY_AUCTION = 36;
 constexpr char CS_DEBUG_GOLD = 37;
 constexpr char CS_LOGIN_COMPLETE = 38;
 constexpr char CS_RTT = 39;
+constexpr char CS_MATCH_QUEUE = 43;
 
 constexpr char SC_LOGIN_INFO = 1;
 constexpr char SC_ADD_PLAYER = 2;
@@ -231,6 +232,7 @@ constexpr char SC_CUSTOMIZE_PARTS = 57;
 constexpr char SC_AUCTION_PARTS_NUM = 58;
 constexpr char SC_STAKE_TOKEN_INFO = 59;
 constexpr char SC_RTT = 60;
+constexpr char SC_MATCH_QUEUE = 61;
 
 //Lobby To Game
 constexpr char LG_MATCH_START = 1;
@@ -312,6 +314,11 @@ struct CS_MATCH_PACKET : BASE_PACKET {
 	bool match;
 	char character; //0: normal, 1: boss
 	unsigned int match_time;
+};
+
+struct CS_MATCH_QUEUE_PACKET : BASE_PACKET {
+	unsigned char match;
+	unsigned char character;
 };
 
 struct CS_MATCH_END_PACKET : BASE_PACKET {
@@ -517,6 +524,10 @@ struct SC_MATCH_PACKET : BASE_PACKET {
 	int id;
 	char gameip[INET_ADDRSTRLEN];
 	short gameport;
+};
+
+struct SC_MATCH_QUEUE_PACKET : BASE_PACKET {
+	unsigned char waiting;
 };
 
 struct SC_MATCH_END_PACKET : BASE_PACKET {

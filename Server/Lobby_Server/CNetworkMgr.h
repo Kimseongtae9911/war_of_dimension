@@ -2,7 +2,7 @@
 
 #include "CDataBaseThread.h"
 #include "CP2PNetwork.h"
-#include <condition_variable>
+#include <ServerCore/DeadlineWait.h>
 
 namespace wod_server
 {
@@ -42,6 +42,7 @@ class CNetworkMgr : public TSingleton<CNetworkMgr>
         return m_stopping.load();
     }
 
+    bool HighResolutionTimer() const { return m_timerReady.HighResolution(); }
     void TimerFunc();
     void DataBaseFunc();
 
@@ -86,7 +87,7 @@ class CNetworkMgr : public TSingleton<CNetworkMgr>
 
     std::priority_queue<TIMER_EVENT> m_timerQueue;
     std::mutex m_timerMutex;
-    std::condition_variable m_timerReady;
+    wod::core::DeadlineWait m_timerReady;
     std::unordered_map<OP_TYPE, std::function<void(int, int, OverlapEx *)>> m_iocpfunc;
 
     CDataBaseThread *m_dataBaseThread = nullptr;

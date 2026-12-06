@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>클라이언트 반복 테스트 최적화</title>
+<style>
+:root { color-scheme: light; font-family: "Malgun Gothic", "Segoe UI", sans-serif; color: #152438; background: #f3f6fa; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1060px; margin: 0 auto; padding: 44px 22px 72px; }
+h1 { margin: 0 0 12px; font-size: clamp(1.6rem,4vw,2.4rem); }
+h2 { font-size: 1.28rem; margin: 30px 0 12px; }
+p, li { line-height: 1.65; }
+p { margin: 8px 0; }
+.sub { color: #45566b; }
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(194px,1fr)); gap: 12px; margin: 18px 0; }
+.card, section { background: #fff; border: 1px solid #d7e1ec; border-radius: 12px; padding: 16px; }
+.card strong { display: block; margin-top: 8px; font-size: 1.25rem; }
+section { margin: 16px 0; }
+section h2 { margin-top: 1px; }
+.scroll { overflow: auto; margin-top: 12px; }
+table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+caption { text-align: left; font-weight: bold; padding: 10px 0; }
+td, th { border-bottom: 1px solid #dce4ee; padding: 10px 12px; }
+thead { background: #f0f5fb; }
+td { white-space: nowrap; }
+.lower { color: #046456; }
+.slower { color: #a13b14; }
+a { color: #17578d; }
+pre { background: #f0f5fb; border-radius: 8px; padding: 12px; overflow: auto; }
+</style>
+</head>
+<body><main>
+<header>
+<h1>클라이언트 반복 테스트 최적화</h1>
+<p>장면 로딩과 CPU 대기, GPU 메모리를 줄이기 위해 적용한 변경을 동일한 Release x64 시나리오에서 비교했다.</p>
+<div class="summary">
+<div class="card">로비 → 인게임<strong>18.76 → 13.03초</strong></div>
+<div class="card">Title CPU 시간<strong>1.91 → 0.06초</strong></div>
+<div class="card">인게임 DXGI LOCAL<strong>1,121 → 688MiB</strong></div>
+</div>
+<p class="sub">기준과 개선 각 3회 중앙값이다. Title CPU 시간은 120프레임, DXGI LOCAL은 고정 환경 효과 구간의 표본 피크를 집계했다.</p>
+<p class="sub">고정 환경 효과 구간의 프레임 간격 p99는 20.62→21.58ms로 4.6% 증가했다.</p>
+</header>
+<section><h2>기존 비용</h2>
+<ul>
+<li>60 FPS를 맞추기 위해 CPU가 시간을 반복 조회하고, 기동에서 BGM을 PCM 샘플로 준비했다.</li>
+<li>장면 로딩에서 HLSL을 컴파일하고 정적 맵의 상수를 개별 리소스로 만들었다. 로딩 완료 뒤에도 진행 막대 보간이 끝날 때까지 화면 전환을 기다렸다.</li>
+<li>인게임은 그림자와 본 패스에서 캐릭터 상태를 반복 갱신하고, 3D와 UI 제출 사이에서 GPU 완료를 기다렸다.</li>
+</ul></section>
+<section><h2>구현</h2>
+<ul>
+<li>대기형 타이머와 BGM 스트리밍을 적용하고, Skybox를 동일 크기 BC7으로 변환했다. Release x64에서 셰이더 진입점 31개를 빌드할 때 미리 컴파일한다.</li>
+<li>맵 상수를 64KiB 페이지에 모으고 그리기 순서를 저장했다. 인게임 캐릭터는 한 번 계산한 상태를 재사용하고 외형이나 직업이 변하면 외형을 적용한다.</li>
+<li>3D와 UI를 같은 큐에 넣은 뒤 완료를 한 번 확인한다. 환경 파티클의 초기 용량을 출력 상한에 맞추고 Ambient G-buffer를 제거했다.</li>
+<li>장면 업로드 완료 후 로딩 화면을 종료한다. 로딩과 프레임 스레드는 신호값과 큐 제출 순서를 함께 갱신한다.</li>
+</ul>
+<p><a href="../diagrams/client-frame/frame.html">프레임 제출 순서도</a> · <a href="../diagrams/client-frame/README.md">수명과 검증 근거</a></p>
+</section>
+<section><h2>일괄 측정</h2>
+<p>Ryzen 5 7500F, RTX 4070 SUPER 드라이버 32.0.16.2124, Release x64, 1920×1080. 오프라인 숨김 창에서 로딩 화면을 함께 실행했다. 예열 각 1회를 제외하고 새 프로세스로 전후 순서를 교대했다.</p>
+<p>기동은 계측 함수 진입부터 Title 첫 프레임 GPU 완료, 전환은 장면 변경 호출부터 목적지 첫 프레임 GPU 완료까지다. CPU 시간은 프로세스의 사용자·커널 실행 시간이고 메모리는 25ms 주기와 구간 끝에서 관측한 피크다. p95·p99는 각 120프레임의 간격 분위수에 대한 실행별 중앙값이다.</p>
+<div class="scroll"><table><caption>장면 로딩</caption><thead><tr><th scope="col">항목</th><th scope="col">기준</th><th scope="col">개선</th><th scope="col">변화</th></tr></thead><tbody><tr><th scope="row">기동 → Title</th><td>2.02 초</td><td>0.47 초</td><td class="lower">-76.7%</td></tr>
+<tr><th scope="row">Title → 로비</th><td>8.43 초</td><td>6.98 초</td><td class="lower">-17.2%</td></tr>
+<tr><th scope="row">로비 → Ready → 인게임</th><td>18.76 초</td><td>13.03 초</td><td class="lower">-30.6%</td></tr>
+<tr><th scope="row">인게임 → 로비</th><td>10.52 초</td><td>7.26 초</td><td class="lower">-31.0%</td></tr>
+<tr><th scope="row">로비 → 인게임 재진입</th><td>17.72 초</td><td>11.46 초</td><td class="lower">-35.3%</td></tr></tbody></table></div>
+<div class="scroll"><table><caption>CPU 시간과 프레임 간격</caption><thead><tr><th scope="col">항목</th><th scope="col">기준</th><th scope="col">개선</th><th scope="col">변화</th></tr></thead><tbody><tr><th scope="row">기동 CPU 시간</th><td>1.92 초</td><td>0.42 초</td><td class="lower">-78.0%</td></tr>
+<tr><th scope="row">Title 대기 CPU 시간 · 120프레임</th><td>1.91 초</td><td>0.06 초</td><td class="lower">-96.7%</td></tr>
+<tr><th scope="row">인게임 CPU 시간 · 120프레임</th><td>1.67 초</td><td>0.44 초</td><td class="lower">-73.8%</td></tr>
+<tr><th scope="row">인게임 프레임 간격 p95</th><td>18.51 ms</td><td>19.67 ms</td><td class="slower">+6.3%</td></tr>
+<tr><th scope="row">인게임 프레임 간격 p99</th><td>20.62 ms</td><td>21.58 ms</td><td class="slower">+4.6%</td></tr></tbody></table></div>
+<div class="scroll"><table><caption>메모리 피크</caption><thead><tr><th scope="col">항목</th><th scope="col">기준</th><th scope="col">개선</th><th scope="col">변화</th></tr></thead><tbody><tr><th scope="row">Title 피크 Private Bytes</th><td>664.26 MiB</td><td>565.34 MiB</td><td class="lower">-14.9%</td></tr>
+<tr><th scope="row">인게임 피크 Private Bytes</th><td>1,841.60 MiB</td><td>1,299.37 MiB</td><td class="lower">-29.4%</td></tr>
+<tr><th scope="row">인게임 피크 Working Set</th><td>814.81 MiB</td><td>632.89 MiB</td><td class="lower">-22.3%</td></tr>
+<tr><th scope="row">인게임 피크 DXGI LOCAL</th><td>1,121.07 MiB</td><td>688.43 MiB</td><td class="lower">-38.6%</td></tr></tbody></table></div>
+<p><a href="evidence/client-test-optimization-20261129.json">측정값·범위·실행 파일 해시</a> · <a href="../../scripts/Measure-ClientTestOptimization.py">격리 빌드와 반복 실행 도구</a></p>
+</section>
+<section><h2>검증 범위</h2>
+<p>기준 소스는 <code>cb6471df</code>다. 현재 드라이버에서 미초기화된 정적 샘플러 때문에 기준본이 시작하지 못해 양쪽에 같은 초기화를 적용했다. 기준본과 개선본에 같은 계측 코드 및 오프라인 진입을 사용했다.</p>
+<p>Release 빌드와 메시·상수·파티클 풀 검사, 몬스터 9종의 실제 렌더링과 종료 시 상수 페이지 반환을 확인했다. LOCAL_TEST에서는 로비·게임 서버 TCP 연결과 클라이언트 Title 창을 확인했다.</p>
+<p>일괄 비교를 마친 뒤 기존 메모리 검사에 혼합 용량 기록과 합산을 추가했다. 정식 비교에 쓰인 실행 경로에서 그 메모리 검사 분기는 비활성이다. 변경한 검사에서는 전용·공용 고정 재생과 할당량 합계 검증을 통과했다.</p>
+<p>GPU 파티클 단위 검사에서 경고 12건을 기록했다. BGM은 FMOD NOSOUND에서 네 곡을 각각 두 번 재생·정지했고 실제 오디오 출력은 청취하지 않았다.</p>
+<p>신규 프로세스와 같은 프로세스의 재진입을 비교했다. 서버 연결·입력·실전 동시 전투와 GPU 패스별 시간은 측정 범위 밖이다. 인게임 p99는 20.62 → 21.58ms였다.</p>
+</section>
+</main></body></html>

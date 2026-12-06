@@ -17,4 +17,4 @@ foreach ($mode in @('checks','abi')) {
 $actual = Get-Content (Join-Path $log 'abi.json') -Raw | ConvertFrom-Json
 $expected = Get-Content (Join-Path $script:RepoRoot 'Shared/Protocol/tests/abi-x64-msvc.json') -Raw | ConvertFrom-Json
 if (($actual | ConvertTo-Json -Depth 15 -Compress) -ne ($expected | ConvertTo-Json -Depth 15 -Compress)) { throw '기존 protocol ABI/상수 변경' }
-Write-Host "ServerCore 테스트·Protocol 110종/106상수: PASS ($Configuration)"
+Write-Host "ServerCore 테스트·Protocol 112종/108상수: PASS ($Configuration)"

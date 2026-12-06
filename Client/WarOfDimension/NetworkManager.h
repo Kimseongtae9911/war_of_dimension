@@ -163,6 +163,8 @@ struct SkillObjectInfo
 // 좌표, 방향벡터, 애니메이션 트랙번호(int)
 // 옷정보, 상태이상
 
+enum class MatchQueueState { Idle, Requesting, Waiting, Cancelling, Transferring, Unavailable };
+
 class NetworkManager
 {
 	SINGLETON(NetworkManager);
@@ -176,7 +178,8 @@ public:
 
 	void SendPacket(BASE_PACKET* packet) const;
 	void SendSkillSelectPacket(int storage, int skill) const;
-	void SendMatchPacket(char role, bool match) const;
+	bool SendMatchPacket(char role, bool match);
+	MatchQueueState GetMatchQueueState() const { return m_matchQueueState.load(); }
 	void SendReadyPacket(bool ready) const;
 	void SendJobSelectPacket(int job) const;
 	void SendChatPacket(int id, WCHAR chatBuf[256], char name[NAME_SIZE], CHAT option) const;
@@ -287,6 +290,9 @@ private:
 	void RemovePlayerPacket(int id, BASE_PACKET* packet);
 	void MovePacket(int id, BASE_PACKET* packet);
 	void MatchPacket(int id, BASE_PACKET* packet);
+	void MatchQueuePacket(int id, BASE_PACKET* packet);
+	bool TrySendPacket(BASE_PACKET* packet) const;
+	void MarkMatchQueueUnavailable();
 	void MatchEndPacket(int id, BASE_PACKET* packet);
 	void ChatPacket(int id, BASE_PACKET* packet);
 	void RotatePacket(int id, BASE_PACKET* packet);
@@ -341,6 +347,7 @@ private:
 	void RTTPacket(int id, BASE_PACKET* packet);
 
 private:
+	std::atomic<MatchQueueState> m_matchQueueState{MatchQueueState::Idle};
 	SOCKET m_socket;
 	mutable std::mutex m_appearanceMutex;
 	mutable std::mutex m_skillSelectionMutex;

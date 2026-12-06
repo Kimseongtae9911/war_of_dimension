@@ -20,7 +20,7 @@ namespace
     std::uint64_t heroLoads = 0, heroSkins = 0, heroAnimatedFrames = 0, heroMatrixBytes = 0;
     struct ParticleAllocations
     {
-        std::uint64_t count = 0, payloadBytes = 0, allocationBytes = 0;
+        std::uint64_t count = 0, payloadBytes = 0, allocationBytes = 0, capacitySum = 0;
         unsigned int capacity = 0, stride = 0;
     } particleAllocations;
     std::filesystem::path outputPath;
@@ -62,6 +62,7 @@ namespace
                 << ",\"particleLargeBufferPayloadBytes\":" << s.particles.payloadBytes
                 << ",\"particleLargeBufferAllocationBytes\":" << s.particles.allocationBytes
                 << ",\"particleCapacity\":" << s.particles.capacity
+                << ",\"particleCapacitySum\":" << s.particles.capacitySum
                 << ",\"particleVertexStride\":" << s.particles.stride
                 << ",\"poolAllocatedPairs\":" << s.pool.allocatedPairs << ",\"poolLeasedPairs\":" << s.pool.leasedPairs
                 << ",\"poolPendingPairs\":" << s.pool.pendingPairs << ",\"poolReuseCount\":" << s.pool.reuseCount
@@ -107,8 +108,8 @@ void ClientMemoryProfileRecordParticle(ID3D12Device* device, ID3D12Resource* str
 {
     if (!active) return;
     if (!device || !streamOutput || !draw) throw std::runtime_error("파티클 버퍼 계측 실패");
-    if (!reuseMeasurement && particleAllocations.count && (capacity != particleAllocations.capacity || stride != particleAllocations.stride))
-        throw std::runtime_error("측정 시나리오의 파티클 용량/stride가 일치하지 않음");
+    if (particleAllocations.count && stride != particleAllocations.stride)
+        throw std::runtime_error("측정 시나리오의 파티클 stride가 일치하지 않음");
     for (auto resource : {streamOutput, draw})
     {
         const auto description = resource->GetDesc();
@@ -118,7 +119,8 @@ void ClientMemoryProfileRecordParticle(ID3D12Device* device, ID3D12Resource* str
         particleAllocations.allocationBytes += allocation.SizeInBytes;
     }
     ++particleAllocations.count;
-    particleAllocations.capacity = capacity;
+    particleAllocations.capacity = (std::max)(particleAllocations.capacity, capacity);
+    particleAllocations.capacitySum += capacity;
     particleAllocations.stride = stride;
 }
 

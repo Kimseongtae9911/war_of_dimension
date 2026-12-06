@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "로비 시야 · 셀 쌍 처리와 관찰자 참조",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1100,
+      610
+    ]
+  },
+  "components": [
+    {
+      "id": "old-copy",
+      "type": "database",
+      "label": "이전 · 유저별 후보 복사",
+      "sublabel": "셀 후보 + 기존 시야 합집합",
+      "pos": [
+        30,
+        75
+      ],
+      "size": [
+        260,
+        110
+      ]
+    },
+    {
+      "id": "old-pair",
+      "type": "backend",
+      "label": "이전 · 유저별 반복",
+      "sublabel": "중복 확인 후 거리 판정",
+      "pos": [
+        420,
+        75
+      ],
+      "size": [
+        260,
+        110
+      ]
+    },
+    {
+      "id": "old-send",
+      "type": "messagebus",
+      "label": "이전 · 관찰자 재조회",
+      "sublabel": "socket → client → 송신",
+      "pos": [
+        810,
+        75
+      ],
+      "size": [
+        260,
+        110
+      ]
+    },
+    {
+      "id": "partition",
+      "type": "database",
+      "label": "현재 · 셀 내 dirty 구간",
+      "sublabel": "소속 배열 앞부분으로 모음",
+      "pos": [
+        30,
+        400
+      ],
+      "size": [
+        260,
+        110
+      ]
+    },
+    {
+      "id": "cell-pairs",
+      "type": "backend",
+      "label": "현재 · 셀 간 직접 순회",
+      "sublabel": "이탈 정리 후 쌍마다 한 번",
+      "pos": [
+        420,
+        400
+      ],
+      "size": [
+        260,
+        110
+      ]
+    },
+    {
+      "id": "publish",
+      "type": "messagebus",
+      "label": "현재 · 참조 재사용",
+      "sublabel": "개인 시야 갱신 후 전체 발행",
+      "pos": [
+        810,
+        400
+      ],
+      "size": [
+        260,
+        110
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "선택 이유",
+      "items": [
+        "개인별 후보 컨테이너와 전역 사용자 조회 제거",
+        "정확한 거리·개인 시야·15ms 예약은 유지"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "보장과 비용",
+      "items": [
+        "양쪽 시야 제거 후 슬롯 재사용 · 채널 소유 실행",
+        "실제 가시 쌍과 이동 방송량은 남음"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "copy-pair",
+      "from": "old-copy",
+      "to": "old-pair",
+      "label": "임시 목록"
+    },
+    {
+      "id": "pair-send",
+      "from": "old-pair",
+      "to": "old-send",
+      "label": "다시 조회"
+    },
+    {
+      "id": "partition-pair",
+      "from": "partition",
+      "to": "cell-pairs",
+      "label": "직접 범위"
+    },
+    {
+      "id": "pair-publish",
+      "from": "cell-pairs",
+      "to": "publish",
+      "label": "시야 확정"
+    }
+  ]
+}

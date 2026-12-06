@@ -352,6 +352,53 @@
     </FxCompile>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <PropertyGroup>
+    <WodShaderCompiler>$([System.String]::Copy('$(WindowsSDK_ExecutablePath_x64)').Split(';').GetValue(0))\fxc.exe</WodShaderCompiler>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <WodShaderSource Include="$(MSBuildProjectDirectory)\*.hlsl" />
+    <WodShader Include="Animation.hlsl" Entry="VSSkinnedAnimationStandard" Profile="vs_5_1" />
+    <WodShader Include="Billboard.hlsl" Entry="PSBillboard" Profile="ps_5_1" />
+    <WodShader Include="Billboard.hlsl" Entry="VSBillboard" Profile="vs_5_1" />
+    <WodShader Include="Blur.hlsl" Entry="PSBlur" Profile="ps_5_1" />
+    <WodShader Include="Debug.hlsl" Entry="PSBoxTextured" Profile="ps_5_1" />
+    <WodShader Include="Debug.hlsl" Entry="PSDebugDiffuseToViewport" Profile="ps_5_1" />
+    <WodShader Include="Debug.hlsl" Entry="PSDebugLightingToViewport" Profile="ps_5_1" />
+    <WodShader Include="Debug.hlsl" Entry="PSDebugTextureToViewport" Profile="ps_5_1" />
+    <WodShader Include="Debug.hlsl" Entry="PSTextureToViewport" Profile="ps_5_1" />
+    <WodShader Include="Debug.hlsl" Entry="VSBoxTextured" Profile="vs_5_1" />
+    <WodShader Include="Debug.hlsl" Entry="VSDebugDiffuseToViewport" Profile="vs_5_1" />
+    <WodShader Include="Debug.hlsl" Entry="VSDebugLightingToViewport" Profile="vs_5_1" />
+    <WodShader Include="Debug.hlsl" Entry="VSDebugTextureToViewport" Profile="vs_5_1" />
+    <WodShader Include="Debug.hlsl" Entry="VSTextureToViewport" Profile="vs_5_1" />
+    <WodShader Include="DeferredRender.hlsl" Entry="PSScreenRectSamplingTextured" Profile="ps_5_1" />
+    <WodShader Include="DeferredRender.hlsl" Entry="PSTexturedAnimationObjMultipleRTs" Profile="ps_5_1" />
+    <WodShader Include="DeferredRender.hlsl" Entry="PSTexturedStandardMultipleRTs" Profile="ps_5_1" />
+    <WodShader Include="DeferredRender.hlsl" Entry="VSScreenRectSamplingTextured" Profile="vs_5_1" />
+    <WodShader Include="FowardRender.hlsl" Entry="PSBlend" Profile="ps_5_1" />
+    <WodShader Include="Particle.hlsl" Entry="GSParticleDraw" Profile="gs_5_1" />
+    <WodShader Include="Particle.hlsl" Entry="GSParticleStreamOutput" Profile="gs_5_1" />
+    <WodShader Include="Particle.hlsl" Entry="PSParticleDraw" Profile="ps_5_1" />
+    <WodShader Include="Particle.hlsl" Entry="VSParticleDraw" Profile="vs_5_1" />
+    <WodShader Include="Particle.hlsl" Entry="VSParticleStreamOutput" Profile="vs_5_1" />
+    <WodShader Include="Shadowmap.hlsl" Entry="PSShadowMap" Profile="ps_5_1" />
+    <WodShader Include="Shadowmap.hlsl" Entry="VSShadowMap" Profile="vs_5_1" />
+    <WodShader Include="Skybox.hlsl" Entry="PSSkyBox" Profile="ps_5_1" />
+    <WodShader Include="Skybox.hlsl" Entry="VSSkyBox" Profile="vs_5_1" />
+    <WodShader Include="Standard.hlsl" Entry="VSStandard" Profile="vs_5_1" />
+    <WodShader Include="UI.hlsl" Entry="PSTextured" Profile="ps_5_1" />
+    <WodShader Include="UI.hlsl" Entry="VSTextured" Profile="vs_5_1" />
+  </ItemGroup>
+  <Target Name="CompileWodShaders" BeforeTargets="PrepareForBuild" Condition="'$(Configuration)|$(Platform)'=='Release|x64'"
+          Inputs="@(WodShaderSource);$(MSBuildProjectFullPath);$(WodShaderCompiler)"
+          Outputs="@(WodShader->'$(OutDir)Shaders\%(Filename).%(Entry).%(Profile).cso')">
+    <MakeDir Directories="$(OutDir)Shaders" />
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)"
+          Command="&quot;$(WodShaderCompiler)&quot; /nologo /T %(WodShader.Profile) /E %(WodShader.Entry) /Fo &quot;$(OutDir)Shaders\%(WodShader.Filename).%(WodShader.Entry).%(WodShader.Profile).cso&quot; &quot;%(WodShader.Identity)&quot;" />
+    <ItemGroup>
+      <FileWrites Include="@(WodShader->'$(OutDir)Shaders\%(Filename).%(Entry).%(Profile).cso')" />
+    </ItemGroup>
+  </Target>
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
 </Project>

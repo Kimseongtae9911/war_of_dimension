@@ -44,6 +44,8 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="include/ServerCore/Metrics.h" />
+    <ClInclude Include="include/ServerCore/PacketBatch.h" />
+    <ClInclude Include="include/ServerCore/DeadlineWait.h" />
     <ClInclude Include="include/ServerCore/TickProfile.h" />
     <ClInclude Include="include/ServerCore/Telemetry.h" />
     <ClInclude Include="include/ServerCore/GameObject.h" />

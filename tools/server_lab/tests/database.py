@@ -116,7 +116,7 @@ def main():
 
     try:
         a, b = peer(), peer()
-        a.auth(buyer, True)
+        buyer_id = struct.unpack_from('<i', a.auth(buyer, True))[0]
         b.auth(seller, True)
         check('signup and DB-backed login', scalar('SELECT Token FROM dbo.user_data WHERE Player_ID=?', buyer) == 2000)
         stored_a = scalar('SELECT Player_Password FROM dbo.user_data WHERE Player_ID=?', buyer)
@@ -150,8 +150,12 @@ def main():
         check('pipelined write/write/read FIFO', amounts == [1900, 1800, 1700] and scalar('SELECT SUM(PartCount) FROM dbo.customize_data WHERE Player_ID=?', buyer) == 3)
         model = [0] * 28
         model[0], model[4] = 1, 2
+        check('appearance observer sees buyer before update',
+              struct.unpack_from('<i', b.until('SC_ADD_PLAYER'))[0] == buyer_id)
         a.send('CS_CUSTOMIZE', '28h', *model)
         a.until('SC_MODEL_CUSTOMIZE')
+        check('DB appearance update reaches observer',
+              b.until('SC_MODEL_CUSTOMIZE') == struct.pack('<i28h', buyer_id, *model))
         check('appearance persisted without token overwrite', scalar('SELECT Token FROM dbo.user_data WHERE Player_ID=?', buyer) == 1700 and scalar('SELECT Chr_Sex FROM dbo.user_data WHERE Player_ID=?', buyer) == 1)
         a.send('CS_STAKE_TOKEN', 'iH', 10, 100)
         check('staking success', a.until('SC_STAKE_TOKEN') == b'\0\0')

@@ -1,0 +1,812 @@
+{
+  "configuration": "Release x64",
+  "resolution": [
+    1920,
+    1080
+  ],
+  "freshProcesses": true,
+  "warmupRunsPerVersion": 1,
+  "runsPerVersion": 3,
+  "memorySamplePeriodMs": 25,
+  "fixtureSha256": "e431247e35af6dc5fc0ac81f7c74df4ed1db7a1fac5a55486666f8458be6b5f6",
+  "evidence": {
+    "before": {
+      "executableSha256": "a0e162cb8ddbf201597773a5dbbac7ecc5fbe1d2733a29947035ef13391b35db",
+      "skyboxSha256": "0f57f2e81fb36a6da079ad89b9e7c94e8fa95fc2ed2856c36e92098d45c42467",
+      "phases": {
+        "startup_to_title": {
+          "cpuMs": {
+            "median": 1921.875,
+            "min": 1890.625,
+            "max": 1984.375
+          },
+          "frames": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p95Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p99Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "peakLocal": {
+            "median": 467529728,
+            "min": 467529728,
+            "max": 467529728
+          },
+          "peakPrivateBytes": {
+            "median": 695873536,
+            "min": 695103488,
+            "max": 696233984
+          },
+          "peakWorkingSet": {
+            "median": 233259008,
+            "min": 233205760,
+            "max": 233340928
+          },
+          "wallMs": {
+            "median": 2018.6681,
+            "min": 1993.0955,
+            "max": 2121.8707
+          }
+        },
+        "title_idle": {
+          "cpuMs": {
+            "median": 1906.25,
+            "min": 1890.625,
+            "max": 1984.375
+          },
+          "frames": {
+            "median": 120,
+            "min": 120,
+            "max": 120
+          },
+          "p95Ms": {
+            "median": 17.1025,
+            "min": 16.9535,
+            "max": 17.1178
+          },
+          "p99Ms": {
+            "median": 17.2536,
+            "min": 17.0733,
+            "max": 17.2774
+          },
+          "peakLocal": {
+            "median": 467529728,
+            "min": 467529728,
+            "max": 467529728
+          },
+          "peakPrivateBytes": {
+            "median": 696528896,
+            "min": 695758848,
+            "max": 696889344
+          },
+          "peakWorkingSet": {
+            "median": 234147840,
+            "min": 234094592,
+            "max": 234229760
+          },
+          "wallMs": {
+            "median": 1996.9377,
+            "min": 1996.3482,
+            "max": 1997.618
+          }
+        },
+        "title_to_lobby": {
+          "cpuMs": {
+            "median": 10796.875,
+            "min": 10234.375,
+            "max": 11921.875
+          },
+          "frames": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p95Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p99Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "peakLocal": {
+            "median": 1323773952,
+            "min": 1323773952,
+            "max": 1323773952
+          },
+          "peakPrivateBytes": {
+            "median": 3060187136,
+            "min": 3053731840,
+            "max": 3061366784
+          },
+          "peakWorkingSet": {
+            "median": 1697275904,
+            "min": 1695617024,
+            "max": 1697542144
+          },
+          "wallMs": {
+            "median": 8428.9783,
+            "min": 8397.6334,
+            "max": 9487.5528
+          }
+        },
+        "lobby_to_ready": {
+          "cpuMs": {
+            "median": 12968.75,
+            "min": 12250,
+            "max": 13187.5
+          },
+          "frames": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p95Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p99Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "peakLocal": {
+            "median": 1323773952,
+            "min": 1323773952,
+            "max": 1323773952
+          },
+          "peakPrivateBytes": {
+            "median": 3019112448,
+            "min": 2953289728,
+            "max": 3028070400
+          },
+          "peakWorkingSet": {
+            "median": 1745199104,
+            "min": 1709879296,
+            "max": 1773658112
+          },
+          "wallMs": {
+            "median": 10262.6392,
+            "min": 9422.8935,
+            "max": 10426.2024
+          }
+        },
+        "ready_to_ingame": {
+          "cpuMs": {
+            "median": 12062.5,
+            "min": 11078.125,
+            "max": 12296.875
+          },
+          "frames": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p95Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p99Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "peakLocal": {
+            "median": 1301131264,
+            "min": 1301131264,
+            "max": 1301139456
+          },
+          "peakPrivateBytes": {
+            "median": 2672685056,
+            "min": 2667802624,
+            "max": 2676178944
+          },
+          "peakWorkingSet": {
+            "median": 1417396224,
+            "min": 1416851456,
+            "max": 1424908288
+          },
+          "wallMs": {
+            "median": 9339.1853,
+            "min": 8323.1629,
+            "max": 9399.0679
+          }
+        },
+        "ingame_environment": {
+          "cpuMs": {
+            "median": 1671.875,
+            "min": 1546.875,
+            "max": 1687.5
+          },
+          "frames": {
+            "median": 120,
+            "min": 120,
+            "max": 120
+          },
+          "p95Ms": {
+            "median": 18.5121,
+            "min": 17.9841,
+            "max": 19.8088
+          },
+          "p99Ms": {
+            "median": 20.6183,
+            "min": 18.6805,
+            "max": 21.1411
+          },
+          "peakLocal": {
+            "median": 1175523328,
+            "min": 1175523328,
+            "max": 1175531520
+          },
+          "peakPrivateBytes": {
+            "median": 1931059200,
+            "min": 1922842624,
+            "max": 1940066304
+          },
+          "peakWorkingSet": {
+            "median": 854388736,
+            "min": 851394560,
+            "max": 905957376
+          },
+          "wallMs": {
+            "median": 1994.9975,
+            "min": 1994.2806,
+            "max": 2003.1514
+          }
+        },
+        "ingame_to_lobby": {
+          "cpuMs": {
+            "median": 13484.375,
+            "min": 12578.125,
+            "max": 13578.125
+          },
+          "frames": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p95Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p99Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "peakLocal": {
+            "median": 1343750144,
+            "min": 1343750144,
+            "max": 1343758336
+          },
+          "peakPrivateBytes": {
+            "median": 3165315072,
+            "min": 3163869184,
+            "max": 3172839424
+          },
+          "peakWorkingSet": {
+            "median": 1801134080,
+            "min": 1794121728,
+            "max": 1802915840
+          },
+          "wallMs": {
+            "median": 10523.173,
+            "min": 9498.5226,
+            "max": 10583.8177
+          }
+        },
+        "lobby_to_ready_repeat": {
+          "cpuMs": {
+            "median": 12015.625,
+            "min": 10718.75,
+            "max": 12281.25
+          },
+          "frames": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p95Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p99Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "peakLocal": {
+            "median": 1343750144,
+            "min": 1343750144,
+            "max": 1343758336
+          },
+          "peakPrivateBytes": {
+            "median": 3061059584,
+            "min": 3058561024,
+            "max": 3062603776
+          },
+          "peakWorkingSet": {
+            "median": 1781850112,
+            "min": 1770356736,
+            "max": 1790242816
+          },
+          "wallMs": {
+            "median": 9445.6987,
+            "min": 8208.2075,
+            "max": 9478.2865
+          }
+        },
+        "ready_to_ingame_repeat": {
+          "cpuMs": {
+            "median": 11187.5,
+            "min": 9875,
+            "max": 11187.5
+          },
+          "frames": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p95Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p99Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "peakLocal": {
+            "median": 1321017344,
+            "min": 1321017344,
+            "max": 1321025536
+          },
+          "peakPrivateBytes": {
+            "median": 2776961024,
+            "min": 2776334336,
+            "max": 2788065280
+          },
+          "peakWorkingSet": {
+            "median": 1500831744,
+            "min": 1497956352,
+            "max": 1504579584
+          },
+          "wallMs": {
+            "median": 8270.9958,
+            "min": 7317.4229,
+            "max": 8318.627
+          }
+        },
+        "lobby_to_ingame": {
+          "wallMs": {
+            "median": 18762.0788,
+            "min": 18585.8021,
+            "max": 19825.2703
+          }
+        },
+        "lobby_to_ingame_repeat": {
+          "wallMs": {
+            "median": 17716.6945,
+            "min": 15525.6304,
+            "max": 17796.913500000002
+          }
+        }
+      }
+    },
+    "after": {
+      "executableSha256": "21953a43ddcd7636e6620dbd815b9d28539451527b2009e61911483521dff5c9",
+      "skyboxSha256": "f4fb3c116813be5e91ee5e6b1c1c0d0631332cd7946aac644d573444c712a820",
+      "phases": {
+        "startup_to_title": {
+          "cpuMs": {
+            "median": 421.875,
+            "min": 359.375,
+            "max": 421.875
+          },
+          "frames": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p95Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p99Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "peakLocal": {
+            "median": 455143424,
+            "min": 455143424,
+            "max": 455143424
+          },
+          "peakPrivateBytes": {
+            "median": 591794176,
+            "min": 591511552,
+            "max": 591958016
+          },
+          "peakWorkingSet": {
+            "median": 140922880,
+            "min": 140922880,
+            "max": 140996608
+          },
+          "wallMs": {
+            "median": 471.0311,
+            "min": 467.3573,
+            "max": 517.5538
+          }
+        },
+        "title_idle": {
+          "cpuMs": {
+            "median": 62.5,
+            "min": 46.875,
+            "max": 93.75
+          },
+          "frames": {
+            "median": 120,
+            "min": 120,
+            "max": 120
+          },
+          "p95Ms": {
+            "median": 17.2572,
+            "min": 17.2496,
+            "max": 17.3384
+          },
+          "p99Ms": {
+            "median": 17.5243,
+            "min": 17.3637,
+            "max": 17.7634
+          },
+          "peakLocal": {
+            "median": 455143424,
+            "min": 455143424,
+            "max": 455143424
+          },
+          "peakPrivateBytes": {
+            "median": 592801792,
+            "min": 592519168,
+            "max": 592965632
+          },
+          "peakWorkingSet": {
+            "median": 142229504,
+            "min": 142225408,
+            "max": 142303232
+          },
+          "wallMs": {
+            "median": 2031.4551,
+            "min": 2029.6148,
+            "max": 2034.1564
+          }
+        },
+        "title_to_lobby": {
+          "cpuMs": {
+            "median": 3578.125,
+            "min": 3218.75,
+            "max": 3578.125
+          },
+          "frames": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p95Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p99Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "peakLocal": {
+            "median": 1235890176,
+            "min": 1235890176,
+            "max": 1235890176
+          },
+          "peakPrivateBytes": {
+            "median": 2785910784,
+            "min": 2783731712,
+            "max": 2786897920
+          },
+          "peakWorkingSet": {
+            "median": 1513426944,
+            "min": 1513275392,
+            "max": 1517477888
+          },
+          "wallMs": {
+            "median": 6980.847,
+            "min": 6747.554,
+            "max": 7722.7078
+          }
+        },
+        "lobby_to_ready": {
+          "cpuMs": {
+            "median": 4187.5,
+            "min": 3828.125,
+            "max": 4250
+          },
+          "frames": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p95Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p99Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "peakLocal": {
+            "median": 1235890176,
+            "min": 1235890176,
+            "max": 1235890176
+          },
+          "peakPrivateBytes": {
+            "median": 2706509824,
+            "min": 2703478784,
+            "max": 2769268736
+          },
+          "peakWorkingSet": {
+            "median": 1532723200,
+            "min": 1520394240,
+            "max": 1601302528
+          },
+          "wallMs": {
+            "median": 8351.8078,
+            "min": 8211.455,
+            "max": 9137.7873
+          }
+        },
+        "ready_to_ingame": {
+          "cpuMs": {
+            "median": 2671.875,
+            "min": 2515.625,
+            "max": 2687.5
+          },
+          "frames": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p95Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p99Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "peakLocal": {
+            "median": 1213247488,
+            "min": 1213247488,
+            "max": 1213247488
+          },
+          "peakPrivateBytes": {
+            "median": 2425643008,
+            "min": 2417389568,
+            "max": 2428776448
+          },
+          "peakWorkingSet": {
+            "median": 1250152448,
+            "min": 1243332608,
+            "max": 1255452672
+          },
+          "wallMs": {
+            "median": 4436.4331,
+            "min": 4289.3363,
+            "max": 4678.4329
+          }
+        },
+        "ingame_environment": {
+          "cpuMs": {
+            "median": 437.5,
+            "min": 437.5,
+            "max": 437.5
+          },
+          "frames": {
+            "median": 120,
+            "min": 120,
+            "max": 120
+          },
+          "p95Ms": {
+            "median": 19.6715,
+            "min": 18.0518,
+            "max": 20.339
+          },
+          "p99Ms": {
+            "median": 21.5759,
+            "min": 19.324,
+            "max": 22.9381
+          },
+          "peakLocal": {
+            "median": 721866752,
+            "min": 721866752,
+            "max": 721866752
+          },
+          "peakPrivateBytes": {
+            "median": 1362485248,
+            "min": 1359556608,
+            "max": 1370869760
+          },
+          "peakWorkingSet": {
+            "median": 663633920,
+            "min": 650760192,
+            "max": 684691456
+          },
+          "wallMs": {
+            "median": 2047.5767,
+            "min": 2032.3884,
+            "max": 2063.0562
+          }
+        },
+        "ingame_to_lobby": {
+          "cpuMs": {
+            "median": 3953.125,
+            "min": 3796.875,
+            "max": 3968.75
+          },
+          "frames": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p95Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p99Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "peakLocal": {
+            "median": 1255866368,
+            "min": 1255866368,
+            "max": 1255866368
+          },
+          "peakPrivateBytes": {
+            "median": 2891829248,
+            "min": 2889576448,
+            "max": 2903826432
+          },
+          "peakWorkingSet": {
+            "median": 1708044288,
+            "min": 1651335168,
+            "max": 1748373504
+          },
+          "wallMs": {
+            "median": 7264.2216,
+            "min": 7124.6619,
+            "max": 7617.5213
+          }
+        },
+        "lobby_to_ready_repeat": {
+          "cpuMs": {
+            "median": 3515.625,
+            "min": 3171.875,
+            "max": 3843.75
+          },
+          "frames": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p95Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p99Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "peakLocal": {
+            "median": 1255866368,
+            "min": 1255866368,
+            "max": 1255866368
+          },
+          "peakPrivateBytes": {
+            "median": 2891603968,
+            "min": 2806067200,
+            "max": 2903601152
+          },
+          "peakWorkingSet": {
+            "median": 1651175424,
+            "min": 1601056768,
+            "max": 1707839488
+          },
+          "wallMs": {
+            "median": 7362.8149,
+            "min": 7150.1638,
+            "max": 7523.8247
+          }
+        },
+        "ready_to_ingame_repeat": {
+          "cpuMs": {
+            "median": 2140.625,
+            "min": 2093.75,
+            "max": 2453.125
+          },
+          "frames": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p95Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "p99Ms": {
+            "median": 0,
+            "min": 0,
+            "max": 0
+          },
+          "peakLocal": {
+            "median": 1233133568,
+            "min": 1233133568,
+            "max": 1233133568
+          },
+          "peakPrivateBytes": {
+            "median": 2535370752,
+            "min": 2532380672,
+            "max": 2811981824
+          },
+          "peakWorkingSet": {
+            "median": 1362427904,
+            "min": 1327812608,
+            "max": 1630920704
+          },
+          "wallMs": {
+            "median": 3952.5803,
+            "min": 3936.9167,
+            "max": 4155.5164
+          }
+        },
+        "lobby_to_ingame": {
+          "wallMs": {
+            "median": 13030.2407,
+            "min": 12647.8881,
+            "max": 13427.123599999999
+          }
+        },
+        "lobby_to_ingame_repeat": {
+          "wallMs": {
+            "median": 11460.7414,
+            "min": 11102.7441,
+            "max": 11518.331300000002
+          }
+        }
+      }
+    }
+  },
+  "repositoryFixtureSha256": "6e4cf079d1a65f8b949b9914f053ac5519d6cf1e8761586a18ae5bc26326173a",
+  "repositoryFixtureDiff": "trailing blank line only"
+}

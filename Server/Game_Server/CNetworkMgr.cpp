@@ -80,6 +80,9 @@ namespace wod_server {
         NetworkRuntime::Get().RequestStop(1);
         wod::core::Completion completion;
         while (NetworkRuntime::Get().Stats().m_pending && NetworkRuntime::Get().Poll(completion)) {
+            for (auto* sent : completion.AdditionalSends())
+                Resource::m_overExPool.push(static_cast<OverlapEx*>(sent));
+
             auto op = completion.m_context->m_operation;
             if (op == wod::core::IoOperation::Send || op == wod::core::IoOperation::Disconnect || op == wod::core::IoOperation::AppEvent)
                 Resource::m_overExPool.push(static_cast<OverlapEx*>(completion.m_context));
@@ -101,6 +104,9 @@ namespace wod_server {
         try {
         wod::core::Completion completion;
         while (NetworkRuntime::Get().Poll(completion)) {
+            for (auto* sent : completion.AdditionalSends())
+                Resource::m_overExPool.push(static_cast<OverlapEx*>(sent));
+
             auto* over = static_cast<OverlapEx*>(completion.m_context);
             const auto operation = over->m_operation;
             if (m_stopping.load() || NetworkRuntime::Get().IsStopping()) {

@@ -7,10 +7,23 @@
 // 객체 값은 공유하지 않는다. 프레임마다 완료 fence 이후 256-byte draw 영역을 재사용한다.
 class ObjectConstantArena
 {
+    struct Page;
 public:
     static constexpr UINT FrameCount = 2, PageBytes = 65536, Stride = 256;
     struct Location { ID3D12Resource* resource; UINT64 offset; D3D12_GPU_VIRTUAL_ADDRESS address; };
     struct Statistics { size_t slots, pages, bytes, peakDraws; };
+    class StaticPages
+    {
+    public:
+        explicit StaticPages(ID3D12Device* device);
+        ~StaticPages();
+        D3D12_GPU_VIRTUAL_ADDRESS Store(const void* data, size_t size);
+    private:
+        Microsoft::WRL::ComPtr<ID3D12Device> m_device;
+        std::vector<std::unique_ptr<Page>> m_pages;
+        size_t m_slots = 0;
+    };
+
     explicit ObjectConstantArena(ID3D12Device* device);
     ~ObjectConstantArena();
     ObjectConstantArena(const ObjectConstantArena&) = delete;
@@ -34,7 +47,6 @@ public:
         std::shared_ptr<ObjectConstantArena> previous;
     };
 private:
-    struct Page;
     struct Frame { std::vector<std::unique_ptr<Page>> pages; size_t draws = 0; UINT64 fence = 0; };
     void EnsureCapacity(size_t draws);
     void Wait(UINT64 value);
