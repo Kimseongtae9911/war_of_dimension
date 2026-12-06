@@ -28,7 +28,6 @@
 | NavMesh·HeightMesh 공간 검색·판정 호환성과 전후 성능 | [HTML 개선 보고서](development/TERRAIN_SPATIAL_INDEX.html), [실측·검증 근거](development/TERRAIN_SPATIAL_INDEX.md), [공간 검색 흐름도](diagrams/terrain-spatial-index/README.md) |
 | 지형 정적 계산 캐시·Unity 메시 품질 진단 | [HTML 보고서](development/TERRAIN_CACHE.html), [실측·품질 근거](development/TERRAIN_CACHE.md), [캐시 흐름도](diagrams/terrain-cache/README.md) |
 | 에이전트와 코드 탐색 | [에이전트 환경](development/AGENTS.md) |
-| 프로젝트별 Serena 서버 재사용 | [HTTP 실행·복구](development/AGENTS.md#프로젝트별-codex-serena-http-서버), [연결 구조도](diagrams/serena-http/README.md) |
 | VS2026 이전 | [마이그레이션 기록](development/VS2026.md) |
 | 현재 구성·연결 | [아키텍처](architecture/OVERVIEW.md) |
 | 서버 공통 기반 구현·종료·회귀 검사 | [ServerCore 구현](architecture/SERVER_CORE.md), [구현 구조도](diagrams/server-core/README.md), [소스·검증 근거](architecture/evidence/server-core-implementation-20261007.json) |

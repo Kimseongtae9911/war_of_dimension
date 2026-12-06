@@ -42,7 +42,7 @@ Codex, Claude Code, Gemini, Antigravity 및 다른 LLM 에이전트의 공통 �
 ## 작업 절차와 검증
 
 - 복잡한 작업은 계획을 기록하고 단계별로 진행한다. 사용자에게 이미 승인된 범위의 통상적인 설정·수정은 계속 진행한다.
-- 코드 탐색은 `rg`와 Serena를 사용한다. C++ symbol/reference 조회 전 `compile_commands.json`과 Serena 상태를 확인한다.
+- 코드 탐색은 `rg`로 시작한다. C++ 도구에 컴파일 설정이 필요하면 `scripts/New-CompilationDatabase.ps1`로 `compile_commands.json`을 생성한다.
 - 구조·흐름 변경 시 프로젝트 [Archify 스킬](.agents/skills/archify/SKILL.md)을 사용하고 근거 문서와 JSON/HTML을 함께 관리한다.
 - `scripts/Build.ps1`, `scripts/Test-Local.ps1`, `scripts/Test-AgentEnvironment.ps1`, `scripts/Test-MeshSharing.ps1` 중 영향에 맞는 검증을 실행한다. 기본 빌드는 `NewWod.slnx`, 서버만 빌드할 때는 `NewWod.Servers.slnf`를 사용한다. 구현 검증에 필요한 경우 실패 경로 테스트를 추가한다.
 - 완료 보고에는 변경 결과, 실제 검증, 기존 경고와 미검증 범위를 구분한다. 빌드 성공만으로 게임 플레이 전체 검증을 주장하지 않는다.

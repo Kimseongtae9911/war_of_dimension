@@ -5,9 +5,6 @@
 /.idea/
 /Server/blockchainTest/private_key.pem
 /.runtime/
-/.serena/cache/
-/.serena/memories/
-/.serena/*.json
 /.cache/
 /compile_commands.json
 /docs/diagrams/**/*.visual-check*
