@@ -1,5 +1,30 @@
 # 서버 간 연결 공통화 설계
 
+## 게임 서버 크래시 후 경기 재접속 제안
+
+[구현 전 설계안](../../development/GAME_CRASH_RECOVERY_DESIGN.html) · [복원과 재입장 순서도](game-crash.sequence.html) · [JSON 원본](game-crash.sequence.json)
+
+원래 로비가 살아 있는 경우의 복구 기준
+
+- **인계** · 로비는 인계 기록을 지우기 전 `Roster.id`와 계정별 자리를 등록한다. 클라이언트는 게임 접속 전에 원래 로비 주소와 경기 ID를 보관한다. [로비 인계](../../../Server/Lobby_Server/CMatchMgr.cpp) · [소켓 전환](../../../Client/WarOfDimension/NetworkManager.cpp)
+- **사본** · 완료된 틱에서 불변 사본을 만들고 잠금을 푼 뒤 조각 단위로 보낸다. 로비는 길이·버전·순번·해시가 유효한 완전본만 채택한다. [전투 상태](../../../Server/Game_Server/CGameMgr.h) · [예약 이벤트](../../../Server/Game_Server/CNetworkMgr.cpp)
+- **전송 예산** · 피어 프레임 상한은 16KiB, 업무 송신 한도는 256프레임·256KiB다. 플레이어 패킷은 1바이트 길이 필드에 맞춰 나눈다. [피어 프레임](../../../Shared/Protocol/Peer.h) · [플레이어 패킷](../../../Shared/Protocol/protocol.h)
+- **복제 비용** · 경기 수 N, 사본 크기 S, 주기 T에서 평균 본문 송신량은 N×S/T 바이트/초다. 확정본과 조립 중인 후보를 한 개씩 둘 때 본문 메모리 예산은 약 2×N×S다.
+- **소유권** · 인증된 감시자의 종료 통지를 인스턴스·boot ID와 대조해 세대를 한 번 올린다. 살아 있던 소유자와 연결만 회복되면 기존 경기를 유지한다.
+- **복원** · 호환 빌드의 빈 슬롯을 예약한다. 동일 경기·세대·사본의 복원 재요청에는 같은 슬롯과 ACK를 돌려준다. 게임이 한 대면 재시작 후 Ready를 기다린다.
+- **재입장** · 로비가 계정을 확인한 뒤 경기·세대·자리에 묶인 일회용 입장권을 발급한다. 복구 중 경기 시계는 멈추고 이전 세대 입력은 버린다.
+- **종료** · 현재 소유 세대의 결과를 로비가 인수한 뒤 승패를 공개한다. 동일한 경기 ID·보상 원문으로 지급을 재시도하며, 결과 인수와 지급 완료는 별도 ACK로 구분한다. [보상 생성](../../../Server/Game_Server/CObjectMgr.cpp) · [로비 정산](../../../Server/Lobby_Server/CNetworkMgr.cpp)
+
+[다중 로비 운영 대안](../../development/GAME_CRASH_RECOVERY_DESIGN.html#storage)
+
+- **공유할 정보** · 게임 서버가 경기 ID·소유 세대·틱으로 사본을 비동기 기록한다. 어느 로비에서든 참가 명단, 현재 게임 서버, 확정 사본, 결과 인수 여부를 조회해야 한다.
+- **재접속** · 공통 주소로 접속한 참가자를 인증한다. 기존 게임이 정상이면 같은 서버로 연결하고, 교체가 필요하면 이미 확정된 배정을 모든 로비가 재사용한다.
+- **경기당 한 번의 승계** · 종료 확인 후 현재 소유 세대를 조건부로 교체하고, 새 세대를 받은 게임만 실행한다. 소유권 기록의 최신성을 확인할 수 없으면 배정을 보류한다. Redis 사본 복제와 소유권 보장은 별도로 검증한다.
+
+Archify 2.16의 아래 재생성 명령에서 `recovery.sequence`를 `game-crash.sequence`로 대체한다. Showcase 9/9, 오류·경고 0, 네 화면 크기 자동 검사 통과. 1440×900 양쪽 테마를 시각 검토했다. 수정 0회. JSON SHA-256은 `fc66774bd7ebecdce925391e6945fbbed0f4a92d671a900d427b8ba96f38bd42`, HTML은 `8cc4549c319cf39124b2bb586e741dae8e5dfb617b327135663f5a7004dd7e84`이다.
+
+## 서버 연결과 배정
+
 [HTML 설계 보고서](../../development/SERVER_PEER_DESIGN.html) · [실행 구조도](runtime-structure.svg) · [2×2 배치도](deployment-2x2.svg) · [연결 및 재접속 순서도](recovery.sequence.html)
 
 [서버 간 연결 공통화 구현 보고서](../../development/SERVER_PEER_COMMON.html) · [현재 재연결 순서도](common-runtime.sequence.html) · [JSON 원본](common-runtime.sequence.json)

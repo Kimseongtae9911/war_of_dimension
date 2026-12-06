@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {"title": "게임 서버 크래시 이후 같은 경기로 복귀", "viewBox": [1240, 680], "column_fit": "spread", "quality_profile": "showcase"},
+  "participants": [
+    {"id":"player","type":"frontend","label":"플레이어"},
+    {"id":"home","type":"backend","label":"원래 로비"},
+    {"id":"old","type":"backend","label":"기존 게임 서버"},
+    {"id":"target","type":"backend","label":"복구 게임 서버"}
+  ],
+  "messages": [
+    {"from":"old","to":"home","y":165,"label":"틱 경계의 경기 상태 복제","variant":"emphasis"},
+    {"from":"home","to":"old","y":207,"label":"완전한 사본 인수 확인","variant":"return"},
+    {"from":"player","to":"home","y":259,"label":"연결 상실 후 인증·경기 조회","variant":"default"},
+    {"from":"home","to":"target","y":309,"label":"기존 프로세스 종료 확인 후 새 세대로 복원","variant":"emphasis"},
+    {"from":"target","to":"home","y":360,"label":"상태 복원 완료 · 입장 가능","variant":"return"},
+    {"from":"home","to":"player","y":408,"label":"새 주소와 개인별 입장권","variant":"return"},
+    {"from":"player","to":"target","y":458,"label":"재입장 · 전체 상태 수신 · 적용 확인","variant":"emphasis"},
+    {"from":"target","to":"player","y":510,"label":"참가자 동기화 완료 후 전투 재개","variant":"return"}
+  ],
+  "cards": [
+    {"dot":"amber","title":"소유권","items":["연결 단절만으로는 두 번째 게임 서버를 시작하지 않는다."]},
+    {"dot":"emerald","title":"시간","items":["복사 도중 크래시가 나면 직전 확정 틱으로 복원한다."]}
+  ]
+}

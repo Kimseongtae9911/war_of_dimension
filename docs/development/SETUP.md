@@ -29,6 +29,20 @@ UI 압축 검사는 `./scripts/Capture-UiTextures.ps1 -Configuration Release -Ro
 - 기본 실행은 매칭(8913), 로비(8910), 게임(8911)을 시작한다. 로비와 게임은 별도 내부 포트(8912)로 정산한다. 로컬 시작 스크립트가 현재 사용자 인증서 저장소에 역할별 개발 인증서를 만들어 재사용한다.
 - 단독 영웅·보스 입장 및 분리 전 v2 경로는 `./scripts/Start-Local.ps1 -ServersOnly -SoloTest`로 격리 실행한다. 실제 다중 로비 검증은 `python scripts/Test-CrossLobbyMatch.py --output artifacts/logs/cross-lobby-match.json`을 사용한다. `--openssl`에 실행 경로를 주면 독립 인증서 네 개로 상호 TLS도 검증한다.
 
+### Redis 매칭 원장 개발 프로필
+
+- Docker에 `redis:7.4-alpine` 이미지가 있으면 아래 회귀 시험이 자체 컨테이너와 동적 포트로 로비 2대·매칭 1대·게임 1대를 실행한다.
+- 직접 기동할 때는 전용 Redis 7.4를 루프백에 연결한다. AOF를 켜고 `appendfsync always`와 `noeviction`을 설정한다.
+- 새 원장에 한 번만 `SET wod:{dev}:schema 1:initial NX`를 적용한다. 매칭 풀 하나에 매칭 서버 하나를 사용한다. 기존 원장을 잃었거나 복사본에서 돌려놓은 경우 활성 경기를 대조한 뒤 배정을 재개한다.
+- `WOD_REDIS_PORT`를 호스트 포트로 설정하고 `WOD_REDIS_POOL=dev`와 `WOD_REDIS_EPOCH=initial`을 지정해 기본 로컬 시작 스크립트를 실행한다. Redis 프로필은 DB 없는 LOCAL_TEST에서 동작한다.
+
+```powershell
+./scripts/Build.ps1 -Module Servers -Configuration Release
+python scripts/Test-RedisMatch.py --output artifacts/logs/redis-match.json
+```
+
+[Redis 경기 세션 연결과 검증](REDIS_GAME_SESSION_DESIGN.html)
+
 기본 빌드는 `NewWod.slnx`를 사용한다. 실행 프로젝트 4개와 ServerCore 정적 라이브러리·테스트를 포함한다. `Build.ps1 -Module Servers`는 서버·Core·테스트가 들어 있는 `NewWod.Servers.slnf`를 빌드한다. `-Module Client`, `-Module MatchServer`, `-Module LobbyServer`, `-Module GameServer`는 해당 프로젝트와 의존성을 빌드한다. `-Configuration Release`와 `-Rebuild`도 지원한다. 빌드 결과는 `artifacts/bin/<Configuration>/<Module>`에, 중간 결과는 `artifacts/obj`에, 빌드·서버 실행 로그는 `artifacts/logs`에 둔다. 클라이언트용 FMOD DLL은 실행 파일 옆으로 복사한다.
 
 로컬 실행 스크립트는 로비 서버 → 게임 서버 → 클라이언트 순으로 시작한다. 서버는 숨긴 백그라운드 프로세스, 클라이언트는 조작 가능한 게임 창으로 시작한다. 모델과 CSV의 상대 경로를 유지하기 위해 작업 디렉터리는 각 모듈 원본 폴더로 지정한다. 다른 프로세스가 8910·8911·8912 중 하나를 사용하면 시작을 중단한다.
