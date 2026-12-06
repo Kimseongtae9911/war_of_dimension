@@ -1,5 +1,6 @@
 #include <ServerCore/Net.h>
 #include "MatchQueue.h"
+#include "RedisMatchStore.h"
 #include <ServerCore/PeerManager.h>
 #include <algorithm>
 #include <iostream>
@@ -41,6 +42,12 @@ struct MatchAllocation
     std::array<bool, 4> m_delivered{};
     uint64_t m_next = 0;
     bool m_reconcile = false;
+    Id m_gameBoot{};
+    RedisStage m_stage = RedisStage::None;
+    bool m_storagePending = false;
+    bool m_gameCommitted = false;
+    bool m_restoreSnapshot = false;
+    bool m_close = false;
 };
 
 // PeerManager invokes message, state and pulse on the same network thread.
@@ -51,6 +58,9 @@ class MatchService
         [this](const auto& _peer, auto _type, auto _body) { return Message(_peer, _type, _body); },
         [this](const auto& _peer, const auto& _status) { State(_peer, _status); }, [this] { Pulse(); })
     {
+        if (m_store && _config.m_legacyMatch)
+            throw std::invalid_argument("Redis requires the independent matchmaking profile");
+
         for (const auto& [key, pins] : _config.m_allowed)
         {
             if (key.m_role == Role::Game)
@@ -60,7 +70,8 @@ class MatchService
 
     void Run()
     {
-        m_peers.Publish(ServiceState::Ready);
+        if (!m_store)
+            m_peers.Publish(ServiceState::Ready);
         m_peers.Run();
     }
 
@@ -75,6 +86,157 @@ class MatchService
     std::map<Id, MatchAllocation> m_matches;
     bool m_seenGameSnapshot = false;
     uint64_t m_nextCleanup = 0;
+    std::unique_ptr<RedisMatchStore> m_store = RedisMatchStore::FromEnvironment();
+    bool m_storeLoaded = false;
+    bool m_loadingStore = false;
+    bool m_storeInvalid = false;
+
+    bool StorageReady() const
+    {
+        return !m_store || (m_storeLoaded && !m_storeInvalid && m_store->Ready());
+    }
+
+    bool LoadMatch(const RedisMatchRecord& _record)
+    {
+        const auto& packet = _record.m_roster;
+        std::set<Id> requests;
+        std::set<std::string> accounts;
+        if (m_matches.contains(packet.roster.id))
+            return false;
+
+        for (size_t i = 0; i < 4; ++i)
+        {
+            const auto& request = packet.origins[i].request;
+            const auto key = Account(packet.roster.players[i].name);
+            if (!requests.insert(request).second || m_entries.contains(request) || !accounts.insert(key).second || m_queue.Owner(key))
+                return false;
+        }
+
+        auto& alloc = m_matches[packet.roster.id];
+        alloc.m_packet = packet;
+        alloc.m_game = _record.m_game;
+        alloc.m_gameBoot = _record.m_gameBoot;
+        alloc.m_slot = _record.m_slot;
+        alloc.m_stage = _record.m_stage;
+        alloc.m_decided = _record.m_stage >= RedisStage::Committing;
+        alloc.m_cancel = !alloc.m_decided;
+        alloc.m_restoreSnapshot = true;
+        for (size_t i = 0; i < 4; ++i)
+        {
+            const auto& origin = packet.origins[i];
+            auto& entry = m_entries[origin.request];
+            entry.m_origin = origin;
+            entry.m_match = packet.roster.id;
+            entry.m_request.request = origin.request;
+            std::memcpy(entry.m_request.name, packet.roster.players[i].name, NAME_SIZE);
+            m_queue.Claim(entry);
+        }
+
+        return true;
+    }
+
+    void InvalidStore()
+    {
+        if (!m_storeInvalid)
+            std::cerr << "Redis match ledger requires reconciliation\n";
+
+        m_storeInvalid = true;
+        m_store->Stop();
+        m_peers.Publish(ServiceState::NotReady);
+    }
+
+    void Submit(RedisOperation _operation, MatchAllocation& _alloc)
+    {
+        _alloc.m_storagePending = m_store->Submit(_operation, {_alloc.m_packet, _alloc.m_gameBoot, _alloc.m_game, _alloc.m_slot, _alloc.m_stage});
+    }
+
+    void PollStore()
+    {
+        for (const auto& result : m_store->TakeResults())
+        {
+            if (result.m_operation == RedisOperation::Load)
+            {
+                m_loadingStore = false;
+                if (result.m_status == RedisStatus::Applied)
+                {
+                    if (!std::ranges::all_of(result.m_active, [this](const auto& _record) { return LoadMatch(_record); }))
+                    {
+                        InvalidStore();
+                        continue;
+                    }
+
+                    m_storeLoaded = true;
+                    m_peers.Publish(ServiceState::Ready);
+                    std::cerr << "Redis match ledger loaded active=" << result.m_active.size() << '\n';
+                }
+                else if (result.m_status == RedisStatus::Invalid)
+                {
+                    InvalidStore();
+                }
+
+                continue;
+            }
+
+            const auto it = m_matches.find(result.m_id);
+            if (it == m_matches.end())
+                continue;
+
+            auto& alloc = it->second;
+            alloc.m_storagePending = false;
+            alloc.m_next = 0;
+            if (result.m_status == RedisStatus::Unavailable)
+                continue;
+
+            if (result.m_status == RedisStatus::Invalid)
+            {
+                InvalidStore();
+                continue;
+            }
+
+            if (result.m_status != RedisStatus::Applied)
+            {
+                if (result.m_operation == RedisOperation::Create)
+                {
+                    const auto game = m_links.find({Role::Game, alloc.m_game});
+                    if (game != m_links.end())
+                        game->second.m_retry = GetTickCount64() + 400;
+
+                    Release(result.m_id);
+                }
+                else
+                {
+                    InvalidStore();
+                }
+
+                continue;
+            }
+
+            switch (result.m_operation)
+            {
+            case RedisOperation::Create: alloc.m_stage = RedisStage::Preparing; break;
+            case RedisOperation::Commit: alloc.m_stage = RedisStage::Committing; break;
+            case RedisOperation::Admit:
+                alloc.m_stage = RedisStage::Admittable;
+                if (!alloc.m_close)
+                    Confirm(alloc, alloc.m_slot);
+                break;
+            case RedisOperation::Close:
+            {
+                const auto game = m_links.find({Role::Game, alloc.m_game});
+                if (game != m_links.end() && game->second.m_peer.m_boot == alloc.m_gameBoot)
+                    m_peers.Send(game->second.m_peer, Encode(ClosedAck{result.m_id}));
+
+                Release(result.m_id);
+                std::cerr << "Match closed id=" << PeerIdText(result.m_id) << '\n';
+                break;
+            }
+            default: break;
+            }
+        }
+
+        if (!m_storeLoaded && !m_loadingStore && !m_storeInvalid)
+            m_loadingStore = m_store->Submit(RedisOperation::Load);
+    }
 
     void State(const PeerConnection& _peer, const std::optional<Status>& _status)
     {
@@ -137,7 +299,7 @@ class MatchService
             return false;
 
         // The lobby retains the request until ACK. Replay after active account claims are known.
-        if (!m_initialGames.empty() || !m_seenGameSnapshot)
+        if (m_storeInvalid || !m_initialGames.empty() || !m_seenGameSnapshot)
             return true;
 
         const auto& peer = _link.m_peer;
@@ -225,7 +387,7 @@ class MatchService
 
     void Allocate()
     {
-        if (!m_initialGames.empty() || !m_queue.HasCandidates() ||
+        if (!StorageReady() || !m_initialGames.empty() || !m_queue.HasCandidates() ||
             std::ranges::any_of(m_links, [](const auto& _link) { return _link.first.m_role == Role::Lobby && _link.second.m_status.state == ServiceState::Ready && !_link.second.m_synced; }))
             return;
 
@@ -234,7 +396,7 @@ class MatchService
             if (key.m_role != Role::Game || !game.m_synced || game.m_status.state != ServiceState::Ready || !game.m_status.freeSlots || game.m_retry > GetTickCount64())
                 continue;
 
-            if (std::ranges::any_of(m_matches, [&](const auto& _pair) { return _pair.second.m_game == key.m_instance && !_pair.second.m_confirmed; }))
+            if (std::ranges::any_of(m_matches, [&](const auto& _pair) { return _pair.second.m_game == key.m_instance && (!m_store || _pair.second.m_gameBoot == game.m_peer.m_boot) && !_pair.second.m_confirmed; }))
                 continue;
 
             const auto members = m_queue.Select([this](const Entry& _entry) { return Eligible(_entry); });
@@ -247,6 +409,7 @@ class MatchService
 
             auto& alloc = m_matches[id];
             alloc.m_game = key.m_instance;
+            alloc.m_gameBoot = game.m_peer.m_boot;
             auto& roster = alloc.m_packet.roster;
             const auto utc = PeerUtcMilliseconds();
             roster = {id, utc + 8000, utc + 30000, 15, {}};
@@ -346,6 +509,21 @@ class MatchService
         if (const auto closed = Read<MatchClosed>(_type, _body))
         {
             const auto it = m_matches.find(closed->match);
+            if (m_store)
+            {
+                if (it == m_matches.end())
+                    return !StorageReady() || m_peers.Send(_peer, Encode(ClosedAck{closed->match}));
+
+                auto& alloc = it->second;
+                if (alloc.m_game == _peer.m_instance && alloc.m_gameBoot == _peer.m_boot)
+                {
+                    alloc.m_close = true;
+                    alloc.m_next = 0;
+                }
+
+                return true;
+            }
+
             if (it != m_matches.end() && it->second.m_game == _peer.m_instance)
             {
                 Release(closed->match);
@@ -359,13 +537,36 @@ class MatchService
         {
             const auto it = m_matches.find(committed->match);
             if (it != m_matches.end() && it->second.m_game == _peer.m_instance && it->second.m_decided && !it->second.m_confirmed && it->second.m_slot == committed->slot)
-                Confirm(it->second, committed->slot);
+            {
+                auto& alloc = it->second;
+                if (!m_store)
+                {
+                    Confirm(alloc, committed->slot);
+                }
+                else if (alloc.m_gameBoot == _peer.m_boot && alloc.m_stage == RedisStage::Committing)
+                {
+                    alloc.m_gameCommitted = true;
+                    alloc.m_next = 0;
+                }
+            }
 
             return true;
         }
 
         if (Read<SnapshotEnd>(_type, _body))
         {
+            if (m_store)
+            {
+                for (auto& [id, alloc] : m_matches)
+                {
+                    if (alloc.m_game == _peer.m_instance && alloc.m_gameBoot == _peer.m_boot && alloc.m_restoreSnapshot)
+                    {
+                        alloc.m_close = true;
+                        alloc.m_restoreSnapshot = false;
+                    }
+                }
+            }
+
             m_seenGameSnapshot = true;
             link->second.m_synced = true;
             m_initialGames.erase(_peer.m_instance);
@@ -383,6 +584,9 @@ class MatchService
                 if (!ValidName(packet.roster.players[i].name) || !packet.origins[i].request)
                     return false;
             }
+
+            if (m_store)
+                return ReconcileStoredRoster(_peer, *snapshot);
 
             if (auto existing = m_matches.find(packet.roster.id); existing != m_matches.end())
             {
@@ -453,6 +657,9 @@ class MatchService
             return true;
 
         auto& alloc = it->second;
+        if (m_store && alloc.m_gameBoot != _peer.m_boot)
+            return true;
+
         if (ack->status == RosterStatus::Admitted && alloc.m_confirmed)
             alloc.m_reconcile = false;
 
@@ -465,7 +672,51 @@ class MatchService
         else if (ack->status == RosterStatus::Busy || ack->status == RosterStatus::Cancelled || ack->status == RosterStatus::Rejected)
         {
             link->second.m_retry = GetTickCount64() + 400;
-            Release(ack->id);
+            if (m_store)
+            {
+                alloc.m_close = true;
+                alloc.m_next = 0;
+            }
+            else
+            {
+                Release(ack->id);
+            }
+        }
+
+        return true;
+    }
+
+    bool ReconcileStoredRoster(const PeerConnection& _peer, const GameRoster& _snapshot)
+    {
+        const auto id = _snapshot.entry.roster.id;
+        const auto found = m_matches.find(id);
+        if (found == m_matches.end())
+        {
+            InvalidStore();
+            return true;
+        }
+
+        auto& alloc = found->second;
+        const auto stored = WithoutTickets(alloc.m_packet);
+        const auto received = WithoutTickets(_snapshot.entry);
+        if (alloc.m_game != _peer.m_instance || alloc.m_gameBoot != _peer.m_boot ||
+            std::memcmp(&stored, &received, sizeof(stored)) != 0 || _snapshot.slot == 0xffff ||
+            (alloc.m_decided && alloc.m_slot != _snapshot.slot) ||
+            (_snapshot.committed != 0 && alloc.m_stage < RedisStage::Committing && !alloc.m_storagePending) ||
+            (!_snapshot.committed && alloc.m_stage == RedisStage::Admittable))
+        {
+            InvalidStore();
+            return true;
+        }
+
+        alloc.m_packet = _snapshot.entry;
+        alloc.m_restoreSnapshot = false;
+        alloc.m_reconcile = false;
+        if (_snapshot.committed)
+        {
+            alloc.m_gameCommitted = true;
+            if (alloc.m_stage == RedisStage::Admittable && !alloc.m_confirmed && !alloc.m_close)
+                Confirm(alloc, _snapshot.slot);
         }
 
         return true;
@@ -473,6 +724,13 @@ class MatchService
 
     void Pulse()
     {
+        if (m_store)
+        {
+            PollStore();
+            if (!m_storeLoaded || m_storeInvalid)
+                return;
+        }
+
         const auto now = GetTickCount64();
         for (auto& [key, link] : m_links)
         {
@@ -486,8 +744,39 @@ class MatchService
         Allocate();
         for (auto& [id, alloc] : m_matches)
         {
+            if (m_store)
+            {
+                if (!StorageReady() || alloc.m_storagePending || alloc.m_restoreSnapshot)
+                    continue;
+
+                if (alloc.m_stage == RedisStage::None)
+                {
+                    // Even if cancelled, replay an unacknowledged create to resolve whether it reached Redis.
+                    Submit(RedisOperation::Create, alloc);
+                    continue;
+                }
+
+                if (alloc.m_close)
+                {
+                    Submit(RedisOperation::Close, alloc);
+                    continue;
+                }
+
+                if (alloc.m_decided && alloc.m_stage == RedisStage::Preparing)
+                {
+                    Submit(RedisOperation::Commit, alloc);
+                    continue;
+                }
+
+                if (alloc.m_gameCommitted && alloc.m_stage == RedisStage::Committing)
+                {
+                    Submit(RedisOperation::Admit, alloc);
+                    continue;
+                }
+            }
+
             const auto game = m_links.find({Role::Game, alloc.m_game});
-            if (game == m_links.end() || !game->second.m_synced || alloc.m_next > now)
+            if (game == m_links.end() || !game->second.m_synced || (m_store && game->second.m_peer.m_boot != alloc.m_gameBoot) || alloc.m_next > now)
                 continue;
 
             alloc.m_next = now + 400;

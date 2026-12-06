@@ -41,7 +41,9 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="MatchService.cpp" />
+    <ClCompile Include="RedisMatchStore.cpp" />
     <ClInclude Include="MatchQueue.h" />
+    <ClInclude Include="RedisMatchStore.h" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../ServerCore/ServerCore.vcxproj">
