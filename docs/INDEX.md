@@ -7,6 +7,7 @@
 | 공통 에이전트 규칙 | [AGENTS.md](../AGENTS.md) |
 | 테스트 편의성 개선·에이전트/메모리 최종 정리 | [최종 보고서](portfolio/FINAL_REFACTORING_REPORT.md), [수치·출처 근거](portfolio/evidence/final-report-20261006.json), [로딩 실측](portfolio/evidence/client-loading-20261007.json) |
 | 작업별 필수 지침 | [작업 지침 인덱스](guides/INDEX.md) |
+| 서버 코드 용어 찾기 | [서버 용어집](development/SERVER_GLOSSARY.html) · [경기 ID·슬롯·자리](development/SERVER_GLOSSARY.html#one) · [Redis 복구 범위](development/SERVER_GLOSSARY.html#restore) |
 | 게임 서버 크래시 후 같은 경기로 재접속 | [구현 전 설계안](development/GAME_CRASH_RECOVERY_DESIGN.html), [복원·재입장 순서도](diagrams/server-peer/game-crash.sequence.html) |
 | Redis 경기 세션 연결 | [구현·검증·코드 리뷰](development/REDIS_GAME_SESSION_DESIGN.html), [입장 전 기록 순서도](diagrams/redis-game-session/register.sequence.html) |
 | 독립 매칭 서버 분리 | [서버 구조·통신 순서·다중 로비 입장 검증](development/MATCH_SERVER_DESIGN.html) |
