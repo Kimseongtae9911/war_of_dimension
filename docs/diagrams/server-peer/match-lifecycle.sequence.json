@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "경기 종료와 슬롯 재사용",
+    "viewBox": [1120, 570],
+    "column_fit": "spread",
+    "quality_profile": "showcase"
+  },
+  "participants": [
+    {"id": "client", "type": "frontend", "label": "남은 참가자"},
+    {"id": "transport", "type": "backend", "label": "게임 소켓 / IOCP"},
+    {"id": "match", "type": "backend", "label": "경기 실행 소유자"},
+    {"id": "roster", "type": "backend", "label": "CObjectMgr"}
+  ],
+  "segments": [
+    {"from": 143, "to": 275, "label": "종료 결정과 로비 복귀"},
+    {"from": 286, "to": 509, "label": "기존 연결 정리와 슬롯 반환"}
+  ],
+  "messages": [
+    {"from": "transport", "to": "match", "y": 162, "label": "필수 참가자 이탈 · 경기 세대 첨부", "variant": "return"},
+    {"from": "match", "to": "roster", "y": 207, "label": "추가 입장 금지 · 종료 기한 기록", "variant": "emphasis"},
+    {"from": "match", "to": "client", "y": 251, "label": "SC_MATCH_END · 로비 복귀 주소", "variant": "emphasis"},
+    {"from": "client", "to": "transport", "y": 308, "label": "연결 종료 · 기한 초과 시 서버가 닫음", "variant": "return"},
+    {"from": "transport", "to": "match", "y": 358, "label": "마지막 Disconnect 완료와 기존 I/O 회수", "variant": "return"},
+    {"from": "match", "to": "roster", "y": 414, "label": "경기 초기화 · 참가자 ID와 슬롯 반환", "variant": "emphasis"},
+    {"from": "roster", "to": "match", "y": 469, "label": "같은 슬롯에 새 경기 세대 할당", "variant": "emphasis"}
+  ],
+  "cards": [
+    {"dot": "amber", "title": "3초 복귀 유예", "items": ["남은 참가자가 종료 패킷을 받고 로비로 이동할 시간을 확보한다."]},
+    {"dot": "emerald", "title": "경기 세대 검사", "items": ["이전 예약이 남긴 타이머와 입력 작업은 새 슬롯에 적용되지 않는다."]}
+  ]
+}

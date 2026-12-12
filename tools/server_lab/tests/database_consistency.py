@@ -48,6 +48,7 @@ def main():
     cases, peers, runs = [], [], []
     prefix = 'F' + uuid.uuid4().hex[:6]
     account, missing, legacy, malformed, contender = prefix + 'a', prefix + 'b', prefix + 'c', prefix + 'd', prefix + 'e'
+    others = [prefix + c for c in 'fgh']
     process = game = stdout = stderr = None
     index = 0
     exe = ROOT / f'artifacts/bin/{args.configuration}/LobbyServer/Lobby_Server.exe'
@@ -87,14 +88,13 @@ def main():
         stderr = (logs / f'run-{index}.err.log').open('wb')
         process = subprocess.Popen([str(exe)], cwd=ROOT / 'Server/Lobby_Server', env=env, stdout=stdout, stderr=stderr, creationflags=subprocess.CREATE_NO_WINDOW)
         print(f'DB recovery fixture run={index} pid={process.pid}', flush=True)
-        # 최초 TCP 연결을 게임 서버로 취급하는 기존 로컬 계약을 사용한다.
         def initialized():
             if process.poll() is not None:
                 raise AssertionError(f'lobby exited during startup: {process.returncode}')
 
             return 'Server Initialize Finish' in (logs / f'run-{index}.err.log').read_text(encoding='utf-8', errors='replace')
         wait_for(initialized, 15)
-        game = socket.create_connection(('127.0.0.1', 8910), timeout=5)
+        game = codec.RewardPeer(others)
 
     def stop(already_requested=False):
         nonlocal process, game
@@ -208,6 +208,8 @@ def main():
         migrated = subprocess.run(migrate_args, capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
         check('legacy credential migrated atomically', migrated.returncode == 0 and scalar('SELECT Version FROM dbo.WodLocalSchema') == 3 and scalar('SELECT LEN(Player_Password) FROM dbo.user_data WHERE Player_ID=?', legacy) == 118)
 
+        for name in others:
+            execute('EXEC dbo.SignUp ?,?', name, codec.password_hash())
         start()
         a, duplicate = peer(), peer()
         a.auth(account)
@@ -228,14 +230,19 @@ def main():
         a.until('SC_SHOP')
         amount = struct.unpack('<i', a.until('SC_TOKEN_NUM'))[0]
         check('purchase returns authoritative balance', amount == 2000 and scalar('SELECT Token FROM dbo.user_data WHERE Player_ID=?', account) == amount, response=amount)
-        # 실제 게임 링크 보상 수신→복구 기록→SQL 원장→온라인 잔액까지 검사한다.
+        # 게임 피어 → SQL 원장 → ACK 및 온라인 잔액 발행을 확인한다.
         before = scalar('SELECT Token FROM dbo.user_data WHERE Player_ID=?', account)
         reward_start = time.perf_counter()
-        game.sendall(codec.packet('GL_TRANSACTIONS', '10sh20s', account.encode(), 17, b'2026-10-29 00:00:00'))
+        identity = game.send(account, 17)
+        game.wait_ack()
         reward = struct.unpack('<i', a.until('SC_TOKEN_NUM'))[0]
         reward_ms = (time.perf_counter() - reward_start) * 1000
-        check('reward persisted and published', reward == before + 17 and scalar('SELECT COUNT(*) FROM dbo.reward_applied WHERE Player_ID=?', account) == 1, local_end_to_end_ms=reward_ms)
-        wait_for(lambda: not pending())
+        check('reward persisted and published', reward == before + 17 and scalar('SELECT COUNT(*) FROM dbo.PeerMatchRewardReceipt WHERE ResultId=?', identity.hex()) == 1, local_end_to_end_ms=reward_ms)
+        game.send(account, 17, identity)
+        game.wait_ack()
+        check('duplicate result acknowledged once per delivery without duplicate credit',
+              scalar('SELECT Token FROM dbo.user_data WHERE Player_ID=?', account) == before + 17 and
+              all(scalar('SELECT Token FROM dbo.user_data WHERE Player_ID=?', name) == 2001 for name in others))
         a.close()
         time.sleep(.05)
         reconnected = peer()
@@ -270,15 +277,26 @@ def main():
         again.close()
         time.sleep(.05)
 
-        # 계정이 없어서 실패한 보상을 유실하지 않는다.
-        game.sendall(codec.packet('GL_TRANSACTIONS', '10sh20s', missing.encode(), 23, b'2026-10-29 00:00:01'))
+        # 계정 누락 시 전체 정산을 롤백하고 게임 서버에 ACK하지 않는다.
+        failed = game.send(missing, 23)
+        game.assert_pending()
+        check('failed result not acknowledged or recorded',
+              scalar('SELECT COUNT(*) FROM dbo.PeerMatchRewardReceipt WHERE ResultId=?', failed.hex()) == 0)
+        stop()
+        check('default inbox limit and overflow counter observed', runs[-1]['dispatcher'] is not None and runs[-1]['dispatcher']['inbox_limit_jobs'] == 256 and runs[-1]['dispatcher']['inbox_limit_bytes'] == 65536 and runs[-1]['dispatcher']['inbox_rejected'] >= 1)
+
+        # 구버전 로비가 남긴 보상 기록도 새 피어 프로토콜과 무관하게 복구해야 한다.
+        operation = uuid.uuid4().hex
+        body = f'WOD_REWARD_V1\n{operation}\n{missing.encode().hex()}\n23\n'.encode()
+        record = next(journal_root.glob('*/owner.lock')).with_name(operation + '.pending')
+        record.write_bytes(body + hashlib.sha256(body).hexdigest().encode() + b'\n')
+        start()
         record = wait_for(lambda: pending()[0] if pending() else None)
         wait_for(lambda: 'Reward pending:' in (logs / f'run-{index}.err.log').read_text(encoding='utf-8', errors='replace'))
         data = record.read_bytes()
         operation = data.splitlines()[1].decode()
         check('failed reward retained for recovery', scalar('SELECT COUNT(*) FROM dbo.reward_applied WHERE Operation_ID=?', operation) == 0)
         stop()
-        check('default inbox limit and overflow counter observed', runs[-1]['dispatcher'] is not None and runs[-1]['dispatcher']['inbox_limit_jobs'] == 256 and runs[-1]['dispatcher']['inbox_limit_bytes'] == 65536 and runs[-1]['dispatcher']['inbox_rejected'] >= 1)
         execute('EXEC dbo.SignUp ?,?', missing, codec.password_hash())
         start()
         wait_for(lambda: scalar('SELECT COUNT(*) FROM dbo.reward_applied WHERE Operation_ID=?', operation) == 1)
@@ -337,6 +355,9 @@ if (Test-Path -LiteralPath $StatePath) { throw 'existing state' }
             records = recorded if isinstance(recorded, list) else [recorded]
             if all(Path(item['Executable']) == exe for item in records):
                 subprocess.run(['pwsh', '-NoProfile', '-File', str(ROOT / 'scripts/Stop-Local.ps1')], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+        execute('DELETE dbo.PeerMatchRewardReceipt WHERE Name0 IN (?,?)', account, missing)
+        for name in others:
+            execute('DELETE dbo.user_data WHERE Player_ID=?', name)
         for table in ['reward_applied', 'auction_data', 'customize_data', 'user_data']:
             execute(f'DELETE dbo.{table} WHERE Player_ID IN (?,?,?,?,?)', account, missing, legacy, malformed, contender)
         db.close()

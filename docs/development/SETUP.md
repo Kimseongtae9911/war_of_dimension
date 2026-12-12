@@ -26,9 +26,28 @@ UI 압축 검사는 `./scripts/Capture-UiTextures.ps1 -Configuration Release -Ro
 ./scripts/Stop-Local.ps1
 ```
 
-기본 빌드는 `NewWod.slnx`를 사용한다. 실행 프로젝트 3개와 ServerCore 정적 라이브러리·테스트를 포함한다. `Build.ps1 -Module Servers`는 서버·Core·테스트가 들어 있는 `NewWod.Servers.slnf`를 빌드한다. `-Module Client`, `-Module LobbyServer`, `-Module GameServer`는 해당 프로젝트와 의존성을 빌드한다. `-Configuration Release`와 `-Rebuild`도 지원한다. 빌드 결과는 `artifacts/bin/<Configuration>/<Module>`에, 중간 결과는 `artifacts/obj`에, 빌드·서버 실행 로그는 `artifacts/logs`에 둔다. 클라이언트용 FMOD DLL은 실행 파일 옆으로 복사한다.
+- 기본 실행은 매칭(8913), 로비(8910), 게임(8911)을 시작한다. 로비와 게임은 별도 내부 포트(8912)로 정산한다. 로컬 시작 스크립트가 현재 사용자 인증서 저장소에 역할별 개발 인증서를 만들어 재사용한다.
+- 단독 영웅·보스 입장 및 분리 전 v2 경로는 `./scripts/Start-Local.ps1 -ServersOnly -SoloTest`로 격리 실행한다. 실제 다중 로비 검증은 `python scripts/Test-CrossLobbyMatch.py --output artifacts/logs/cross-lobby-match.json`을 사용한다. `--openssl`에 실행 경로를 주면 독립 인증서 네 개로 상호 TLS도 검증한다.
 
-실행 순서는 로비 서버 → 게임 서버 → 클라이언트다. 서버는 숨긴 백그라운드 프로세스, 클라이언트는 조작 가능한 게임 창으로 시작한다. 모델과 CSV의 상대 경로를 유지하기 위해 작업 디렉터리는 각 모듈 원본 폴더로 지정한다. 다른 프로세스가 8910/8911 포트를 사용하면 시작을 중단한다.
+### Redis 매칭 원장 개발 프로필
+
+- Docker에 `redis:7.4-alpine` 이미지가 있으면 아래 회귀 시험이 자체 컨테이너와 동적 포트로 로비 2대·매칭 1대·게임 1대를 실행한다.
+- 직접 기동할 때는 전용 Redis 7.4를 루프백에 연결한다. AOF를 켜고 `appendfsync always`와 `noeviction`을 설정한다.
+- 새 원장에 한 번만 `SET wod:{dev}:schema 1:initial NX`를 적용한다. 매칭 풀 하나에 매칭 서버 하나를 사용한다. 기존 원장을 잃었거나 복사본에서 돌려놓은 경우 활성 경기를 대조한 뒤 배정을 재개한다.
+- `WOD_REDIS_PORT`를 호스트 포트로 설정하고 `WOD_REDIS_POOL=dev`와 `WOD_REDIS_EPOCH=initial`을 지정해 기본 로컬 시작 스크립트를 실행한다. Redis 프로필은 DB 없는 LOCAL_TEST에서 동작한다.
+
+```powershell
+./scripts/Build.ps1 -Module Servers -Configuration Release
+python scripts/Test-RedisMatch.py --output artifacts/logs/redis-match.json
+```
+
+[Redis 경기 세션 연결과 검증](REDIS_GAME_SESSION_DESIGN.html)
+
+기본 빌드는 `NewWod.slnx`를 사용한다. 실행 프로젝트 4개와 ServerCore 정적 라이브러리·테스트를 포함한다. `Build.ps1 -Module Servers`는 서버·Core·테스트가 들어 있는 `NewWod.Servers.slnf`를 빌드한다. `-Module Client`, `-Module MatchServer`, `-Module LobbyServer`, `-Module GameServer`는 해당 프로젝트와 의존성을 빌드한다. `-Configuration Release`와 `-Rebuild`도 지원한다. 빌드 결과는 `artifacts/bin/<Configuration>/<Module>`에, 중간 결과는 `artifacts/obj`에, 빌드·서버 실행 로그는 `artifacts/logs`에 둔다. 클라이언트용 FMOD DLL은 실행 파일 옆으로 복사한다.
+
+로컬 실행 스크립트는 로비 서버 → 게임 서버 → 클라이언트 순으로 시작한다. 서버는 숨긴 백그라운드 프로세스, 클라이언트는 조작 가능한 게임 창으로 시작한다. 모델과 CSV의 상대 경로를 유지하기 위해 작업 디렉터리는 각 모듈 원본 폴더로 지정한다. 다른 프로세스가 8910·8911·8912 중 하나를 사용하면 시작을 중단한다.
+
+게임 서버를 단독으로 시작하면 로비 내부 포트에 연결을 재시도한다. 직접 여러 인스턴스를 실행할 때는 로비의 `WOD_LOBBY_PORT`와 `WOD_PEER_PORT`, 게임의 `WOD_GAME_PORT`에 각기 다른 포트를 지정한다. 게임의 `WOD_LOBBY_PEERS`에는 로비의 내부 포트들을 쉼표로 구분해 지정한다. 기본 클라이언트 포트는 로비 8910, 게임 8911이며, 내부 연결은 `127.0.0.1:8912`를 사용한다. `WOD_PEER_STATE`는 로컬 무DB 검증 영수증과 이전 게임 보상 파일이 있는 위치를 지정한다. 게임의 신규 보상 대기는 메모리에 둔다. [서버 간 ACK 구현 결과](SERVER_PEER_ACK.html)
 
 같은 PC에서 실행할 때는 `./scripts/Start-Local.ps1 -Configuration Debug -LoopbackOnly`로 두 서버의 listener를 `127.0.0.1`에 바인딩할 수 있다. Server Lab이 직접 시작하는 서버에는 이 옵션을 적용한다. 다른 PC에서 접속할 때에는 일반 실행 명령을 사용한다.
 
@@ -49,7 +68,7 @@ ServerCore 검사는 다음 순서로 실행한다. Python 3.12 이상의 실행
 ./scripts/Test-ServerCoreIntegration.ps1 -Configuration Debug -Python <python.exe>
 ```
 
-Release도 같은 순서로 검사한다. 통합 검사는 8910/8911 포트를 사용하므로 동시에 실행하지 않는다. 네트워크 참가자 4개의 매칭·로딩 전환을 검사하며 게임 창 4개를 렌더링하는 검사는 아니다. Core·테스트는 실행 프로필의 서버가 아니다.
+Release도 같은 순서로 검사한다. 통합 검사는 8910·8911·8912 포트를 사용하므로 동시에 실행하지 않는다. 네트워크 참가자 4개의 매칭·로딩 전환을 검사한다. Core·테스트는 서버 실행 프로필에서 제외한다.
 
 ## 선택적 로컬 DB
 
@@ -63,9 +82,13 @@ DB 없는 `LOCAL_TEST`가 기본이다. SQL Server Express LocalDB와 Microsoft 
 
 준비 명령은 기본 `NewWodLocal`만 사용하며 검사에서는 명시적인 `NewWodTest*` DB를 사용한다. 기존 서버를 종료한 뒤 준비한다. 기존 v1/v2 DB는 DDL·ASCII 평문 비밀번호의 PBKDF2 변환·버전 갱신을 한 트랜잭션으로 이전한다. 잘못된 자격 증명 형식이나 비ASCII 평문은 rollback하고 별도 이전을 요구한다. 데이터 행을 삭제하지 않는다. 연결 파일은 Git 제외 `.runtime/database.connection.txt`에 둔다. `-CheckOnly`는 연결·프로시저 수·버전·자격 증명 형식을 검사한다. 설치 도구는 자동 다운로드하지 않으며 LocalDB의 Windows 사용자 연결은 `Encrypt=No`를 사용한다. 외부 서버의 보안 옵션은 별도 설정한다.
 
-실행 서버는 `WOD_DB_MODE=disabled|odbc`, `WOD_DB_CONNECTION` 또는 `WOD_DB_CONFIG`를 지원한다. `odbc`일 때 연결 문자열 환경변수가 파일보다 우선한다. `Start-Local.ps1`은 기본 실행에서 `disabled`, `-Database`에서 `odbc`를 자식 로비 프로세스에 지정한 뒤 부모 환경을 복원한다. Visual Studio에서 DB 모드를 사용하려면 로비 디버거 환경에 `WOD_DB_MODE=odbc`와 연결 설정을 지정한다. 잘못된 설정·연결·필수 프로시저 누락 시 listener를 열기 전에 실패한다. 블록체인은 DB 모드와 별개이며 활성화하지 않는다.
+실행 서버는 `WOD_DB_MODE=disabled|odbc`, `WOD_DB_CONNECTION` 또는 `WOD_DB_CONFIG`를 지원한다. `odbc`일 때 연결 문자열 환경변수가 파일보다 우선한다. `Start-Local.ps1`은 기본 실행에서 `disabled`, `-Database`에서 `odbc`를 자식 로비·게임 프로세스에 지정한 뒤 부모 환경을 복원한다. Visual Studio에서도 로비와 게임의 `WOD_DB_MODE`를 일치시킨다. DB 연결 설정은 로비만 사용한다. 잘못된 설정·연결·필수 프로시저 누락 시 listener를 열기 전에 실패한다. 블록체인은 DB 모드와 별개이며 활성화하지 않는다.
 
-쓰기·조회는 전용 FIFO worker가 실행하고 같은 세션의 다음 요청은 DB 결과 적용까지 기다린다. 보상은 별도 기록 worker가 디스크에 확정한 뒤 SQL에 제출한다. 기본 기록 경로는 저장소 artifact 배치 기준 `.runtime/database-rewards/<DB identity hash>`이며 다른 실행 배치는 `WOD_DB_REWARD_DIRECTORY`로 보존할 절대 경로를 지정한다. pending/writing 파일은 복구 근거이므로 임의 삭제하지 않는다. 실패 SQL은 다음 실행에서 재생하고 손상 파일은 보존한 채 시작을 차단한다. 같은 DB 기록 디렉터리는 한 프로세스만 소유한다.
+쓰기·조회는 전용 FIFO worker가 실행하고 같은 세션의 다음 요청은 DB 결과 적용까지 기다린다. 경기 보상은 게임 서버가 ACK까지 같은 결과 ID로 재전송한다. 로비는 네 계정의 지급과 수령 기록을 한 트랜잭션에서 처리한다. 확정된 동일 결과의 재전송은 중복 지급 없이 ACK한다.
+
+기존 로컬 DB는 `scripts/Initialize-LocalDatabase.ps1`을 다시 실행해 [경기 보상 프로시저와 수령 기록](../../Server/Lobby_Server/sql/ApplyPeerMatchReward.sql)을 추가한다. 전용 DB를 사용하는 경우 해당 DB에 같은 스크립트를 적용한다.
+
+이전 로비의 단일 계정 보상 기록은 시작할 때 계속 복구한다. 기본 기록 경로는 저장소 artifact 배치 기준 `.runtime/database-rewards/<DB identity hash>`이며 다른 실행 배치는 `WOD_DB_REWARD_DIRECTORY`로 보존할 절대 경로를 지정한다. pending/writing 파일은 복구 근거이므로 임의 삭제하지 않는다. 실패 SQL은 다음 실행에서 재생하고 손상 파일은 보존한 채 시작을 차단한다. 같은 DB 기록 디렉터리는 한 프로세스만 소유한다.
 
 상세 계약·검사 의존성·재현 명령은 [초기 개선](DATABASE_IMPROVEMENT.md)과 [최신 정합성/복구 보고서](DATABASE_CONSISTENCY.md)를 따른다. `Test-DatabaseConsistency.ps1 -Configuration Debug|Release`는 격리 DB의 만료/구매 경합·인증 이전·보상 재시작·입력 상한·종료 timeout을 검사한다. 로컬 스키마는 운영 마이그레이션이 아니다.
 
@@ -197,3 +220,35 @@ finally { ./scripts/Stop-Local.ps1 }
 필수 `Server/Game_Server/Resource/HeightMesh.obj`는 원본에서 Git ignore로 빠져 있었다. 원본 `Resource.zip`의 비어 있지 않은 파일을 복원했다. 원본 로컬 폴더의 같은 이름 파일은 0바이트라서 사용하지 않았다. 리소스 폴더의 `.obj`는 데이터이므로 Git ignore 예외로 관리한다.
 
 모델·텍스처·음원을 소스 분석 대상과 혼동하여 제거하지 않는다. 외부 서버 주소나 DB 연동을 활성화할 때는 별도의 설정·보안·동작 검증이 필요하다.
+
+## 서버 간 피어 설정
+
+DB 미사용 `LOCAL_TEST`의 내부 연결은 `127.0.0.1`에서 시작한다. 로비의 내부 포트는 기본 8912이고 `WOD_PEER_PORT`로 바꿀 수 있다. 게임에 연결할 로비가 여러 개이면 `WOD_LOBBY_PEERS`에 내부 포트를 쉼표로 나열한다. `WOD_LOOPBACK_ONLY=1`은 플레이어가 접속하는 리스너도 루프백으로 제한한다.
+
+여러 호스트에서는 각 실행 계정의 Windows `CurrentUser\My` 저장소에 개인 키가 있는 인증서를 배치한다. 발신 인증서에는 Client Authentication, 수신 인증서에는 Server Authentication EKU가 필요하다. 환경 변수의 지문은 인증서 DER 전체의 SHA-256 64자리 16진수다. [Schannel 인증 방식](https://learn.microsoft.com/en-us/windows/win32/secauthn/performing-authentication-using-schannel)
+
+| 변수 | 로비 1번 예시 | 게임 1번 예시 |
+|---|---|---|
+| `WOD_PEER_INSTANCE` | `101` | `201` |
+| `WOD_PEER_PUBLIC_ADDRESS` | 플레이어가 접속하는 로비 IPv4 | 플레이어가 접속하는 게임 IPv4 |
+| `WOD_LOBBY_PORT` / `WOD_GAME_PORT` | `8910` | `8911` |
+| `WOD_PEER_CERT_SHA256` | 로비 자신의 지문 | 게임 자신의 지문 |
+| `WOD_PEER_ALLOWED` | `2:201@게임지문` | `1:101@로비지문` |
+| `WOD_PEER_LISTEN` | `10.0.10.11:8912` | 발신 전용이면 비운다 |
+| `WOD_PEER_TARGETS` | 수신 전용이면 비운다 | `1:101@10.0.10.11:8912` |
+
+허용 목록과 대상 목록은 쉼표로 구분한다. 역할 1은 로비, 2는 게임이며 새 서버는 별도 역할 값을 사용한다. 인스턴스 ID는 역할 안에서 고유하게 배정한다. 한 연결 쌍에서 발신 쪽을 하나로 지정한다. 인증서를 교체할 때 양쪽 허용 목록에 같은 역할·인스턴스의 현재 지문과 새 지문을 함께 둘 수 있다. 운영용 공통 설정을 사용하면 TLS 1.2에서 상대 인증서를 확인한 뒤 업무 프로토콜을 협상한다.
+
+TLS 구성 변수를 일부만 입력하면 초기화가 실패한다. DB 사용 또는 운영 빌드에서 동일 호스트 개발이 필요한 경우 `WOD_PEER_LOCAL=1`을 명시한다. 인계 기한 계산을 위해 각 호스트의 UTC 시계를 동기화한다. 새 피어 프로토콜 전환 시 서로 통신하는 로비와 게임을 함께 갱신한다.
+
+TLS 피어로 구성한 매치는 입장 토큰을 처리하는 클라이언트 빌드가 필요하다. 로비는 이동 정보 뒤에 일회용 토큰을 붙이고, 게임은 현재 예약의 토큰이 확인된 참가자만 입장시킨다. 타이틀 직접 입장과 구형 게임 로그인 패킷의 호환 경로는 루프백 개발 구성에서 사용한다.
+
+비루프백 인증 회귀는 Release 서버를 대상으로 `python scripts/Test-ServerPeerTls.py --host <이 PC의 IPv4> --openssl <openssl.exe 경로> --output artifacts/logs/server-peer-tls.json`으로 실행한다. Python 3.12 이상과 PowerShell 7을 사용하며 테스트가 발급한 인증서와 키는 실행 후 정리된다.
+
+경기 결과·복귀·보상 재전송 회귀는 별도 빌드로 실행한다. 이 빌드는 DB 미사용 로컬 테스트에서만 경기 중 실제 피해 판정을 발행한다.
+
+```powershell
+. ./scripts/Development.ps1
+& (Get-WodMSBuild) Server/Game_Server/Game_Server.vcxproj /p:Configuration=Release /p:Platform=x64 /p:WodMatchOutcomeFixture=true
+python scripts/Test-ServerPeer.py --configuration Release --outcome-game artifacts/match-outcome-fixture/Release/bin/Game_Server.exe --output artifacts/logs/server-peer-outcome.json
+```

@@ -32,6 +32,95 @@ def packet(name, fmt='', *values):
     return bytes((len(data) + 2, C[name])) + data
 
 
+class RewardPeer:
+    """로컬 게임 피어처럼 확인 응답을 받을 때까지 같은 경기 결과를 재전송한다."""
+
+    def __init__(self, others):
+        import runpy
+        self.wire = runpy.run_path(str(ROOT / 'scripts/Test-ServerPeer.py'))
+        self.others = others
+        self.stop = threading.Event()
+        self.sent = threading.Event()
+        self.ack = threading.Event()
+        self.worker = None
+        self.error = None
+
+    def send(self, account, delta, identity=None):
+        import asyncio
+        if self.worker:
+            self.wait_ack()
+        self.ack.clear()
+        self.sent.clear()
+        identity = identity or uuid.uuid4().bytes
+        players = [(account, delta)] + [(name, 1) for name in self.others]
+
+        async def run():
+            wire = self.wire
+            packet = wire['packet']
+            reader, writer = await asyncio.open_connection('127.0.0.1', 8912)
+            try:
+                kind, hello = await wire['peer_frame'](reader)
+                role, lobby, remote, mode, low, high = wire['HELLO'].unpack(hello)
+                assert kind == role == mode == 1 and low <= 3 <= high
+                boot = uuid.uuid4().bytes
+                port = writer.get_extra_info('sockname')[1]
+                writer.write(packet(1, wire['HELLO'].pack(2, port, boot, 1, 3, 3)) +
+                             packet(4, wire['HELLO_ACK'].pack(remote, 3)) +
+                             packet(5, wire['STATUS'].pack(1, 1, 0, b'127.0.0.1', port)))
+                assert await wire['peer_frame'](reader) == (4, wire['HELLO_ACK'].pack(boot, 3))
+                body = wire['REWARD_HEAD'].pack(identity, lobby, int(time.time()), 15)
+                body += b''.join(wire['REWARD_PLAYER'].pack(name.encode(), amount) for name, amount in players)
+                receive = asyncio.create_task(wire['peer_frame'](reader))
+                try:
+                    while not self.stop.is_set():
+                        writer.write(packet(32, body))
+                        await writer.drain()
+                        self.sent.set()
+                        done, _ = await asyncio.wait([receive], timeout=.5)
+                        if done:
+                            kind, data = receive.result()
+                            if kind == 33:
+                                assert data == identity
+                                self.ack.set()
+                                return
+                            if kind == 2:
+                                writer.write(packet(3, data))
+                            receive = asyncio.create_task(wire['peer_frame'](reader))
+                finally:
+                    receive.cancel()
+                    await asyncio.gather(receive, return_exceptions=True)
+            finally:
+                writer.close()
+                await writer.wait_closed()
+
+        def worker():
+            try:
+                asyncio.run(asyncio.wait_for(run(), 70))
+            except Exception as error:
+                self.error = error
+
+        self.worker = threading.Thread(target=worker, daemon=True)
+        self.worker.start()
+        if not self.sent.wait(5):
+            raise AssertionError('reward was not sent') from self.error
+        return identity
+
+    def wait_ack(self):
+        self.worker.join(15)
+        if self.error:
+            raise self.error
+        assert self.ack.is_set(), 'missing reward ACK'
+
+    def assert_pending(self):
+        assert not self.ack.wait(.2) and self.worker.is_alive(), 'uncommitted reward must stay pending'
+
+    def close(self):
+        self.stop.set()
+        if self.worker:
+            self.worker.join(5)
+            assert not self.worker.is_alive()
+
+
 class Peer:
     def __init__(self):
         self.sock = socket.create_connection(('127.0.0.1', 8910), timeout=8)

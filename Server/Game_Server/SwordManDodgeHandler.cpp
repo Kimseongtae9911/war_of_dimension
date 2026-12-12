@@ -10,7 +10,7 @@ namespace wod_server {
 
     void SwordManDodgeHandler::Handle()
     {
-        network::GetInstance()->RegisterSkillEvent({ m_client->GetID(), TimeUtil::CurTime(), EPlayerSkill::SwordManDodge, m_client->GetLook(), 0, 0, TimeUtil::CurTime()});
+        network::GetInstance()->RegisterSkillEvent(m_client->GetMatchNum(), { m_client->GetID(), TimeUtil::CurTime(), EPlayerSkill::SwordManDodge, m_client->GetLook(), 0, 0, TimeUtil::CurTime()});
     }
 
 }

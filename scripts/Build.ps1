@@ -1,6 +1,6 @@
 param(
     [ValidateSet('Debug', 'Release')][string] $Configuration = 'Debug',
-    [ValidateSet('All', 'Servers', 'LobbyServer', 'GameServer', 'Client')][string] $Module = 'All',
+    [ValidateSet('All', 'Servers', 'MatchServer', 'LobbyServer', 'GameServer', 'Client')][string] $Module = 'All',
     [switch] $Rebuild
 )
 . "$PSScriptRoot/Development.ps1"

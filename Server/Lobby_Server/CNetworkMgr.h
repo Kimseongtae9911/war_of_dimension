@@ -3,6 +3,10 @@
 #include "CDataBaseThread.h"
 #include "CP2PNetwork.h"
 #include <ServerCore/DeadlineWait.h>
+#include <ServerCore/PeerManager.h>
+#include <ServerCore/PeerRewards.h>
+#include <condition_variable>
+#include <map>
 
 namespace wod_server
 {
@@ -31,6 +35,10 @@ class CNetworkMgr : public TSingleton<CNetworkMgr>
 
     void IOCPFunc();
     void PrepareStop();
+    void DrainPeers();
+    bool AcceptsNewMatches() const { return !m_draining && !m_stopping; }
+    bool LegacyMatch() const { return m_legacyMatch; }
+    bool RequiresAdmissionTickets() const { return m_requiresAdmissionTickets; }
 
     bool WorkerFailed() const
     {
@@ -45,6 +53,8 @@ class CNetworkMgr : public TSingleton<CNetworkMgr>
     bool HighResolutionTimer() const { return m_timerReady.HighResolution(); }
     void TimerFunc();
     void DataBaseFunc();
+    void PeerFunc();
+    void PeerRewardFunc();
 
     const HANDLE& GetHandle() const;
 
@@ -60,29 +70,41 @@ class CNetworkMgr : public TSingleton<CNetworkMgr>
 
     bool RegisterEvent(TIMER_EVENT _event);
 
-    const std::shared_ptr<Session> GetGameServer() const
+    bool SendPeer(const wod::core::PeerConnection& _peer, std::vector<char> _frame)
     {
-        return m_gameServer;
+        return m_peers->Send(_peer, std::move(_frame));
     }
-
-    std::string m_gameIP;
 
   private:
     //IOCP Func
-    void ServerConnect(int _id, int _bytes, OverlapEx *_over_ex);
     void Accept(int _id, int _bytes, OverlapEx *_over_ex);
     void Recv(int _id, int _bytes, OverlapEx *_over_ex);
     void Send(int _id, int _bytes, OverlapEx *_over_ex);
     void Disconnect(int _id, int _bytes, OverlapEx *_over_ex);
 
-    void PacketExec(BASE_PACKET *_packet);
+    bool PeerMessage(const wod::core::PeerConnection& _peer, wod::peer::Type _type, std::span<const char> _body);
+    void PeerState(const wod::core::PeerConnection& _peer, const std::optional<wod::peer::Status>& _status);
+    void PeerPulse();
+    void SubmitPeerReward(const wod::core::PeerConnection& _peer, const wod::peer::Reward& _reward);
 
   private:
     std::atomic_bool m_stopping = false;
+    std::atomic_bool m_draining = false;
+    bool m_legacyMatch = false;
+    bool m_requiresAdmissionTickets = false;
     std::atomic_bool m_workerFailed = false;
     std::shared_ptr<TCPSocket> m_handle = nullptr;
-    std::shared_ptr<Session> m_gameServer = nullptr;
-    bool m_gameseverConnected = false;
+    std::unique_ptr<wod::core::PeerManager> m_peers;
+    std::unique_ptr<wod::core::PeerRewardStore> m_localRewards;
+    struct IncomingReward
+    {
+        wod::core::PeerConnection m_peer;
+        wod::peer::Reward m_reward;
+    };
+    std::map<wod::peer::Id, IncomingReward> m_rewardWork;
+    std::mutex m_rewardMutex;
+    std::condition_variable m_rewardReady;
+    std::atomic_bool m_peerPulseQueued = false;
     std::atomic<int> m_clientNum = 0;
 
     std::priority_queue<TIMER_EVENT> m_timerQueue;

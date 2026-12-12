@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {"title":"입장권 발급 전 Redis 기록","subtitle":"LOCAL_TEST 구현 · 두 로비에서 선발한 네 자리","quality_profile":"showcase","viewBox":[1240,780],"column_fit":"spread"},
+  "participants":[
+    {"id":"entry","type":"backend","label":"참가자 로비"},
+    {"id":"allocator","type":"backend","label":"매칭 서버"},
+    {"id":"journal","type":"database","label":"Redis"},
+    {"id":"host","type":"backend","label":"게임 서버"}
+  ],
+  "messages":[
+    {"from":"entry","to":"allocator","y":160,"label":"인증된 참가자의 신청"},
+    {"from":"allocator","to":"journal","y":204,"label":"경기와 네 계정 등록"},
+    {"from":"journal","to":"allocator","y":248,"label":"생성 확인","variant":"return"},
+    {"from":"allocator","to":"host","y":294,"label":"같은 경기 ID로 명단 예약"},
+    {"from":"host","to":"allocator","y":338,"label":"등록 ACK · 슬롯","variant":"return"},
+    {"from":"allocator","to":"journal","y":384,"label":"확정 의도 기록·확인","variant":"emphasis"},
+    {"from":"allocator","to":"host","y":429,"label":"배정 확정 요청"},
+    {"from":"host","to":"allocator","y":474,"label":"확정 ACK","variant":"return"},
+    {"from":"allocator","to":"journal","y":524,"label":"입장 가능 기록·확인","variant":"emphasis"},
+    {"from":"allocator","to":"entry","y":580,"label":"자리별 입장권 발급","variant":"emphasis"}
+  ],
+  "cards":[
+    {"dot":"amber","title":"일시 오류와 응답 유실","items":["LOADING 등은 연결을 다시 열고 같은 작업을 재시도한다. 경기 ID와 단계를 유지한다."]},
+    {"dot":"emerald","title":"복구 전 대조","items":["네 계정이 같은 경기 ID를 가리켜야 원장을 복구한다. 티켓은 기존 게임 서버에서 받는다."]}
+  ]
+}

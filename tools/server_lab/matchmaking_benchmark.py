@@ -138,12 +138,15 @@ async def measure(actors, metrics, depth):
     after = await snapshot(metrics, before['sequence'], start['global_jobs'] + ordered_replies)
     finish = after['content']['dispatcher']
     assert before['instance'] == after['instance'] and finish['owner_violations'] == 0
-    assert finish['global_jobs'] - start['global_jobs'] == ordered_replies, (start, finish)
+    # The relay posts a global job for the peer reply in addition to the client command.
+    global_jobs = finish['global_jobs'] - start['global_jobs']
+    assert global_jobs >= ordered_replies, (start, finish)
     assert after['jobs_failed'] == before['jobs_failed'] == 0
     all_ms = [item / 1e6 for values in latencies.values() for item in values]
     result.update(
         queue_depth_before_burst=depth,
         ordered_replies=ordered_replies,
+        global_jobs=global_jobs,
         rtt_p50_ms=statistics.median(all_ms),
         rtt_p95_ms=percentile(all_ms, .95),
         rtt_p99_ms=percentile(all_ms, .99),

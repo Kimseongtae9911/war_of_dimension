@@ -2,13 +2,17 @@
 
 namespace wod_server
 {
+struct UserDataFromLobby;
 class CMatch
 {
     enum class ESceneType
     {
-        ReadyScene = 0,
-        LoadingScene = 1,
-        GameScene = 2
+        Connecting,
+        ReadyScene,
+        LoadingScene,
+        GameScene,
+        ResultScene,
+        Closing
     };
 
   public:
@@ -22,7 +26,7 @@ class CMatch
 
     //Connecting
     void ConnectUpdate(int _matchNum);
-    void ClientConnect(const CS_LOGIN_PACKET *_packet, std::shared_ptr<CClient> _client);
+    void ClientConnect(std::string _name, const UserDataFromLobby& _data, std::shared_ptr<CClient> _client);
 
     //ReadyScene
     void RegisterClient(int _matchID, int _id)
@@ -72,7 +76,25 @@ class CMatch
             m_minionSpawns[_id].store(0);
     }
 
-    void Reset();
+    void ResetAdmission();
+    bool RequiresAbort(uint8_t _participants, uint8_t _disconnected) const;
+    bool StartSolo();
+    bool StartClosing();
+    bool AllowsGameplay() const { return m_sceneType < ESceneType::ResultScene; }
+
+    uint64_t BeginGeneration() { return ++m_generation; }
+    uint64_t Generation() const { return m_generation.load(); }
+
+    template <typename Func> bool WithGeneration(uint64_t _generation, Func&& _f)
+    {
+        std::lock_guard lock(m_execution);
+        if (!_generation || _generation != m_generation)
+            return false;
+
+        std::invoke(std::forward<Func>(_f));
+
+        return true;
+    }
 
     template <typename Func> void PushJob(Func&& _f)
     {
@@ -88,8 +110,10 @@ class CMatch
     std::array<int, MAX_PLAYER> m_clientid = {-1, -1, -1, -1};
     std::array<bool, MAX_PLAYER> m_clientReady = {false, false, false, false};
     std::array<bool, MAX_PLAYER> m_clientLoading = {false, false, false, false};
-    ESceneType m_sceneType = ESceneType::ReadyScene;
+    ESceneType m_sceneType = ESceneType::Connecting;
     JobQueue m_jobQueue{wod::core::JobBudget::Snapshot};
+    std::mutex m_execution;
+    std::atomic_uint64_t m_generation = 0;
 
     float m_readyTime = 120.f;
     TimePoint m_updateTime = {};

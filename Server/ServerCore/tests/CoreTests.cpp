@@ -1,6 +1,8 @@
 #include <ServerCore/DeadlineWait.h>
 #include <ServerCore/Concurrency.h>
 #include <ServerCore/Diagnostics.h>
+#include <ServerCore/PeerManager.h>
+#include <ServerCore/PeerRewards.h>
 #include <ServerCore/Session.h>
 #include <ServerCore/Telemetry.h>
 #include <algorithm>
@@ -88,6 +90,178 @@ void Frames()
             throw std::runtime_error("long stream");
     }
     ++checks;
+}
+
+void MemoryPeerRewards()
+{
+    using wod::peer::Reward;
+    const auto legacyPath = std::filesystem::temp_directory_path() / ("wod-test-memory-reward-" + PeerIdText(NewPeerId()));
+    Reward reward{NewPeerId(), 8910, 1, 15, {{{"P0", 10}, {"P1", 11}, {"P2", 12}, {"P3", 13}}}};
+    PeerRewardQueue queue;
+    queue.LoadLegacy(legacyPath);
+    Check(queue.Enqueue(reward) && queue.Enqueue(reward), "memory reward and duplicate accepted");
+    auto conflict = reward;
+    ++conflict.players[0].token;
+    Check(!queue.Enqueue(conflict), "conflicting result ID rejected");
+
+    std::vector<Reward> attempts;
+    const auto send = [&](const Reward& _reward) {
+        attempts.push_back(_reward);
+
+        return true;
+    };
+    queue.SendAvailable([](const Reward&) { return false; });
+    queue.SendAvailable(send);
+    Check(!queue.Acknowledge(reward.id, 8914), "reward ACK from another lobby ignored");
+    queue.SendAvailable(send);
+    Check(attempts.size() == 2 && std::memcmp(&attempts[0], &reward, sizeof(reward)) == 0 &&
+        std::memcmp(&attempts[1], &reward, sizeof(reward)) == 0, "reward sent with original ID and data after reconnect and ACK loss");
+    Check(queue.Acknowledge(reward.id, reward.lobby), "origin lobby ACK removed reward");
+    queue.SendAvailable(send);
+    Check(attempts.size() == 2, "acknowledged reward was not resent");
+
+    Check(queue.Enqueue(reward) && queue.Clear() == 1, "unacknowledged reward lives for the process lifetime");
+    queue.LoadLegacy(legacyPath);
+    queue.SendAvailable(send);
+    Check(attempts.size() == 2 && !std::filesystem::exists(legacyPath), "new rewards do not create a disk outbox");
+}
+
+void PeerOutputBudgets()
+{
+    using namespace std::chrono_literals;
+    using namespace wod::peer;
+
+    const auto availablePort = [] {
+        IocpService service;
+        const auto socket = service.CreateSocket();
+        service.Bind(socket, SockAddr(0));
+        sockaddr_in address{};
+        int length = sizeof(address);
+        if (getsockname(socket, reinterpret_cast<sockaddr*>(&address), &length) != 0)
+            throw SocketError("peer test getsockname", WSAGetLastError());
+
+        return ntohs(address.sin_port);
+    };
+    const auto config = [](Role _role, uint16_t _instance) {
+        PeerConfig value{};
+        value.m_role = _role;
+        value.m_instance = _instance;
+        value.m_loopbackRole = _role == Role::Lobby ? Role::Game : Role::Lobby;
+        value.m_publicEndpoint = {{'1', '2', '7', '.', '0', '.', '0', '.', '1'}, _instance};
+
+        return value;
+    };
+    const PeerAddress firstAddress{"127.0.0.1", availablePort()};
+    auto firstConfig = config(Role::Lobby, 101);
+    firstConfig.m_listener = firstAddress;
+    std::atomic_uint firstCount = 0;
+    std::atomic_bool controlFirst = false;
+    PeerManager first(std::move(firstConfig),
+        [&](const auto&, Type _type, std::span<const char> _body) {
+            if (_type != static_cast<Type>(64) || _body.size() < sizeof(uint32_t) || !controlFirst)
+                return false;
+
+            uint32_t sequence = 0;
+            std::memcpy(&sequence, _body.data(), sizeof(sequence));
+            if (sequence != firstCount)
+                return false;
+
+            ++firstCount;
+
+            return true;
+        },
+        [&](const auto&, const std::optional<Status>& _status) {
+            if (_status && _status->state == ServiceState::Draining)
+                controlFirst = true;
+        });
+
+    const PeerAddress secondAddress{"127.0.0.1", availablePort()};
+    auto secondConfig = config(Role::Lobby, 102);
+    secondConfig.m_listener = secondAddress;
+    std::atomic_uint secondCount = 0;
+    PeerManager second(std::move(secondConfig),
+        [&](const auto&, Type _type, std::span<const char>) {
+            ++secondCount;
+
+            return _type == static_cast<Type>(64);
+        }, [](const auto&, const auto&) {});
+
+    auto dialerConfig = config(Role::Game, 201);
+    dialerConfig.m_targets = {{firstAddress, {}}, {secondAddress, {}}};
+    std::promise<PeerConnection> firstReady;
+    std::promise<PeerConnection> secondReady;
+    auto firstFuture = firstReady.get_future();
+    auto secondFuture = secondReady.get_future();
+    std::atomic_bool pause = false;
+    std::atomic_bool paused = false;
+    PeerManager dialer(std::move(dialerConfig), [](const auto&, Type, std::span<const char>) { return false; },
+        [&](const PeerConnection& _peer, const std::optional<Status>& _status) {
+            if (_status && _status->state == ServiceState::Ready)
+                (_peer.m_instance == 101 ? firstReady : secondReady).set_value(_peer);
+        },
+        [&] {
+            if (!pause)
+                return;
+
+            paused = true;
+            pause.wait(true);
+            paused = false;
+        });
+    ThreadGroup peers([&] {
+        pause = false;
+        pause.notify_all();
+        dialer.Stop();
+        first.Stop();
+        second.Stop();
+    }, [](std::exception_ptr) {});
+    first.Publish(ServiceState::Ready);
+    second.Publish(ServiceState::Ready);
+    dialer.Publish(ServiceState::Ready, 1);
+    peers.Launch([&] { first.Run(); });
+    peers.Launch([&] { second.Run(); });
+    peers.Launch([&] { dialer.Run(); });
+    Check(firstFuture.wait_for(3s) == std::future_status::ready && secondFuture.wait_for(3s) == std::future_status::ready, "both peer budgets available");
+    const auto firstPeer = firstFuture.get();
+    const auto secondPeer = secondFuture.get();
+
+    const auto await = [](auto _predicate) {
+        const auto end = std::chrono::steady_clock::now() + 3s;
+        while (!_predicate() && std::chrono::steady_clock::now() < end)
+            std::this_thread::sleep_for(2ms);
+
+        return _predicate();
+    };
+    const auto frame = [](uint16_t _bytes, uint32_t _sequence) {
+        std::vector<char> result(_bytes);
+        const Header header{_bytes, FrameVersion, static_cast<Type>(64)};
+        std::memcpy(result.data(), &header, sizeof(header));
+        std::memcpy(result.data() + sizeof(header), &_sequence, sizeof(_sequence));
+
+        return result;
+    };
+    pause = true;
+    Check(await([&] { return paused.load(); }), "peer dispatcher paused before queue test");
+    for (uint32_t i = 0; i < 256; ++i)
+        Check(dialer.Send(firstPeer, frame(8, i)), "business frame accepted under frame limit");
+
+    Check(!dialer.Send(firstPeer, frame(8, 256)), "per-link frame limit reports busy");
+    Check(dialer.Send(secondPeer, frame(8, 0)), "saturated link leaves the other link available");
+    dialer.Publish(ServiceState::Draining);
+    pause = false;
+    pause.notify_all();
+    Check(await([&] { return firstCount == 256 && secondCount == 1; }), "control precedes queued business and both links preserve delivery");
+
+    pause = true;
+    Check(await([&] { return paused.load(); }), "peer dispatcher paused before byte test");
+    for (uint32_t i = 256; i < 272; ++i)
+        Check(dialer.Send(firstPeer, frame(MaxFrame, i)), "business frame accepted within byte budget");
+
+    Check(!dialer.Send(firstPeer, frame(8, 272)), "per-link byte limit reports busy for smaller messages");
+    pause = false;
+    pause.notify_all();
+    Check(await([&] { return firstCount == 272; }), "maximum frames delivered in original order");
+    peers.StopAndJoin();
+    Check(!peers.Failed(), "peer budget workers shut down normally");
 }
 
 void Jobs()
@@ -978,6 +1152,19 @@ void GenerationAndValidation()
     login.type = CS_LOGIN;
     std::memset(login.name, 'x', sizeof(login.name));
     Check(!wod::protocol::Validate(std::span(reinterpret_cast<const char*>(&login), sizeof(login)), wod::protocol::Endpoint::LobbyClient), "unterminated name rejected");
+    static_assert(sizeof(SC_MATCH_ADMISSION_PACKET) == sizeof(SC_MATCH_PACKET) + sizeof(GameAdmissionTicket));
+    static_assert(offsetof(SC_MATCH_ADMISSION_PACKET, ticket) == sizeof(SC_MATCH_PACKET));
+    static_assert(sizeof(CS_GAME_ADMISSION_PACKET) == sizeof(BASE_PACKET) + NAME_SIZE + sizeof(GameAdmissionTicket));
+    CS_GAME_ADMISSION_PACKET admission{};
+    admission.size = sizeof(admission);
+    admission.type = CS_GAME_ADMISSION;
+    std::memcpy(admission.name, "hero", 5);
+    const auto admissionBytes = std::span(reinterpret_cast<const char*>(&admission), sizeof(admission));
+    Check(!wod::protocol::Validate(admissionBytes, wod::protocol::Endpoint::GameClient), "empty admission ticket rejected");
+    admission.ticket[0] = 255;
+    Check(wod::protocol::Validate(admissionBytes, wod::protocol::Endpoint::GameClient), "game admission preserves binary ticket");
+    Check(!wod::protocol::Validate(admissionBytes, wod::protocol::Endpoint::LobbyClient), "game admission rejected by lobby endpoint");
+    Check(!wod::protocol::Validate(admissionBytes.first(admissionBytes.size() - 1), wod::protocol::Endpoint::GameClient), "partial game admission rejected");
     LG_MATCH_START_PACKET start{};
     start.size = sizeof(start);
     start.type = LG_MATCH_START;
@@ -1137,6 +1324,8 @@ int main(int argc, char** argv)
 
         WinsockRuntime runtime;
         Frames();
+        MemoryPeerRewards();
+        PeerOutputBudgets();
         Jobs();
         Pool();
         DeadlineWakeups();

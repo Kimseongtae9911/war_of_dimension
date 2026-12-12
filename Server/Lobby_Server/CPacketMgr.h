@@ -49,7 +49,6 @@ class CPacketMgr : public TSingleton<CPacketMgr>
   private:
     std::unordered_map<char, std::function<void(BASE_PACKET*, CClient*)>> m_packetfunc;
 
-    int m_matchNum = 0;
 
     std::mt19937 m_randomEngine;
     std::array<int, static_cast<int>(SHOP_TYPE::COUNT)> m_shopMaxNums;

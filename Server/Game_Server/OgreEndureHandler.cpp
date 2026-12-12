@@ -13,7 +13,7 @@ namespace wod_server {
         m_client->GetStatus()->m_defensiveBuff = DEFENSIVE_BUFF::ENDURE;
         auto castingTime = SkillCsvMgr::GetInstance()->GetSkillCsv(EPlayerSkill::OgreEndure)->m_castingTime;
 
-        network::GetInstance()->RegisterSkillEvent(SKILL_EVENT(m_client->GetID(), TimeUtil::PassedTimeMSec(castingTime), EPlayerSkill::OgreEndure, {}, 0, 0, {}));
+        network::GetInstance()->RegisterSkillEvent(m_client->GetMatchNum(), SKILL_EVENT(m_client->GetID(), TimeUtil::PassedTimeMSec(castingTime), EPlayerSkill::OgreEndure, {}, 0, 0, {}));
     }
 
 }

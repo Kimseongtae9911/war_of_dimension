@@ -30,6 +30,6 @@ namespace wod_server {
 		}
 
 		//Skill End Event
-		CNetworkMgr::GetInstance()->RegisterSkillEvent(SKILL_EVENT(m_client->GetID(), TimeUtil::PassedTimeMSec(skillCsv->m_castingTime), EPlayerSkill::WizardTeleport, pos, 0, 0, {}));
+		CNetworkMgr::GetInstance()->RegisterSkillEvent(m_client->GetMatchNum(), SKILL_EVENT(m_client->GetID(), TimeUtil::PassedTimeMSec(skillCsv->m_castingTime), EPlayerSkill::WizardTeleport, pos, 0, 0, {}));
 	}
 }

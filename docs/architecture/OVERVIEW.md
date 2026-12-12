@@ -3,6 +3,7 @@
 서버 공통 기반은 [ServerCore 구현](SERVER_CORE.md)과
 [현재 의존성 구조도](../diagrams/server-core/README.md)에 정리했다.
 로비·게임 서버가 공통 정적 라이브러리를 사용하고 Protocol은 Shared로 분리했다.
+다중 서버 인스턴스의 내부 연결·준비와 매치·보상 확인은 [서버 간 ACK 구현 결과](../development/SERVER_PEER_ACK.html)에서 다룬다. C4 모델과 장기 구조는 [서버 간 연결 설계안](../development/SERVER_PEER_DESIGN.html)에 있다.
 [구현 계획](SERVER_CORE_PLAN.md)과 [계획 설계도](../diagrams/server-core-plan/README.md)는 구현 전 기록이다.
 새 더미·agent/GUI 제어·월드 관찰·상세 서버 문서·콘텐츠 데이터화는 1~6단계로 순차 진행한다.
 시나리오 더미·로컬 웹 관측의 [첫 구현](../development/SERVER_LAB.md)과 [구조도](../diagrams/server-lab/README.md)를 추가했다.
@@ -15,11 +16,13 @@
 [인터랙티브 구성도](../diagrams/local-runtime/runtime.architecture.html), [JSON 원본](../diagrams/local-runtime/runtime.architecture.json), [근거와 재생성](../diagrams/local-runtime/README.md)을 함께 관리한다.
 
 - 클라이언트는 로비에 TCP 8910으로 연결한다. DirectX 12·Direct2D로 화면과 UI를 그리며 FMOD로 음원을 재생한다.
-- 게임 서버도 로비에 연결하고 TCP 8911 listener를 준비한다.
+- 게임 서버는 클라이언트용 TCP 8911 listener를 준비하고, 별도 내부 포트인 로비의 `127.0.0.1:8912`에 연결한다.
 - 매칭 후 클라이언트는 전달받은 게임 서버 주소로 전환한다. listener·서버 연결·로그인 화면 시작과 DB 없는 Title 영웅 테스트의 8910→8911 전환 및 실제 인게임 렌더링을 확인했다. 멀티플레이 전투 전체는 검증하지 않았다.
 - 일반 매칭의 신청·취소는 로비의 대기 상태 응답으로 확인한다. 역할별 [대기열과 통신 순서](../diagrams/matchmaking-queue/README.md)를 따른다.
-- 로비는 매칭·사용자·거래·DB 관련 코드를 포함한다. 기본은 DB 없이 실행하고 `Start-Local.ps1 -Database`로 런타임 DB를 활성화한다. [전용 DB FIFO와 세션 완료 경계](../diagrams/database-async/README.md)는 SQL을 로비 잠금 밖에서 실행하고 완료 적용 이후 같은 세션의 다음 요청을 처리한다. [로컬 스키마·실제 DB 검증](../development/DATABASE_IMPROVEMENT.md)은 운영 DB·블록체인 검증과 구분한다.
-- 후속 [정합성·복구 경계](../diagrams/database-consistency/README.md)는 단일 계정 소유·버전 잔액·만료 정산 트랜잭션·입력 상한·보상 기록 writer/원장을 추가한다. 비밀번호는 PBKDF2 verifier로 저장하며 로컬 스키마v3 이전을 검사했다. 송신 원본 ID/ACK·운영 인증·최대 SQL 처리량은 별도 개선 항목이다.
+- 로비는 매칭 중계·사용자·거래·DB 관련 코드를 포함한다. 기본은 DB 없이 실행하고 `Start-Local.ps1 -Database`로 런타임 DB를 활성화한다. [전용 DB FIFO와 세션 완료 경계](../diagrams/database-async/README.md)는 SQL을 로비 잠금 밖에서 실행하고 완료 적용 이후 같은 세션의 다음 요청을 처리한다. [로컬 스키마·실제 DB 검증](../development/DATABASE_IMPROVEMENT.md)은 운영 DB·블록체인 검증과 구분한다.
+- 후속 [정합성·복구 경계](../diagrams/database-consistency/README.md)는 단일 계정 소유·버전 잔액·만료 정산 트랜잭션·입력 상한·보상 기록 writer/원장을 추가한다. 비밀번호는 PBKDF2 verifier로 저장하며 로컬 스키마v3 이전을 검사했다. 운영 인증·최대 SQL 처리량은 별도 개선 항목이다.
+- 일반 매칭의 역할별 대기열·경기 ID·배정 확정은 독립 매칭 서버가 소유한다. 로비는 세션별 신청과 입장 안내를 중계하고 게임 서버는 명단·입장권·자리별 복귀 주소를 관리한다. [구현·다중 로비 검증](../development/MATCH_SERVER_DESIGN.html#validation)
+- 기본 Peer v3에서 로비와 게임은 매칭 리스너(로컬 8913)에 접속한다. 게임과 로비의 별도 연결은 정산에 사용한다. 기본 개발 모드는 DB 없이 실행한다.
 - 로비 로직은 [채널별 직렬 큐와 공통 worker pool](../development/LOBBY_CHANNEL_PARALLELISM.md)에서 실행한다. 같은 채널은 직렬·서로 다른 채널은 병렬이며, 기존 전역 기능과 채널 이동은 공용 실행 barrier의 배타 구간으로 보호한다.
 - 공유 wire format은 `Shared/Protocol/protocol.h`에 있다. 두 서버와 클라이언트가 공통 헤더를 참조하며 이전 서버 경로에는 forwarding header를 둔다. 기존 x64 MSVC ABI와 상수를 유지하고 매칭 대기 상태 확인 패킷 2종을 추가했다.
 - 실행 리소스는 각 모듈 폴더의 상대 경로로 읽는다. 빌드 결과와 에이전트 캐시는 소스와 분리한다.

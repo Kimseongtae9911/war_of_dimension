@@ -101,6 +101,9 @@ def main():
         admin = pyodbc.connect(master, autocommit=True, timeout=5)
         db = pyodbc.connect(connection, autocommit=True, timeout=5)
         db.execute('EXEC dbo.SignUp ?,?', account, codec.password_hash()).close()
+        others = ['P' + uuid.uuid4().hex[:7] for _ in range(3)]
+        for name in others:
+            db.execute('EXEC dbo.SignUp ?,?', name, codec.password_hash()).close()
         env = os.environ.copy()
         env.update(WOD_DB_MODE='odbc', WOD_DB_CONFIG=str(args.config.resolve()), WOD_DB_REWARD_DIRECTORY=str(journal))
         env['WOD_DB_CONNECTION'] = connection + 'APP=NewWodReconnect;ConnectRetryCount=0;'
@@ -109,7 +112,7 @@ def main():
         print(f'private reconnect fixture pid={process.pid}', flush=True)
         wait_for(lambda: 'Server Initialize Finish' in text() or process.poll() is not None)
         assert process.poll() is None
-        game = socket.create_connection(('127.0.0.1', 8910), timeout=5)
+        game = codec.RewardPeer(others)
         a, b = peer(), peer()
         a.auth(account)
         b.auth('I' + uuid.uuid4().hex[:7], True)
@@ -118,7 +121,7 @@ def main():
         for repeat in range(5):
             disconnects, reconnects = text().count('Database disconnected '), text().count('Database reconnected ')
             before = scalar('SELECT Token FROM dbo.user_data WHERE Player_ID=?', account)
-            ledger = scalar('SELECT COUNT(*) FROM dbo.reward_applied WHERE Player_ID=?', account)
+            ledger = scalar('SELECT COUNT(*) FROM dbo.PeerMatchRewardReceipt WHERE Name0=?', account)
             start = time.perf_counter()
             offline()
             a.seen.clear()
@@ -133,8 +136,8 @@ def main():
             b.until('SC_CHANGE_CHANNEL')
             independent_ms = (time.perf_counter() - independent_start) * 1000
             check(f'other session progresses during outage {repeat}', process.poll() is None, response_ms=independent_ms)
-            game.sendall(codec.packet('GL_TRANSACTIONS', '10sh20s', account.encode(), 17, b'2026-11-01 00:00:00'))
-            wait_for(lambda: len(list(journal.glob('*/*.pending'))) == 1)
+            game.send(account, 17)
+            game.assert_pending()
             # 실패한 재접속을 최소 1회 거친 뒤 복구한다.
             time.sleep(1.4)
             if repeat == 0:
@@ -160,10 +163,10 @@ def main():
             a.until('SC_CHANGE_CHANNEL')
             applied_ms = (time.perf_counter() - restored) * 1000
             wait_for(lambda: text().count('Database reconnected ') > reconnects)
-            wait_for(lambda: not list(journal.glob('*/*.pending')))
+            game.wait_ack()
             wait_for(lambda: scalar('SELECT Token FROM dbo.user_data WHERE Player_ID=?', account) == before - 100 + 17)
             check(f'queued write executes once and resumes session FIFO {repeat}', a.seen.index(codec.C['SC_SHOP']) < a.seen.index(codec.C['SC_CHANGE_CHANNEL']))
-            check(f'queued reward applied once {repeat}', scalar('SELECT COUNT(*) FROM dbo.reward_applied WHERE Player_ID=?', account) == ledger + 1)
+            check(f'queued reward applied once {repeat}', scalar('SELECT COUNT(*) FROM dbo.PeerMatchRewardReceipt WHERE Name0=?', account) == ledger + 1)
             check(f'same server process survives reconnect {repeat}', process.poll() is None)
             samples.append({'run': repeat, 'detected_ms': detected_ms, 'independent_response_ms': independent_ms, 'restore_to_resumed_ms': applied_ms, 'outage_to_resumed_ms': (time.perf_counter() - start) * 1000})
 
@@ -251,11 +254,11 @@ def main():
         a = peer()
         a.auth(account)
 
-        # 장시간 장애에서 클라이언트 기한은 해제하고, 내구성 보상은 복구까지 유지한다.
+        # 장시간 장애에서 클라이언트 기한은 해제하고, 게임 피어가 미확인 보상을 복구까지 재전송한다.
         disconnects = text().count('Database disconnected ')
         offline()
-        game.sendall(codec.packet('GL_TRANSACTIONS', '10sh20s', account.encode(), 19, b'2026-11-01 00:00:00'))
-        wait_for(lambda: len(list(journal.glob('*/*.pending'))) == 1)
+        game.send(account, 19)
+        game.assert_pending()
         a.send('CS_OPEN_CUSTOMIZE')
         a.send('CS_CHANGE_CHANNEL', 'h', 0)
         wait_for(lambda: text().count('Database disconnected ') > disconnects)
@@ -269,14 +272,14 @@ def main():
         before = None
         online()
         a.until('SC_TOKEN_NUM')
-        wait_for(lambda: not list(journal.glob('*/*.pending')))
+        game.wait_ack()
         check('durable reward survives client request deadline and resumes')
 
         offline()
-        game.sendall(codec.packet('GL_TRANSACTIONS', '10sh20s', account.encode(), 23, b'2026-11-01 00:00:00'))
-        wait_for(lambda: len(list(journal.glob('*/*.pending'))) == 1)
+        game.send(account, 23)
+        game.assert_pending()
 
-        # DB 정지 상태에서 게임 서버 프로세스만 정상 종료한다. 무한 재접속 대기는 금지한다.
+        # DB 정지 상태에서 로비 서버 프로세스만 정상 종료한다. 무한 재접속 대기는 금지한다.
         b.send('CS_OPEN_AUCTION')
         start = time.perf_counter()
         request_stop(process)
@@ -284,7 +287,7 @@ def main():
         stop_ms = (time.perf_counter() - start) * 1000
         check('shutdown interrupts disconnected backoff', stop_ms < 10000, elapsed_ms=stop_ms)
         check('zero leaked server resources', 'ServerCore stop pending=0 sockets=0 leased=0' in text())
-        check('shutdown retains durable pending reward', len(list(journal.glob('*/*.pending'))) == 1)
+        check('shutdown leaves uncommitted reward with game', not game.ack.is_set())
         drain = json.loads(re.search(r'Database drain (\{[^\n]+\})', text())[1])
         check('all accepted work released', drain['pending'] == 0 and drain['accepted'] == drain['completed'])
         check('failed reconnect attempts and request expiry observed', drain['reconnect_attempts'] > drain['reconnects'] and drain['expired'] >= 1)

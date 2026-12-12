@@ -36,7 +36,7 @@ namespace wod_server {
 				CObjectMgr::GetInstance()->GetClient(id)->GetPacketSender()->SendRemoveSkillObjectPacket(m_id, m_type);
 				CObjectMgr::GetInstance()->GetClient(id)->GetPacketSender()->SendAddSkillObjectPacket(CObjectMgr::GetInstance()->GetClient(m_clientID)->GetMatchId(), SKILL_TYPE::WIZARD_BIGBANG_CONTINUE, m_pos, m_look);
 			}
-			network::GetInstance()->RegisterSkillEvent(SKILL_EVENT(m_matchNum, TimeUtil::CurTime(), EPlayerSkill::WizardBigBangContinue, m_pos, m_power, 0, {}, m_clientID));
+			network::GetInstance()->RegisterSkillEvent(m_matchNum, SKILL_EVENT(m_matchNum, TimeUtil::CurTime(), EPlayerSkill::WizardBigBangContinue, m_pos, m_power, 0, {}, m_clientID));
 			m_active = false;
 			return false;
 		}

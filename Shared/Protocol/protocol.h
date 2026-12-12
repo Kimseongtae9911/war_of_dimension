@@ -1,6 +1,8 @@
 #pragma once
 #include <WS2tcpip.h>
+#include <array>
 #include <chrono>
+#include <cstdint>
 
 //#define WITH_DATABASE
 #define LOCAL_TEST
@@ -171,6 +173,7 @@ constexpr char CS_DEBUG_GOLD = 37;
 constexpr char CS_LOGIN_COMPLETE = 38;
 constexpr char CS_RTT = 39;
 constexpr char CS_MATCH_QUEUE = 43;
+constexpr char CS_GAME_ADMISSION = 44;
 
 constexpr char SC_LOGIN_INFO = 1;
 constexpr char SC_ADD_PLAYER = 2;
@@ -298,6 +301,13 @@ struct BASE_PACKET {
 struct CS_LOGIN_PACKET : BASE_PACKET {
 	char name[NAME_SIZE];
 	char password[NAME_SIZE];
+};
+
+using GameAdmissionTicket = std::array<uint8_t, 16>;
+
+struct CS_GAME_ADMISSION_PACKET : BASE_PACKET {
+	char name[NAME_SIZE];
+	GameAdmissionTicket ticket;
 };
 
 struct CS_MOVE_PACKET : BASE_PACKET {
@@ -524,6 +534,12 @@ struct SC_MATCH_PACKET : BASE_PACKET {
 	int id;
 	char gameip[INET_ADDRSTRLEN];
 	short gameport;
+};
+
+// SC_MATCH_PLAYER keeps its original header and endpoint fields at the same offsets.
+struct SC_MATCH_ADMISSION_PACKET {
+	SC_MATCH_PACKET match;
+	GameAdmissionTicket ticket;
 };
 
 struct SC_MATCH_QUEUE_PACKET : BASE_PACKET {

@@ -13,7 +13,7 @@ namespace wod_server {
         m_client->GetStatus()->m_coolTimeBuff = COOLTIME_BUFF::OVERLOAD;
         auto buff = SkillCsvMgr::GetInstance()->GetSkillCsv(EPlayerSkill::WizardOverload)->m_buffInfo[EBuffType::Cooltime];
 
-        network::GetInstance()->RegisterSkillEvent(SKILL_EVENT(m_client->GetID(), TimeUtil::PassedTimeMSec(buff.m_buffDuration), EPlayerSkill::WizardOverload, {}, 0, 0, {}));
+        network::GetInstance()->RegisterSkillEvent(m_client->GetMatchNum(), SKILL_EVENT(m_client->GetID(), TimeUtil::PassedTimeMSec(buff.m_buffDuration), EPlayerSkill::WizardOverload, {}, 0, 0, {}));
     }
 
 }

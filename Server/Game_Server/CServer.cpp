@@ -183,7 +183,11 @@ namespace wod_server {
         wod::core::ThreadGroup producers([] { network::GetInstance()->PrepareStop(); },failure);
         for (unsigned int i=0; i<count; ++i) iocp.Launch([] { network::GetInstance()->IOCPFunc(); });
         producers.Launch([] { network::GetInstance()->TimerFunc(); });
+        producers.Launch([] { network::GetInstance()->PeerFunc(); });
         signal.Wait();
+        if (!producers.Failed() && !iocp.Failed() && !network::GetInstance()->WorkerFailed())
+            network::GetInstance()->DrainPeers();
+
         producers.StopAndJoin(); iocp.StopAndJoin();
         if (producers.Failed() || iocp.Failed() || network::GetInstance()->WorkerFailed())
             throw std::runtime_error("server worker failure");

@@ -24,7 +24,7 @@ namespace wod_server {
         }
         else {
             m_client->GetStatus()->m_defensiveBuff = DEFENSIVE_BUFF::COUNTER;
-            network::GetInstance()->RegisterSkillEvent(SKILL_EVENT(m_client->GetID(), SkillUseTime(), m_type, {}, 0, 0, {}));
+            network::GetInstance()->RegisterSkillEvent(m_client->GetMatchNum(), SKILL_EVENT(m_client->GetID(), SkillUseTime(), m_type, {}, 0, 0, {}));
         }
     }
 }

@@ -66,11 +66,14 @@ def main():
         slots = {}
         for login, stream in zip(logins, lobbies):
             data = until(stream, 5)
-            slot, address, port = struct.unpack('<i22sh', data)
+            base = struct.Struct('<i22sH')
+            assert len(data) in (base.size, base.size + 16)
+            slot, address, port = base.unpack_from(data)
+            ticket = data[base.size:]
             if address.split(b'\0', 1)[0] != b'127.0.0.1' or port != 8911:
                 raise RuntimeError('Unexpected local match destination')
             game = stack.enter_context(socket.create_connection(('127.0.0.1', 8911), timeout=15))
-            game.sendall(login)
+            game.sendall(packet(44, login[2:12] + ticket) if ticket else login)
             until(game, 1)
             slots[slot] = game
         if set(slots) != set(range(4)):

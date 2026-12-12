@@ -29,6 +29,7 @@
       <LanguageStandard>stdcpp20</LanguageStandard>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <WarningLevel>Level4</WarningLevel>
+      <AdditionalIncludeDirectories>$(WodRepositoryRoot)Shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary Condition="'$(Configuration)'=='Debug'">MultiThreadedDebugDLL</RuntimeLibrary>
       <RuntimeLibrary Condition="'$(Configuration)'=='Release'">MultiThreadedDLL</RuntimeLibrary>
       <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;UNICODE;_UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
@@ -40,6 +41,9 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src/Net.cpp" />
+    <ClCompile Include="src/PeerManager.cpp" />
+    <ClCompile Include="src/PeerRewards.cpp" />
+    <ClCompile Include="src/PeerTls.cpp" />
     <ClCompile Include="src/Telemetry.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -55,8 +59,11 @@
     <ClInclude Include="include/ServerCore/RecoveringWorkQueue.h" />
     <ClInclude Include="include/ServerCore/Diagnostics.h" />
     <ClInclude Include="include/ServerCore/Net.h" />
+    <ClInclude Include="include/ServerCore/PeerManager.h" />
+    <ClInclude Include="include/ServerCore/PeerRewards.h" />
     <ClInclude Include="include/ServerCore/Resource.h" />
     <ClInclude Include="include/ServerCore/Session.h" />
+    <ClInclude Include="src/PeerTls.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="../../.clang-format" />

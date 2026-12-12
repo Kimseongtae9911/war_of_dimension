@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>서버 용어집 · War of Dimension</title><style>*{box-sizing:border-box}html{--ink:#172e37;--muted:#536b73;--line:#d7e3e4;--blue:#155b76;--accent:#096c64;--bar:116px;scroll-padding-top:calc(var(--bar) + 16px);background:#f4f7f7;color:var(--ink);font:16px/1.62 "Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;word-break:keep-all;overflow-wrap:anywhere}body,h1,h2,p,dl,dd,figure{margin:0}button,input{font:inherit;color:inherit}button,a{touch-action:manipulation}button{cursor:pointer;background:none;border:none;padding:0}a{color:var(--blue);text-underline-offset:3px}:focus-visible{outline:3px solid #d99721;outline-offset:2px}button:hover,a:hover{color:var(--accent)}.wrap{width:min(948px,calc(100% - 44px));margin:auto}header{padding:36px 0 25px}header .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px}h1{font-size:clamp(26px,4vw,38px);letter-spacing:-.055em;line-height:1.28}header small{display:block;color:var(--accent);font-weight:bold;letter-spacing:.13em;font-size:12px;margin-bottom:7px}header p{margin-top:8px;font-size:15px;color:var(--muted)}.version{font-size:12px;color:var(--muted);text-align:right;font-family:Consolas,monospace}.version b{display:block;color:var(--ink)}#dock{z-index:4;background:#f4f7f7;position:sticky;top:0;box-shadow:0 1px 0 var(--line)}#tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;background:#e3ebec;border-radius:12px;padding:4px}#tabs a{font-size:15px;text-align:center;text-decoration:none;font-weight:700;border-radius:9px;padding:9px 2px;color:#3d555e}#tabs a[aria-current]{color:white;background:#164b53;box-shadow:0 2px 3px #062a322b}#tabs a:hover:not([aria-current]){background:white}.tools{display:flex;align-items:center;gap:10px;padding:12px 0}.search{display:flex;align-items:center;gap:9px;background:white;border:1px solid #bccfd2;border-radius:9px;padding:0 13px;flex:1;min-width:0}.search input{width:100%;min-width:0;border:none;outline:none;font-size:15px;background:none;height:40px}.search:focus-within{border-color:var(--accent);box-shadow:0 0 0 2px #096c6420}.search svg{flex:none}#clear{font-size:21px;line-height:1.4}.action{font-size:13px;line-height:1.3;padding:10px 12px;background:white;border:1px solid var(--line);border-radius:8px;font-weight:600;white-space:nowrap}.action:hover{border-color:#81aba8}#toc{position:fixed;z-index:6;top:calc(var(--bar) + 15px);left:calc(50% + 502px);width:224px;max-width:calc(100vw - 28px);border:1px solid var(--line);border-radius:13px;background:white;padding:13px;box-shadow:0 5px 20px #143b4510}#toc nav{overflow:auto;max-height:min(520px,calc(100dvh - var(--bar) - 103px));overscroll-behavior:contain}#toc a{display:block;font-size:13px;line-height:1.5;text-decoration:none;padding:10px;border-radius:7px;color:var(--muted)}#toc a[aria-current]{background:#e6f3f0;color:#095b52;font-weight:bold}.toc-heading{display:flex;align-items:center;justify-content:space-between;margin:0 6px 8px;font-size:14px}.toc-heading button{height:28px;width:28px;font-size:20px}main{padding-bottom:20vh}.section{margin:20px 0;border-radius:15px;border:1px solid var(--line);background:white;overflow:hidden}h2 button{padding:21px 26px;display:flex;align-items:center;gap:12px;width:100%;text-align:left;font-weight:750;letter-spacing:-.035em;font-size:20px;line-height:1.4}h2 button:after{content:"";flex-shrink:0;width:8px;height:8px;border:solid #648189;border-width:0 2px 2px 0;transform:rotate(45deg);margin-left:auto}h2 button[aria-expanded=true]:after{transform:rotate(225deg)}h2 button:focus-visible{outline-offset:-4px}.row{display:grid;grid-template-columns:31% 1fr;gap:15px;align-items:start;border-top:1px solid #e6eeee;padding:16px 26px}.row:hover{background:#f7fbfa}dt{font-weight:700;letter-spacing:-.025em;line-height:1.55}dt code{display:block;font-weight:500;color:var(--accent);font:13px/1.45 Consolas,"Courier New",monospace;letter-spacing:0;margin-top:3px}dd{font-size:15px;line-height:1.72;color:#324951}.source{background:#f8fafb;border-top:1px solid #e2eaeb;color:#516670;font-size:12px;padding:12px 26px}.source a{color:#385e6d;margin-left:8px;display:inline-block}figure{margin:0 24px 20px;border-radius:12px;background:#ecf5f4;padding:20px;color:#144c50}figcaption{font-size:14px;font-weight:600;margin-bottom:14px}.route{display:flex;align-items:center;justify-content:center;gap:9px}.route>a,.route>div{flex:1;min-width:0;background:white;padding:13px 7px;text-align:center;font-weight:700;font-size:15px;border:1px solid #bbd7d4;border-radius:9px;position:relative;isolation:isolate;line-height:1.4;text-decoration:none;color:#173d45}.route a:hover{border-color:var(--accent);color:var(--accent)}.route b{font-weight:600;font-size:12px;color:var(--accent);text-align:center;white-space:nowrap}.route b:after{content:"→";font-size:18px;font-weight:400;display:block;line-height:1.1}.route small{display:block;font-size:12px;color:#526d70;font-weight:400;margin-top:4px}.route svg{width:34px;height:34px;color:#226e70;display:block;margin:0 auto 7px}.route .stack{box-shadow:3px 3px 0 -1px #c2ddd9,5px 5px 0 -1px #90bfba}.memo{font-size:14px;line-height:1.7;margin-top:16px}.seats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}.seats div{padding:12px 7px;border-radius:8px;background:white;text-align:center;font-size:14px}.seats strong{display:block;font-size:16px}.seats div:last-child{color:#86401b;background:#fff3e4}.seats span{display:block;font:13px/1.6 Consolas,monospace}.alert{background:#fff5df;color:#71441c;line-height:1.6;font-size:15px}.alert strong{display:block;margin-bottom:4px}.mini{display:flex;align-items:center;gap:13px;font-size:14px;padding:9px 0;border-bottom:1px solid #d2e6e3}.mini:last-child{border:0}.mini code{flex:0 0 33%;font:14px/1.45 Consolas,monospace;font-weight:bold}.headingline{display:flex;align-items:baseline;gap:10px;justify-content:space-between;font-size:14px;color:var(--muted);padding:15px 2px 0}.headingline+.section{margin-top:12px}.topics{display:flex;gap:8px;flex-wrap:wrap}.topics button{font-size:13px;padding:5px 11px;background:#e5efed;color:#17665e;border-radius:20px}.label{color:#157266;font-size:12px;white-space:nowrap;letter-spacing:0}#empty{padding:26px 0}footer{padding:18px 0 32px;color:var(--muted);font-size:13px}footer a{margin-right:14px;display:inline-block}[hidden]{display:none!important}
+@media(max-width:1499px){#toc{top:calc(var(--bar) + 8px);left:auto;right:max(14px,calc(50% - 474px));width:278px;box-shadow:0 10px 50px #0e2f4150}}
+@media(min-width:1500px){#toc{top:calc(var(--bar) + 215px - min(var(--offset,0px),185px))}}
+@media(max-width:760px){.version{display:none}#tabs{grid-template-columns:repeat(3,1fr);gap:3px}#tabs a{font-size:13px;padding:7px 1px}.tools{gap:6px;flex-wrap:wrap;padding:8px 0}.search{flex:1 0 100%}.action{flex:1;padding:8px 4px}.search input{font-size:16px;height:36px}.wrap{width:calc(100% - 28px)}header{padding:23px 0 16px}header p{font-size:14px}.row{grid-template-columns:1fr;gap:6px;padding:15px 17px}dt code{display:inline;margin-left:9px;font-size:13px}dd{font-size:14px}h2 button{font-size:18px;padding:17px;gap:7px;flex-wrap:wrap}.source{padding:12px 17px}.source a{margin-left:0;display:block}.route{flex-direction:column;gap:6px}.route>a,.route>div{width:100%;font-size:15px;padding:12px}.route svg{display:inline-block;margin:0 14px 0 0;float:left}.route b:after{display:inline;content:" ↓";font-size:15px}.route small{margin:2px 0 0}.seats{grid-template-columns:repeat(2,1fr)}figure{margin:0 12px 14px;padding:15px}.headingline{flex-wrap:wrap}.label{width:100%}.mini{align-items:flex-start;flex-direction:column;gap:4px}.mini code{flex:auto}#toc{max-width:calc(100vw - 28px)}}
+@media(max-height:500px){#toc{top:8px;max-height:calc(100dvh - 16px)}#toc nav{max-height:calc(100dvh - 84px)}#dock{position:relative}html{scroll-padding-top:8px}}</style></head>
+<body>
+<header><div class="wrap"><div><small>WAR OF DIMENSION</small><h1>서버 용어집</h1><p>한 경기의 신청부터 정산까지, 코드에서 쓰는 이름을 쉬운 말로 풀었습니다.</p></div><div class="version"><b>codex/matchmaking-queue</b>302770e3 · 2026.12.12</div></div></header>
+<div id="dock"><div class="wrap"><nav aria-label="용어 주제" id="tabs"><a href="#start">한눈에</a><a href="#queue">매칭 대기열</a><a href="#game">경기 인계·정산</a><a href="#peer">서버 연결</a><a href="#redis">Redis·복구</a><a href="#network">통신·실행</a></nav>
+<div class="tools"><div class="search" role="search"><svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="#45626b" stroke-width="2"><circle cx="8" cy="8" r="6"/><path d="M13 13l5 5"/></svg><input id="query" aria-label="모든 주제에서 용어 검색" type="text" autocomplete="off" placeholder="용어 검색  /  예) 입장권, Roster, ACK"><button id="clear" aria-label="검색 지우기" hidden>×</button></div>
+<button class="action" id="toc-btn" aria-controls="toc" aria-expanded="false">목차</button><button id="allclose" class="action">전체 접기</button><button id="allopen" class="action">전체 펼치기</button></div></div></div>
+<aside id="toc" hidden><div class="toc-heading"><b>목차</b><button id="close-toc" aria-label="목차 접기">×</button></div><nav id="list" aria-label="현재 주제 목차"></nav></aside>
+<main class="wrap"><div class="headingline"><div id="suggest" class="topics"><button>Roster</button><button>ACK</button><button>슬롯</button><button>세대</button><button>스냅샷</button></div><span id="count" role="status"></span></div><p id="empty" hidden>일치하는 항목이 없습니다. 짧은 단어나 코드 이름으로 검색해 보세요.</p>
+<section class="section" id="map" data-tab="start" data-heading="누가 무엇을 맡을까">
+<h2><button type="button" aria-controls="body-map" aria-expanded="true"><span class="label" hidden>한눈에</span>누가 무엇을 맡을까</button></h2>
+<div class="body" id="body-map"><figure><figcaption>일반 4인전에서 신청이 전달되는 경로</figcaption><div class="route"><a href="#join" class="stack"><svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="5" width="26" height="18" rx="2"/><path d="M12 28h8m-4-5v5M3 19h26"/></svg>클라이언트<small>신청·접속</small></a><b>신청</b><a href="#orders" class="stack"><svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="4" width="24" height="10" rx="2"/><rect x="4" y="18" width="24" height="10" rx="2"/><path d="M9 9h1m4 0h9M9 23h1m4 0h9"/></svg>로비<small>신청 중계</small></a><b>전달</b><a href="#selection" ><svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="4" width="24" height="10" rx="2"/><rect x="4" y="18" width="24" height="10" rx="2"/><path d="M9 9h1m4 0h9M9 23h1m4 0h9"/></svg>매칭<small>네 명 선발</small></a><b>명단</b><a href="#handoff" class="stack"><svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><rect x="4" y="4" width="24" height="10" rx="2"/><rect x="4" y="18" width="24" height="10" rx="2"/><path d="M9 9h1m4 0h9M9 23h1m4 0h9"/></svg>게임<small>경기 진행</small></a></div><p class="memo">입장할 때는 <strong>클라이언트 → 게임 서버</strong>로 직접 연결한다. 매칭 서버는 <a href="#ledger">Redis</a>를 켠 경우에만 배정 단계를 기록한다.</p></figure>
+<dl><div class="row" data-alt="PC"><dt>클라이언트<code>Client</code></dt><dd>플레이어가 실행하는 게임 프로그램. 로비에 신청하고 배정받은 게임 서버에 직접 접속한다.</dd></div>
+<div class="row" data-alt="로비서버"><dt>로비 서버<code>LobbyServer · CMatchMgr</code></dt><dd>로그인한 플레이어와 신청을 연결한다. 매칭 서버의 답을 받아 대기 상태와 입장 주소를 알려 준다.</dd></div>
+<div class="row" data-alt="매칭서버"><dt>매칭 서버<code>MatchServer · MatchService</code></dt><dd>여러 로비에서 온 신청을 모아 네 명을 고른다. 경기 ID를 만들고 게임 서버에 자리를 확보한다.</dd></div>
+<div class="row" data-alt="게임서버"><dt>게임 서버<code>GameServer · CObjectMgr</code></dt><dd>명단과 입장권을 확인하고 실제 경기를 진행한다. 경기 결과를 정산할 로비로 보낸다.</dd></div>
+<div class="row" data-alt="서버코어"><dt>공통 서버 코드<code>ServerCore</code></dt><dd>여러 서버가 함께 쓰는 통신·작업 처리 라이브러리. 각 서버 실행 파일에 포함된다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../docs/architecture/OVERVIEW.md" title="docs/architecture/OVERVIEW.md">architecture/OVERVIEW.md</a></div></div></section>
+<section class="section" id="one" data-tab="start" data-heading="한 경기에서 번호를 읽는 법">
+<h2><button type="button" aria-controls="body-one" aria-expanded="true"><span class="label" hidden>한눈에</span>한 경기에서 번호를 읽는 법</button></h2>
+<div class="body" id="body-one"><figure><figcaption>예시 · 로비 A와 B에서 모인 네 명이 게임 서버 1번의 슬롯 7에서 경기 M에 참가한다.</figcaption><div class="seats"><div>로비 A · 민수<strong>영웅 0번 자리</strong><span>Q1 → M</span></div><div>로비 A · 지수<strong>영웅 1번 자리</strong><span>Q2 → M</span></div><div>로비 B · 유진<strong>영웅 2번 자리</strong><span>Q3 → M</span></div><div>로비 B · 수현<strong>보스 3번 자리</strong><span>Q4 → M</span></div></div><p class="memo">네 명의 <b>신청 ID</b>는 각각 다르고 <b>경기 ID</b>는 같다. 다음 경기가 슬롯 7을 다시 써도 경기 ID는 새로 만든다.</p></figure>
+<dl><div class="row" data-alt="request id"><dt>신청 ID<code>QueueRequest.request</code></dt><dd>플레이어 한 명의 신청을 추적한다. 로비 A의 민수가 보낸 신청을 예시에서 Q1로 쓴다.</dd></div>
+<div class="row" data-alt="match id 매치아이디 매치 ID"><dt>경기 ID<code>Roster.id · Assignment.match</code></dt><dd>네 명이 함께 쓰는 경기 식별자. 매칭 서버가 만든 16바이트 난수다. 예시에서는 M으로 줄였다.</dd></div>
+<div class="row" data-alt="slot 매치번호"><dt>경기 슬롯<code>RosterAck.slot</code></dt><dd>게임 서버 안에서 한 경기에 내준 공간의 번호. 경기가 끝나 정리되면 같은 번호를 다시 쓴다.</dd></div>
+<div class="row" data-alt="시트 좌석"><dt>참가자 자리<code>Assignment.seat</code></dt><dd>한 경기 안에서 개인에게 준 번호. 영웅은 0·1·2, 보스는 3을 쓴다.</dd></div>
+<div class="row" data-alt="비트마스크 bitmask"><dt>참가 자리 표시<code>Roster.slots</code></dt><dd>네 자리의 사용 여부를 비트로 표현한다. 일반 4인전은 이진수 1111이므로 값이 15다.</dd></div>
+<div class="row" data-alt="입장 토큰 admission token 티켓"><dt>입장권<code>Participant.ticket</code></dt><dd>배정받은 사람이 게임 서버에 제시할 일회용 값. 같은 경기의 네 사람도 각각 다르다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Shared/Protocol/Peer.h" title="Shared/Protocol/Peer.h">Protocol/Peer.h</a><a href="../../Server/Match_Server/MatchService.cpp" title="Server/Match_Server/MatchService.cpp">Match_Server/MatchService.cpp</a></div></div></section>
+<section class="section" id="boundary" data-tab="start" data-heading="어디까지 끝났다는 뜻일까">
+<h2><button type="button" aria-controls="body-boundary" aria-expanded="true"><span class="label" hidden>한눈에</span>어디까지 끝났다는 뜻일까</button></h2>
+<div class="body" id="body-boundary"><figure><figcaption>확인 응답이 왔다면 무엇까지 끝났을까?</figcaption><div class="route"><div>슬롯 확보<small>게임 서버</small></div><b>이후</b><div>배정 확정<small>게임 서버</small></div><b>이후</b><div>안내 처리<small>로비 서버</small></div><b>이후</b><div>개인 입장<small>게임 서버</small></div></div></figure>
+<dl><div class="row" data-alt="등록"><dt>예약됨<code>Registered</code></dt><dd>게임 서버가 명단을 받고 슬롯을 잡았다. 아직 입장을 열기 전이다.</dd></div>
+<div class="row" data-alt="커밋"><dt>배정 확정<code>Committed</code></dt><dd>게임 서버가 해당 경기의 예약을 확정했다. Redis 사용 시 입장 가능 기록까지 끝나야 로비에 안내한다.</dd></div>
+<div class="row" data-alt="ack"><dt>입장 안내 처리<code>AssignmentAck</code></dt><dd>로비가 배정을 받아 플레이어에게 전환 안내를 보냈다는 응답이다. 실제 게임 접속은 별도로 확인한다.</dd></div>
+<div class="row" data-alt="입장 완료"><dt>개인 입장<code>Admit · CompleteAdmission</code></dt><dd>게임 서버가 이름과 입장권을 검사하고 해당 자리의 입장 처리를 마친다. 준비와 로딩은 이후 단계다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Server/Game_Server/CObjectMgr.cpp" title="Server/Game_Server/CObjectMgr.cpp">Game_Server/CObjectMgr.cpp</a><a href="../../Server/Lobby_Server/CMatchMgr.cpp" title="Server/Lobby_Server/CMatchMgr.cpp">Lobby_Server/CMatchMgr.cpp</a></div></div></section>
+<section class="section" id="join" data-tab="queue" data-heading="신청과 취소는 어떻게 구별할까">
+<h2><button type="button" aria-controls="body-join" aria-expanded="true"><span class="label" hidden>매칭 대기열</span>신청과 취소는 어떻게 구별할까</button></h2>
+<div class="body" id="body-join">
+<dl><div class="row" data-alt="CS 패킷"><dt>클라이언트 신청·취소<code>CS_MATCH_QUEUE</code></dt><dd>클라이언트가 로비에 보낸다. match가 1이면 신청, 0이면 취소다. character는 영웅 0 또는 보스 1이다.</dd></div>
+<div class="row" data-alt="SC 패킷"><dt>대기 상태 응답<code>SC_MATCH_QUEUE</code></dt><dd>로비가 알려 주는 현재 상태. waiting이 1이면 대기 중, 0이면 대기열 밖이다. 0에는 신청 거절도 포함된다.</dd></div>
+<div class="row" data-alt="릴레이"><dt>중계<code>RelayRequest · Relay</code></dt><dd>로비가 플레이어의 연결과 신청 ID를 묶어 매칭 서버로 전달한다. 응답을 기다리는 동안 다음 명령은 순서대로 보관한다.</dd></div>
+<div class="row" data-alt="join waiting"><dt>서버 간 요청과 결과<code>QueueRequest · QueueResult</code></dt><dd>로비가 매칭 서버에 신청 정보를 보내고, 매칭 서버가 대기 여부와 순번을 돌려준다.</dd></div>
+<div class="row" data-alt="pending 보류"><dt>처리 대기<code>m_pending · m_commands</code></dt><dd>m_pending에는 응답을 기다리는 신청 ID가 있다. m_commands는 같은 연결에서 뒤이어 들어온 명령을 보관한다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Server/Lobby_Server/CMatchMgr.cpp" title="Server/Lobby_Server/CMatchMgr.cpp">Lobby_Server/CMatchMgr.cpp</a><a href="../../Shared/Protocol/protocol.h" title="Shared/Protocol/protocol.h">Protocol/protocol.h</a></div></div></section>
+<section class="section" id="orders" data-tab="queue" data-heading="세 가지 순번이 필요한 이유">
+<h2><button type="button" aria-controls="body-orders" aria-expanded="true"><span class="label" hidden>매칭 대기열</span>세 가지 순번이 필요한 이유</button></h2>
+<div class="body" id="body-orders"><figure><figcaption>민수의 한 신청에서 바뀌는 값</figcaption><div class="mini"><code>generation = 3</code><span>지금 연결된 민수의 세션은 3세대다.</span></div><div class="mini"><code>order = 42</code><span>매칭 서버가 대기 순번 42를 배정했다.</span></div><div class="mini"><code>revision 1 → 2</code><span>민수가 같은 신청을 취소했다. 신청을 식별하는 ID는 같다.</span></div></figure>
+<dl><div class="row" data-alt="리비전 버전"><dt>신청 변경 번호<code>revision</code></dt><dd>같은 신청을 수정할 때마다 증가한다. 취소가 2번이면 뒤늦게 도착한 1번 신청 응답은 무시한다.</dd></div>
+<div class="row" data-alt="순서"><dt>대기 순번<code>order</code></dt><dd>여러 사람 중 먼저 신청한 사람을 가린다. 재연결로 대기열을 다시 만들 때 기존 순번을 전달할 수 있다.</dd></div>
+<div class="row" data-alt="generation 세대번호"><dt>접속 세대<code>QueueRequest.generation</code></dt><dd>신청 당시의 클라이언트 접속을 구분한다. 소켓 번호가 재사용돼도 이전 사람에게 온 응답을 걸러 낸다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Server/Match_Server/MatchService.cpp" title="Server/Match_Server/MatchService.cpp">Match_Server/MatchService.cpp</a></div></div></section>
+<section class="section" id="selection" data-tab="queue" data-heading="네 명을 고르는 기준">
+<h2><button type="button" aria-controls="body-selection" aria-expanded="true"><span class="label" hidden>매칭 대기열</span>네 명을 고르는 기준</button></h2>
+<div class="body" id="body-selection">
+<dl><div class="row" data-alt="엔트리"><dt>대기 항목<code>Entry</code></dt><dd>신청 내용, 출발 로비, 현재 대기 위치와 배정된 경기 ID를 하나로 묶은 기록이다.</dd></div>
+<div class="row" data-alt="선입선출 first in first out"><dt>역할별 선착순<code>FIFO · MatchQueue::Select</code></dt><dd>먼저 들어온 순서로 현재 선발 가능한 영웅 세 명과 보스 한 명을 고른다. 연결이 끊긴 로비의 신청은 건너뛴다.</dd></div>
+<div class="row" data-alt="소유권 중복"><dt>계정 점유<code>Claim · Owner</code></dt><dd>같은 계정이 다른 로비에서도 중복 선발되지 않도록 현재 신청에 연결해 둔다.</dd></div>
+<div class="row" data-alt="iterator 반복자"><dt>목록에서 빼기<code>Unlink · m_position</code></dt><dd>저장해 둔 위치로 목록에서 바로 뺀다. 경기 확정으로 대기열을 떠난 뒤에도 계정 점유는 유지할 수 있다.</dd></div>
+<div class="row" data-alt="취소 삭제"><dt>신청 정리<code>Retire · m_forget</code></dt><dd>목록과 계정 점유를 정리한다. 일반 취소의 경우 뒤늦은 재전송을 구별하도록 기록을 60초간 남긴다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Server/Match_Server/MatchQueue.h" title="Server/Match_Server/MatchQueue.h">Match_Server/MatchQueue.h</a></div></div></section>
+<section class="section" id="cancel" data-tab="queue" data-heading="신청 직후 취소한 예">
+<h2><button type="button" aria-controls="body-cancel" aria-expanded="true"><span class="label" hidden>매칭 대기열</span>신청 직후 취소한 예</button></h2>
+<div class="body" id="body-cancel"><figure><figcaption>배정되기 전에 취소가 처리된 경우</figcaption><div class="route"><div>신청<small>Q1 · 변경 1</small></div><b>대기 확인</b><div>취소<small>Q1 · 변경 2</small></div><b>취소 확인</b><div>재신청<small>Q2 · 변경 1</small></div></div><p class="memo">Q1과 Q2는 예시용 약칭이다. 재신청은 새 신청으로 처리돼 대기열 뒤로 간다.</p></figure>
+<dl><div class="row" data-alt="cancel"><dt>응답 전 취소<code>DrainRequests</code></dt><dd>민수가 신청 응답 전에 취소를 눌렀다면 로비가 취소를 잠시 보관한다. 대기 응답을 받으면 이어서 취소를 보낸다.</dd></div>
+<div class="row" data-alt="재등록"><dt>취소 후 재신청<code>m_bySocket · NewPeerId</code></dt><dd>취소가 확인되면 기존 신청 연결을 지운다. 다시 신청하면 새 ID와 새 대기 순번을 받는다.</dd></div>
+<div class="row" data-alt="경합 race"><dt>확정과 취소가 겹칠 때<code>m_decided</code></dt><dd>매칭 서버가 이미 확정 절차에 들어가면 뒤늦은 취소로 배정을 되돌리지 않는다. 그 전에는 취소 처리를 시작할 수 있다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Server/Lobby_Server/CMatchMgr.cpp" title="Server/Lobby_Server/CMatchMgr.cpp">Lobby_Server/CMatchMgr.cpp</a><a href="../../Server/Match_Server/MatchService.cpp" title="Server/Match_Server/MatchService.cpp">Match_Server/MatchService.cpp</a></div></div></section>
+<section class="section" id="roster" data-tab="game" data-heading="명단에는 무엇이 들어갈까">
+<h2><button type="button" aria-controls="body-roster" aria-expanded="true"><span class="label" hidden>경기 인계·정산</span>명단에는 무엇이 들어갈까</button></h2>
+<div class="body" id="body-roster">
+<dl><div class="row" data-alt="참여자"><dt>참가자<code>Participant</code></dt><dd>한 자리의 이름, 외형 정보와 입장권을 묶은 값이다.</dd></div>
+<div class="row" data-alt="로스터 roaster 명부"><dt>경기 명단<code>Roster</code></dt><dd>경기 ID, 두 기한, 참가 자리 표시와 최대 네 명의 참가자 정보다.</dd></div>
+<div class="row" data-alt="origin 복귀"><dt>출발지<code>Origin</code></dt><dd>어느 로비의 어느 실행에서 어떤 신청으로 왔는지 기록한다. 경기 후 돌아갈 주소도 들어 있다.</dd></div>
+<div class="row" data-alt="라우팅"><dt>출발지를 포함한 명단<code>RoutedRoster</code></dt><dd>경기 명단에 각 자리의 출발지를 더했다. 두 로비에서 모인 네 명을 각자 원래 로비로 돌려보낼 수 있다.</dd></div>
+<div class="row" data-alt="할당"><dt>경기 배정 기록<code>MatchAllocation</code></dt><dd>매칭 서버가 경기마다 보관하는 진행 상황. 담당 게임 서버, 예약 슬롯, 확정 여부와 네 명의 안내 수신 여부를 추적한다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Shared/Protocol/Peer.h" title="Shared/Protocol/Peer.h">Protocol/Peer.h</a><a href="../../Server/Match_Server/MatchService.cpp" title="Server/Match_Server/MatchService.cpp">Match_Server/MatchService.cpp</a></div></div></section>
+<section class="section" id="handoff" data-tab="game" data-heading="게임 서버에 경기를 넘기는 순서">
+<h2><button type="button" aria-controls="body-handoff" aria-expanded="true"><span class="label" hidden>경기 인계·정산</span>게임 서버에 경기를 넘기는 순서</button></h2>
+<div class="body" id="body-handoff">
+<dl><div class="row" data-alt="ack"><dt>명단 등록 응답<code>RosterAck</code></dt><dd>게임 서버가 명단 등록 결과와 슬롯을 알린다. Registered는 예약 성공, Busy는 여유 부족, Rejected는 거절이다.</dd></div>
+<div class="row" data-alt="commit 확약"><dt>확정 요청과 응답<code>CommitRoster → Committed</code></dt><dd>매칭 서버가 예약을 확정해 달라고 보내고 게임 서버가 경기 ID와 슬롯으로 답한다.</dd></div>
+<div class="row" data-alt="배정 결과 SC_MATCH_PLAYER SC_MATCH_ADMISSION_PACKET"><dt>배정 안내<code>Assignment</code></dt><dd>매칭 서버가 각 로비에 신청 ID, 경기 ID, 게임 주소, 자리, 입장권을 보낸다. 로비는 해당 플레이어에게 전환 정보를 보낸다.</dd></div>
+<div class="row" data-alt="확정"><dt>결정과 확인<code>m_decided · m_confirmed</code></dt><dd>매칭 서버에서 앞 값은 확정을 진행하기로 한 상태, 뒤 값은 필요한 확인이 끝나 안내 가능한 상태다.</dd></div>
+<div class="row" data-alt="질의"><dt>명단 존재 확인<code>QueryRoster · RosterStatus::Admitted</code></dt><dd>재연결 후 특정 경기 명단이 게임 서버에 남았는지 확인한다. 이 응답의 Admitted만으로는 네 명의 입장 완료를 알 수 없다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Server/Match_Server/MatchService.cpp" title="Server/Match_Server/MatchService.cpp">Match_Server/MatchService.cpp</a><a href="../../Shared/Protocol/Peer.h" title="Shared/Protocol/Peer.h">Protocol/Peer.h</a></div></div></section>
+<section class="section" id="limits" data-tab="game" data-heading="기한과 슬롯 재사용">
+<h2><button type="button" aria-controls="body-limits" aria-expanded="true"><span class="label" hidden>경기 인계·정산</span>기한과 슬롯 재사용</button></h2>
+<div class="body" id="body-limits"><figure><figcaption>기준 시각은 네 명의 명단을 만든 순간이다.</figcaption><div class="mini"><code>0초</code><span>매칭 서버가 경기 ID를 만들고 두 기한을 정한다.</span></div><div class="mini"><code>8초</code><span>새로운 명단 등록을 받을 수 있는 시간이 끝난다.</span></div><div class="mini"><code>30초</code><span>입장 확인이 덜 된 경기를 정리할 수 있다.</span></div></figure>
+<dl><div class="row" data-alt="deadline lease"><dt>등록 기한<code>registerUntil</code></dt><dd>매칭 서버가 명단을 만든 시점부터 8초 안에 새 예약을 등록해야 한다. 늦게 도착한 등록이 끝난 경기를 되살리는 일을 막는다.</dd></div>
+<div class="row" data-alt="만료 timeout"><dt>입장 기한<code>admitUntil</code></dt><dd>같은 명단 생성 시점부터 30초다. 필요한 자리가 모두 입장 확인되지 않으면 게임 서버가 종료 정리를 시작한다.</dd></div>
+<div class="row" data-alt="예약"><dt>예약 정보<code>Reservation</code></dt><dd>게임 서버가 슬롯별로 명단, 입장 기한, 실제 입장한 자리와 복귀 주소를 저장한다.</dd></div>
+<div class="row" data-alt="generation"><dt>경기 세대<code>CMatch::Generation</code></dt><dd>슬롯이 다른 경기에 재사용될 때마다 바뀌는 값이다. 이전 경기에서 예약한 작업이 새 경기에 적용되는 것을 막는다.</dd></div>
+<div class="row" data-alt="CS_LOAD_COMPLETE"><dt>준비와 로딩<code>m_clientReady · m_clientLoading</code></dt><dd>플레이어의 준비 여부와 게임 화면 로딩 완료를 각각 기록한다. 서버의 Ready와는 대상이 다르다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Server/Game_Server/CObjectMgr.cpp" title="Server/Game_Server/CObjectMgr.cpp">Game_Server/CObjectMgr.cpp</a><a href="../../Server/Match_Server/MatchService.cpp" title="Server/Match_Server/MatchService.cpp">Match_Server/MatchService.cpp</a><a href="../../Server/Game_Server/CMatch.h" title="Server/Game_Server/CMatch.h">Game_Server/CMatch.h</a></div></div></section>
+<section class="section" id="settlement" data-tab="game" data-heading="종료 확인과 보상 확인">
+<h2><button type="button" aria-controls="body-settlement" aria-expanded="true"><span class="label" hidden>경기 인계·정산</span>종료 확인과 보상 확인</button></h2>
+<div class="body" id="body-settlement">
+<dl><div class="row" data-alt="닫기 ACK"><dt>경기 종료<code>MatchClosed → ClosedAck</code></dt><dd>게임 서버가 매칭 서버에 경기 종료를 통지한다. Redis 사용 시 활성 경기와 계정 점유를 정리한 뒤 확인을 보낸다.</dd></div>
+<div class="row" data-alt="정산"><dt>정산 담당 로비<code>origins[0].lobby</code></dt><dd>일반 4인전에서는 첫 영웅의 로비 한 곳이 경기 보상을 맡는다. 플레이어가 돌아가는 로비는 각자 다를 수 있다.</dd></div>
+<div class="row" data-alt="토큰 보상 ACK"><dt>보상과 수신 확인<code>Reward → RewardAck</code></dt><dd>게임이 정산 로비로 보상을 보낸다. 로비가 로컬 기록 또는 DB 저장을 확인하고 회신한다. 여기서 token은 보상 수량이다.</dd></div>
+<div class="row" data-alt="outbox 재시도"><dt>보상 재전송 큐<code>PeerRewardQueue</code></dt><dd>게임 서버 메모리에 확인 전 보상을 보관한다. 연결이 돌아오면 같은 ID로 다시 보낸다. 프로세스가 종료되면 새로 쌓인 미확인 항목은 잃을 수 있다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Server/Game_Server/CNetworkMgr.cpp" title="Server/Game_Server/CNetworkMgr.cpp">Game_Server/CNetworkMgr.cpp</a><a href="../../Server/Lobby_Server/CNetworkMgr.cpp" title="Server/Lobby_Server/CNetworkMgr.cpp">Lobby_Server/CNetworkMgr.cpp</a><a href="../../Server/ServerCore/include/ServerCore/PeerRewards.h" title="Server/ServerCore/include/ServerCore/PeerRewards.h">ServerCore/PeerRewards.h</a></div></div></section>
+<section class="section" id="identity" data-tab="peer" data-heading="같은 서버인지 알아보는 값">
+<h2><button type="button" aria-controls="body-identity" aria-expanded="true"><span class="label" hidden>서버 연결</span>같은 서버인지 알아보는 값</button></h2>
+<div class="body" id="body-identity"><figure><figcaption>게임 1번에 다시 연결했다면</figcaption><div class="mini"><code>최초 연결</code><span>인스턴스 1 · 실행 A · 연결 5</span></div><div class="mini"><code>통신만 끊긴 뒤 재접속</code><span>인스턴스 1 · 실행 A · 연결 6</span></div><div class="mini"><code>게임 서버 재시작</code><span>인스턴스 1 · 실행 B · 연결 7</span></div></figure>
+<dl><div class="row" data-alt="동료 서버"><dt>피어<code>Peer · PeerManager</code></dt><dd>서버와 통신하는 상대 서버를 피어라고 부른다. PeerManager가 상대를 확인하고 연결·상태 통지·재연결을 관리한다.</dd></div>
+<div class="row" data-alt="role"><dt>서버 역할<code>Role</code></dt><dd>Lobby, Match, Game 중 어떤 종류의 서버인지 표시한다. QueueRequest.role은 플레이어의 영웅·보스 선택이다.</dd></div>
+<div class="row" data-alt="서버 번호"><dt>인스턴스<code>instance · PeerKey</code></dt><dd>같은 종류로 여러 대 띄운 서버 중 하나다. 역할과 번호를 합쳐 로비 1번과 게임 1번을 구별한다.</dd></div>
+<div class="row" data-alt="boot id 부트 부팅"><dt>실행 ID<code>boot · m_gameBoot</code></dt><dd>서버를 기동할 때 만드는 값이다. 같은 게임 1번이라도 재시작하면 값이 바뀐다.</dd></div>
+<div class="row" data-alt="generation"><dt>연결 세대<code>PeerConnection.m_generation</code></dt><dd>서버 간 연결 한 번을 구별하는 번호다. 같은 프로세스가 다시 연결되면 boot는 같고 연결 세대는 달라진다.</dd></div>
+<div class="row" data-alt="엔드포인트"><dt>접속 주소<code>PublicEndpoint · endpoint</code></dt><dd>접속할 IP 주소와 포트 번호다. 예를 들어 게임 서버가 알려 준 주소를 로비가 플레이어에게 전달한다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Server/ServerCore/include/ServerCore/PeerManager.h" title="Server/ServerCore/include/ServerCore/PeerManager.h">ServerCore/PeerManager.h</a></div></div></section>
+<section class="section" id="handshake" data-tab="peer" data-heading="연결과 준비는 어떻게 다를까">
+<h2><button type="button" aria-controls="body-handshake" aria-expanded="true"><span class="label" hidden>서버 연결</span>연결과 준비는 어떻게 다를까</button></h2>
+<div class="body" id="body-handshake">
+<dl><div class="row" data-alt="리스너"><dt>접속 대기와 연결 대상<code>Listener · Target</code></dt><dd>Listener는 연결을 받는 쪽이다. Target은 내가 먼저 연결할 상대다. 로비와 게임은 매칭 서버의 대기 포트로 접속한다.</dd></div>
+<div class="row" data-alt="핸드셰이크 협상"><dt>처음 주고받는 인사<code>Handshake · Hello → HelloAck</code></dt><dd>서버 역할, 인스턴스, 실행 ID와 사용할 통신 규칙 버전을 확인한다.</dd></div>
+<div class="row" data-alt="TLS pinning 인증서"><dt>상호 인증<code>mTLS · PeerCertificatePin</code></dt><dd>인증서 사용 설정에서 양쪽 서버가 서로의 인증서를 확인한다. 허용한 역할·번호와 인증서 지문이 맞아야 한다.</dd></div>
+<div class="row" data-alt="시퀀스 freeSlots"><dt>상태 통지<code>Status · sequence</code></dt><dd>현재 준비 상태와 남은 경기 슬롯 수, 접속 주소를 보낸다. sequence는 같은 연결의 상태 통지 순서를 나타낸다.</dd></div>
+<div class="row" data-alt="ServiceState 드레이닝"><dt>준비 상태<code>NotReady · Ready · Draining</code></dt><dd>순서대로 신규 처리 준비 전, 신규 처리 가능, 기존 일 마무리 중이다. Ready여도 빈 슬롯이나 동기화가 부족하면 배정이 대기한다.</dd></div>
+<div class="row" data-alt="synced"><dt>동기화 완료<code>LobbySynced · m_synced</code></dt><dd>로비가 보관하던 신청을 다시 전송해 동기화를 마쳤음을 알린다. 게임 서버는 명단 전송을 SnapshotEnd로 마친다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Server/ServerCore/src/PeerManager.cpp" title="Server/ServerCore/src/PeerManager.cpp">src/PeerManager.cpp</a></div></div></section>
+<section class="section" id="reconnect" data-tab="peer" data-heading="연결이 끊겼을 때">
+<h2><button type="button" aria-controls="body-reconnect" aria-expanded="true"><span class="label" hidden>서버 연결</span>연결이 끊겼을 때</button></h2>
+<div class="body" id="body-reconnect">
+<dl><div class="row" data-alt="하트비트"><dt>생존 확인<code>Heartbeat · Ping / Pong</code></dt><dd>주기적으로 확인 요청을 보내고 상대가 응답하는지 본다. 피어의 기본 확인 주기는 2초, 응답 제한은 6초다.</dd></div>
+<div class="row" data-alt="논스"><dt>요청 대조값<code>nonce</code></dt><dd>Ping에 넣어 보낸 숫자를 Pong으로 그대로 돌려받아 현재 기다리는 응답인지 확인한다.</dd></div>
+<div class="row" data-alt="백오프 지터"><dt>재시도 간격<code>Backoff · Jitter</code></dt><dd>실패가 반복되면 다음 접속까지 더 기다린다. 보안 연결에서는 여러 서버가 동시에 다시 접속하지 않도록 대기 시간도 조금씩 바꾼다.</dd></div>
+<div class="row" data-alt="응답 확인"><dt>확인 응답<code>ACK · Acknowledgement</code></dt><dd>상대가 특정 단계까지 처리했다는 답이다. 이름 앞부분을 보면 어떤 작업의 확인인지 알 수 있다. 예를 들어 ClosedAck는 경기 종료 확인이다.</dd></div>
+<div class="row" data-alt="펄스"><dt>주기 처리<code>Pulse</code></dt><dd>피어 루프가 주기적으로 호출하는 업무 처리 함수다. 매칭 서버에서는 원장 결과 확인과 미완료 요청 재전송을 진행한다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Server/ServerCore/src/PeerManager.cpp" title="Server/ServerCore/src/PeerManager.cpp">src/PeerManager.cpp</a></div></div></section>
+<section class="section" id="ledger" data-tab="redis" data-heading="Redis에는 무엇이 남을까">
+<h2><button type="button" aria-controls="body-ledger" aria-expanded="true"><span class="label" hidden>Redis·복구</span>Redis에는 무엇이 남을까</button></h2>
+<div class="body" id="body-ledger">
+<dl><div class="row" data-alt="레디스 저장소"><dt>매칭 원장<code>RedisMatchStore · Ledger</code></dt><dd>Redis를 켜면 매칭 서버가 경기 명단과 배정 단계를 저장한다. 신청 대기 목록은 매칭 서버 메모리에서 관리한다.</dd></div>
+<div class="row" data-alt="pool"><dt>매칭 풀<code>WOD_REDIS_POOL</code></dt><dd>같은 대기열과 경기 기록을 사용하는 서버 그룹이다. 아래 예시의 dev가 풀 이름이다. 현재 설계는 풀마다 매칭 서버 한 대를 둔다.</dd></div>
+<div class="row" data-alt="epoch 스키마"><dt>원장 식별 표식<code>wod:{dev}:schema · WOD_REDIS_EPOCH</code></dt><dd>자료 형식 버전과 운영자가 지정한 원장 식별값을 확인한다. 게임 서버의 boot와 별개다. 예시 값은 1:initial이다.</dd></div>
+<div class="row" data-alt="hash WithoutTickets"><dt>활성 경기 목록<code>wod:{dev}:matches</code></dt><dd>경기 ID로 네 명의 명단, 담당 게임 서버와 실행 ID, 슬롯 및 단계를 찾는다. 저장 직전 입장권 값은 비운다.</dd></div>
+<div class="row" data-alt="account"><dt>계정 점유 목록<code>wod:{dev}:accounts</code></dt><dd>계정이 어느 경기에 묶였는지 찾는다. 한 경기가 생성되면 네 계정의 점유가 함께 기록된다.</dd></div>
+<div class="row" data-alt="TTL 만료 tombstone"><dt>종료 표시<code>wod:{dev}:closed:경기ID</code></dt><dd>끝낸 경기의 식별 정보를 24시간 보관한다. 늦은 생성 요청이나 종료 재시도를 구별하는 데 쓴다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Server/Match_Server/RedisMatchStore.cpp" title="Server/Match_Server/RedisMatchStore.cpp">Match_Server/RedisMatchStore.cpp</a></div></div></section>
+<section class="section" id="stages" data-tab="redis" data-heading="원장 상태를 순서대로 읽기">
+<h2><button type="button" aria-controls="body-stages" aria-expanded="true"><span class="label" hidden>Redis·복구</span>원장 상태를 순서대로 읽기</button></h2>
+<div class="body" id="body-stages"><figure><figcaption>Redis를 켠 경우의 정상 배정 순서</figcaption><div class="route"><div>Preparing<small>명단 저장</small></div><b>슬롯 확보</b><div>Committing<small>확정 결정 저장</small></div><b>게임 확정</b><div>Admittable<small>입장 가능 기록</small></div></div><p class="memo">입장 가능 기록에 성공하면 매칭 서버가 소속 로비별로 배정을 보낸다.</p></figure>
+<dl><div class="row" data-alt="RedisStage"><dt>기록 전<code>None · Create</code></dt><dd>메모리에서 네 명을 골랐다. Redis의 명단 생성 응답을 받기 전에는 게임 서버 예약을 진행하지 않는다.</dd></div>
+<div class="row" data-alt="준비 중"><dt>등록 완료<code>Preparing</code></dt><dd>네 계정과 명단이 Redis에 등록됐다. 매칭 서버가 게임 서버에 슬롯을 요청할 수 있다.</dd></div>
+<div class="row" data-alt="Commit"><dt>확정 진행 중<code>Committing</code></dt><dd>게임 서버가 내준 슬롯과 확정 결정을 원장에 기록했다. 이제 게임 서버에 CommitRoster를 보낸다.</dd></div>
+<div class="row" data-alt="Admit 입장 가능"><dt>입장 안내 가능<code>Admittable</code></dt><dd>게임의 확정 응답을 받은 뒤 이 단계를 원장에 기록한다. 그다음 로비로 배정 정보를 보낸다.</dd></div>
+<div class="row" data-alt="RedisOperation"><dt>정리<code>Close</code></dt><dd>활성 경기와 네 계정의 연결을 지우고 종료 표시를 남긴다. Close는 작업 이름이고 별도 활성 단계는 없다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Server/Match_Server/RedisMatchStore.h" title="Server/Match_Server/RedisMatchStore.h">Match_Server/RedisMatchStore.h</a><a href="../../Server/Match_Server/MatchService.cpp" title="Server/Match_Server/MatchService.cpp">Match_Server/MatchService.cpp</a></div></div></section>
+<section class="section" id="durability" data-tab="redis" data-heading="같은 요청을 두 번 보내도 되는 이유">
+<h2><button type="button" aria-controls="body-durability" aria-expanded="true"><span class="label" hidden>Redis·복구</span>같은 요청을 두 번 보내도 되는 이유</button></h2>
+<div class="body" id="body-durability">
+<dl><div class="row" data-alt="atomic"><dt>원자적 실행<code>Lua · EVAL</code></dt><dd>Redis 안에서 검사와 수정을 한 번에 실행한다. 처리하는 동안 다른 명령이 중간에 끼어들지 않는다.</dd></div>
+<div class="row" data-alt="중복 방지"><dt>멱등성<code>Idempotency</code></dt><dd>똑같은 요청을 다시 보내도 결과가 한 번 처리한 것과 같다. 생성 응답이 유실돼도 같은 ID·명단·계정 점유가 확인되면 성공으로 답한다.</dd></div>
+<div class="row" data-alt="충돌"><dt>처리 결과<code>Applied · Collision · Conflict</code></dt><dd>Applied는 성공이다. Collision은 같은 경기 ID를 그대로 쓰기 어려운 경우다. Conflict는 계정이 이미 점유됐거나 활성 경기 한도가 찬 경우다.</dd></div>
+<div class="row" data-alt="notready"><dt>일시 장애와 불일치<code>Unavailable · Invalid</code></dt><dd>연결이 끊겨 결과를 못 받으면 다시 시도한다. 원장 기록이 예상과 맞지 않으면 신규 배정을 막고 대조가 필요하다고 알린다.</dd></div>
+<div class="row" data-alt="영속성"><dt>디스크 기록<code>AOF · appendfsync always</code></dt><dd>개발 시험의 Redis가 쓰기 명령을 파일에 남기고 매번 디스크 동기화를 요청한다. noeviction은 메모리가 부족할 때 기존 키의 자동 삭제를 막는다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Server/Match_Server/RedisMatchStore.cpp" title="Server/Match_Server/RedisMatchStore.cpp">Match_Server/RedisMatchStore.cpp</a></div></div></section>
+<section class="section" id="restore" data-tab="redis" data-heading="재연결과 경기 복원은 어디까지 될까">
+<h2><button type="button" aria-controls="body-restore" aria-expanded="true"><span class="label" hidden>Redis·복구</span>재연결과 경기 복원은 어디까지 될까</button></h2>
+<div class="body" id="body-restore"><figure class="alert"><strong>복구되는 정보는 무엇일까?</strong>매칭 서버가 재시작하면 살아 있는 게임 서버와 기존 명단을 대조할 수 있다. 게임 서버까지 종료되면 현재 원장만으로는 전투 중 체력과 위치를 복구할 수 없다.</figure>
+<dl><div class="row" data-alt="snapshot 스냅샷"><dt>활성 명단 사본<code>QueryActive → GameRoster → SnapshotEnd</code></dt><dd>매칭 서버가 현재 경기를 물으면 게임 서버가 명단·슬롯·확정 여부를 경기별로 보내고 전송 끝을 알린다.</dd></div>
+<div class="row" data-alt="reconciliation 정합성 복구"><dt>기록 대조<code>ReconcileStoredRoster</code></dt><dd>매칭 서버가 재시작하면 Redis 기록과 게임 서버 명단을 맞춰 본다. 일치할 때 살아 있는 게임 서버에서 입장권을 다시 확보한다.</dd></div>
+<div class="row" data-alt="재기동 크래시"><dt>새 실행 구분<code>m_gameBoot</code></dt><dd>게임 서버가 크래시 후 다시 뜨면 실행 ID가 달라진다. 새 프로세스에 이전 경기를 자동으로 넘기지 않고 계정 점유를 유지한다.</dd></div>
+<div class="row" data-alt="체크포인트"><dt>전투 복원 지점 · 설계<code>Checkpoint</code></dt><dd>전투 중 체력·위치·진행 시점 등을 저장해 두고 재시작 시 이어 갈 기준이다. 현재 매칭 원장에는 이 전투 상태가 없다.</dd></div>
+<div class="row" data-alt="장애 전환 reconnect 재접속"><dt>경기 승계와 재입장 · 설계<code>Failover · Rejoin</code></dt><dd>기존 게임 서버가 멈추면 한 서버만 경기를 이어받고 플레이어를 다시 들이는 절차다. 현재 브랜치에서는 설계 단계다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Server/Match_Server/MatchService.cpp" title="Server/Match_Server/MatchService.cpp">Match_Server/MatchService.cpp</a><a href="../../docs/development/GAME_CRASH_RECOVERY_DESIGN.html" title="docs/development/GAME_CRASH_RECOVERY_DESIGN.html">development/GAME_CRASH_RECOVERY_DESIGN.html</a></div></div></section>
+<section class="section" id="io" data-tab="network" data-heading="어떤 스레드가 통신을 처리할까">
+<h2><button type="button" aria-controls="body-io" aria-expanded="true"><span class="label" hidden>통신·실행</span>어떤 스레드가 통신을 처리할까</button></h2>
+<div class="body" id="body-io"><figure><figcaption>한 번의 송신에도 서로 다른 완료 시점이 있다.</figcaption><div class="mini"><code>WSASend</code><span>Windows에 송신 작업을 맡겼다.</span></div><div class="mini"><code>IOCP 완료</code><span>이번 요청에서 처리한 바이트 수를 받았다. 일부만 끝났다면 남은 부분을 다시 보낸다.</span></div><div class="mini"><code>업무 ACK</code><span>확인 응답을 정의한 통신에서 상대가 해당 단계를 처리했다고 알려 왔다.</span></div></figure>
+<dl><div class="row" data-alt="소켓"><dt>통신 연결과 세션<code>Socket · Session</code></dt><dd>소켓은 운영체제가 제공하는 통신 수단이다. 세션은 서버가 해당 연결의 세대와 송수신 상태를 관리하는 객체다.</dd></div>
+<div class="row" data-alt="I/O completion port 아이오씨피"><dt>완료 통지 큐<code>IOCP · IocpService</code></dt><dd>Windows가 비동기 입출력 결과를 전달하는 큐다. 로비와 게임 서버가 클라이언트 통신에 사용한다.</dd></div>
+<div class="row" data-alt="윈속 Winsock"><dt>비동기 송수신<code>WSASend · WSARecv</code></dt><dd>Windows에 송신이나 수신을 요청한다. 송신 완료는 서버가 버퍼를 다시 쓸 수 있다는 뜻이다. 상대의 업무 처리는 별도 ACK로 확인한다.</dd></div>
+<div class="row" data-alt="오버랩"><dt>작업 객체<code>OVERLAPPED · IoContext</code></dt><dd>어떤 요청이 끝났는지 찾고 그동안 버퍼를 유지하는 데 쓰는 정보다. 작업이 끝나면 객체를 풀로 돌려보낸다.</dd></div>
+<div class="row" data-alt="GQCS PQCS"><dt>완료 꺼내기와 직접 넣기<code>GetQueuedCompletionStatus · PostQueuedCompletionStatus</code></dt><dd>앞 함수로 작업 결과를 꺼낸다. 뒤 함수로는 서버가 직접 종료 신호 같은 알림을 넣는다.</dd></div>
+<div class="row" data-alt="poll 폴링"><dt>서버 사이의 통신<code>WSAPoll · PeerManager</code></dt><dd>상대 서버의 소켓 중 지금 읽거나 쓸 수 있는 것을 확인한다. PeerManager의 루프가 연결과 메시지를 처리한다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Server/ServerCore/src/Net.cpp" title="Server/ServerCore/src/Net.cpp">src/Net.cpp</a><a href="../../Server/ServerCore/src/PeerManager.cpp" title="Server/ServerCore/src/PeerManager.cpp">src/PeerManager.cpp</a></div></div></section>
+<section class="section" id="wire" data-tab="network" data-heading="패킷과 배치는 어떤 단위일까">
+<h2><button type="button" aria-controls="body-wire" aria-expanded="true"><span class="label" hidden>통신·실행</span>패킷과 배치는 어떤 단위일까</button></h2>
+<div class="body" id="body-wire">
+<dl><div class="row" data-alt="프로토콜 packing 패킹"><dt>전송 규칙<code>Protocol · ABI</code></dt><dd>양쪽이 데이터의 순서, 크기와 의미를 맞추는 약속이다. 이 프로젝트는 구조체 크기와 필드 위치, 패킷 상수를 테스트한다.</dd></div>
+<div class="row" data-alt="패킷 프레임"><dt>메시지 경계<code>Packet · Frame</code></dt><dd>TCP는 바이트가 이어진 흐름이다. 한 번에 두 메시지가 오거나 하나가 나뉘어 올 수 있어 길이를 보고 완성된 단위만 읽는다.</dd></div>
+<div class="row" data-alt="헤더 바디 body"><dt>앞부분과 본문<code>Header · Payload</code></dt><dd>피어 메시지는 길이·형식 버전·종류를 4바이트 헤더에 넣는다. 뒤에 명단이나 응답처럼 실제 내용이 붙는다.</dd></div>
+<div class="row" data-alt="v3"><dt>버전 번호<code>FrameVersion · Version</code></dt><dd>앞은 피어 메시지의 포장 형식이며 현재 1이다. 뒤는 서버 간 업무 규칙 버전이며 독립 매칭에서는 3이다.</dd></div>
+<div class="row" data-alt="batch 배치"><dt>묶음 전송<code>PacketBatch · SendMany</code></dt><dd>PacketBatch는 같은 수신자에게 보낼 여러 패킷을 모은다. SendMany는 여러 전송 요청을 한꺼번에 넘긴다.</dd></div>
+<div class="row" data-alt="회수"><dt>묶음 회수<code>AdditionalSends</code></dt><dd>한 번의 송신 완료로 함께 끝난 나머지 작업 객체를 돌려받는다. 객체마다 추가 완료 알림을 넣는 비용을 줄인다.</dd></div>
+<div class="row" data-alt="배압 역압"><dt>송신 적체<code>Backpressure</code></dt><dd>상대가 읽는 속도보다 보내려는 양이 많으면 대기가 쌓인다. 피어 업무 송신은 연결별 대기 건수와 바이트 수를 제한한다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Shared/Protocol/Peer.h" title="Shared/Protocol/Peer.h">Protocol/Peer.h</a><a href="../../Server/ServerCore/include/ServerCore/PacketBatch.h" title="Server/ServerCore/include/ServerCore/PacketBatch.h">ServerCore/PacketBatch.h</a><a href="../../Server/ServerCore/src/Net.cpp" title="Server/ServerCore/src/Net.cpp">src/Net.cpp</a></div></div></section>
+<section class="section" id="jobs" data-tab="network" data-heading="서버가 순서를 지키는 방법">
+<h2><button type="button" aria-controls="body-jobs" aria-expanded="true"><span class="label" hidden>통신·실행</span>서버가 순서를 지키는 방법</button></h2>
+<div class="body" id="body-jobs">
+<dl><div class="row" data-alt="작업자 워커 스레드 풀"><dt>작업과 실행자<code>Job · Worker</code></dt><dd>Job은 처리할 일 한 건이다. Worker는 큐에서 일을 꺼내 실행하는 스레드다. 여러 스레드를 모아 두면 worker pool이라고 부른다.</dd></div>
+<div class="row" data-alt="디스패처 직렬 병렬"><dt>작업 배분기<code>LobbyDispatcher</code></dt><dd>한 채널의 로비 작업은 차례로 실행하고 서로 다른 채널의 작업은 동시에 처리할 수 있게 배분한다.</dd></div>
+<div class="row" data-alt="배리어 전역 락 mutex"><dt>공용 접근 제한<code>Barrier · m_world</code></dt><dd>채널을 옮기는 일처럼 여러 채널을 함께 바꿀 때는 전역 작업이 단독으로 실행되도록 기다린다.</dd></div>
+<div class="row" data-alt="틱"><dt>경기 갱신<code>Tick · MatchUpdate</code></dt><dd>서버가 경기의 이동·행동·예약 작업 등을 한 번 갱신하는 단위다. 클라이언트가 화면을 그리는 주기와 구분한다.</dd></div>
+<div class="row" data-alt="AOI 관심 영역 셀"><dt>시야와 공간 구역<code>CViewList · VisibilityCells</code></dt><dd>시야는 내게 보여 줄 다른 플레이어 목록이다. 로비를 작은 셀로 나누고 가까운 후보부터 실제 거리를 검사한다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../Server/Lobby_Server/LobbyDispatcher.h" title="Server/Lobby_Server/LobbyDispatcher.h">Lobby_Server/LobbyDispatcher.h</a><a href="../../Server/Game_Server/CNetworkMgr.cpp" title="Server/Game_Server/CNetworkMgr.cpp">Game_Server/CNetworkMgr.cpp</a><a href="../../Server/Lobby_Server/VisibilityCells.h" title="Server/Lobby_Server/VisibilityCells.h">Lobby_Server/VisibilityCells.h</a></div></div></section>
+<section class="section" id="delay" data-tab="network" data-heading="측정 수치는 어디서부터 잴까">
+<h2><button type="button" aria-controls="body-delay" aria-expanded="true"><span class="label" hidden>통신·실행</span>측정 수치는 어디서부터 잴까</button></h2>
+<div class="body" id="body-delay"><figure><figcaption>예시 · 서버에서 입력 한 건을 처리하는 동안</figcaption><div class="route"><div>큐 등록<small>0 ms</small></div><b>4 ms 대기</b><div>실행 시작<small>4 ms</small></div><b>2 ms 실행</b><div>작업 종료<small>6 ms</small></div></div><p class="memo">이 예에서 큐 대기는 4ms, 실행은 2ms다. 응답이 클라이언트에 도착하는 시간은 따로 측정한다.</p></figure>
+<dl><div class="row" data-alt="입력 처리 대기"><dt>작업 대기<code>Job wait</code></dt><dd>작업이 큐에 들어가고 실행을 시작할 때까지다. 대기가 길면 먼저 들어간 작업이나 잠금 경합을 확인한다.</dd></div>
+<div class="row" data-alt="실행 시간"><dt>처리 시간<code>Execution time</code></dt><dd>실행을 시작해서 작업을 마칠 때까지다. 대기 시간이 짧아도 계산량이 많으면 처리 시간이 길 수 있다.</dd></div>
+<div class="row" data-alt="round trip time"><dt>왕복 시간<code>RTT</code></dt><dd>요청을 보내고 응답이 돌아올 때까지다. 전송과 상대 서버 처리 시간이 함께 들어간다.</dd></div>
+<div class="row" data-alt="백분위"><dt>상위 지연<code>p99</code></dt><dd>측정값의 약 99%가 이 값 이하라는 뜻이다. 예를 들어 p99가 20ms라면 가장 느린 약 1%는 더 오래 걸릴 수 있다.</dd></div></dl>
+<div class="source">관련 파일<a href="../../docs/development/SERVER_LAB.md" title="docs/development/SERVER_LAB.md">development/SERVER_LAB.md</a></div></div></section>
+<footer>독립 매칭 서버를 사용하는 일반 4인전 기준 · Redis는 선택 설정입니다.<br>
+<a href="MATCH_SERVER_DESIGN.html">독립 매칭 구조</a><a href="REDIS_GAME_SESSION_DESIGN.html">Redis 구현과 검증</a><a href="GAME_CRASH_RECOVERY_DESIGN.html">게임 서버 복구 설계</a>
+</footer></main><script>const $=id=>document.getElementById(id)
+const sections=[...document.querySelectorAll('.section')]
+const tabs=[...document.querySelectorAll('#tabs a')]
+const query=$('query'), toc=$('toc'), wide=matchMedia('(min-width:1500px)')
+let active='start',shown=[],searching=false
+function setToc(open){
+ toc.hidden=!open
+ $('toc-btn').setAttribute('aria-expanded',String(open))
+}
+function expand(section,open){
+ section.querySelector('h2 button').setAttribute('aria-expanded',String(open))
+ section.querySelector('.body').hidden=!open
+}
+function normalize(value){return value.toLowerCase().replace(/[\s_.:·-]+/g,'')}
+function updateMeasure(){
+ const box=$('dock').getBoundingClientRect()
+ document.documentElement.style.setProperty('--bar',box.height+'px')
+ document.documentElement.style.setProperty('--offset',window.scrollY+'px')
+ const current=shown.filter(s=>s.getBoundingClientRect().top<=box.bottom+40).at(-1)||shown[0]
+ const prev=toc.querySelector('[aria-current]')
+ if(current && prev?.hash!=='#'+current.id){
+  prev?.removeAttribute('aria-current')
+  const link=toc.querySelector('a[href="#'+current.id+'"]')
+  if(link){link.setAttribute('aria-current','location')
+   const nav=$('list'), pos=link.getBoundingClientRect(), frame=nav.getBoundingClientRect()
+   if(pos.bottom>frame.bottom||pos.top<frame.top)nav.scrollTop+=pos.top-frame.top-6
+  }
+ }
+}
+function show(){
+ const keyword=normalize(query.value)
+ searching=Boolean(keyword)
+ shown=[]
+ let count=0
+ $('list').replaceChildren()
+ for(const tab of tabs){
+  if(!searching&&tab.hash==='#'+active)tab.setAttribute('aria-current','page')
+  else tab.removeAttribute('aria-current')
+ }
+ for(const s of sections){
+  const scope=searching||s.dataset.tab===active
+  let matches=0
+  for(const row of s.querySelectorAll('.row')){
+   const rowMatches=keyword==='ack' ? /\bACK\b|[a-z]Ack\b|Acknowledgement|\back\b/.test(row.dataset.full) : normalize(row.dataset.full).includes(keyword)
+   row.hidden=!scope||searching&&!rowMatches
+   if(!row.hidden)matches++
+  }
+  s.hidden=!matches
+  if(!matches)continue
+  count+=matches
+  shown.push(s)
+  s.querySelectorAll('figure').forEach(f=>f.hidden=searching)
+  s.querySelector('.label').hidden=!searching
+  expand(s,searching||s.dataset.collapsed!=='true')
+  const link=document.createElement('a')
+  link.href='#'+s.id
+  link.textContent=s.dataset.heading
+  $('list').append(link)
+ }
+ $('count').textContent=searching?'전체 주제에서 '+count+'개 항목 검색됨':count+'개 항목'
+ $('empty').hidden=count>0
+ $('clear').hidden=!query.value
+ $('suggest').hidden=searching||active!=='start'
+ $('toc-btn').disabled=!count
+ if(!count)setToc(false)
+ $('allopen').disabled=$('allclose').disabled=!count
+ updateMeasure()
+}
+function openPage(key,scroll){
+ const target=sections.find(s=>s.id===key)
+ const next=target?.dataset.tab||key
+ active=tabs.some(t=>t.hash==='#'+next)?next:'start'
+ query.value=''
+ if(target)target.dataset.collapsed='false'
+ show()
+ if(!wide.matches)setToc(false)
+ if(target)target.scrollIntoView({block:'start'})
+ else if(scroll)window.scrollTo(0,0)
+ updateMeasure()
+}
+function filter(){
+ show()
+ if(!wide.matches)setToc(false)
+ if(window.scrollY>$('dock').offsetTop)window.scrollTo(0,document.querySelector('header').offsetHeight)
+}
+function clearSearch(){
+ query.value=''
+ show()
+ window.scrollTo(0,0)
+ query.focus({preventScroll:true})
+}
+document.addEventListener('click',event=>{
+ const link=event.target.closest('a[href^="#"]')
+ if(link&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){
+  event.preventDefault()
+  const key=link.hash.slice(1)
+  if(location.hash!==link.hash)history.pushState(null,'',link.hash)
+  openPage(key,true)
+  return
+ }
+ if(!wide.matches&&!toc.contains(event.target)&&!$('toc-btn').contains(event.target))setToc(false)
+})
+for(const s of sections){
+ for(const row of s.querySelectorAll('.row'))row.dataset.full=row.textContent+' '+row.dataset.alt
+ const button=s.querySelector('h2 button')
+ button.addEventListener('click',()=>{
+  const open=button.getAttribute('aria-expanded')!=='true'
+  if(!searching)s.dataset.collapsed=String(!open)
+  expand(s,open)
+  updateMeasure()
+ })
+}
+function toggleAll(open){
+ for(const s of shown){
+  if(!searching)s.dataset.collapsed=String(!open)
+  expand(s,open)
+ }
+ updateMeasure()
+}
+$('allopen').onclick=()=>toggleAll(true)
+$('allclose').onclick=()=>toggleAll(false)
+$('toc-btn').onclick=()=>setToc(toc.hidden)
+$('close-toc').onclick=()=>{setToc(false);$('toc-btn').focus()}
+$('clear').onclick=clearSearch
+query.addEventListener('input',filter)
+for(const button of document.querySelectorAll('.topics button'))button.onclick=()=>{query.value=button.textContent;filter();query.focus({preventScroll:true})}
+window.addEventListener('keydown',e=>{
+ if(e.isComposing)return
+ if(e.key==='Escape'){
+  if(!toc.hidden&&!wide.matches){setToc(false);$('toc-btn').focus()}
+  else if(query.value)clearSearch()
+ }
+ if(e.key==='/'&&document.activeElement!==query&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.preventDefault();query.focus();query.select()}
+})
+window.addEventListener('hashchange',()=>openPage(location.hash.slice(1),true))
+window.addEventListener('resize',updateMeasure)
+window.addEventListener('scroll',updateMeasure,{passive:true})
+wide.addEventListener('change',()=>setToc(wide.matches))
+setToc(wide.matches)
+openPage(location.hash.slice(1),false)</script></body></html>

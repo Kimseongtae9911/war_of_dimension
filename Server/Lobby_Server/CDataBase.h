@@ -2,9 +2,12 @@
 
 #include <sqlext.h>
 #include <sql.h>
+#include <Protocol/Peer.h>
 
 namespace wod_server
 {
+
+enum class PeerRewardCommit { Failed, Duplicate, Applied };
 
 class CDataBase
 {
@@ -32,6 +35,7 @@ class CDataBase
 
     bool SavePlayerInfo(const std::string& _id, const PlayerInfo& _playerInfo);
     bool SaveToken(const std::string& _id, int _token);
+    PeerRewardCommit CommitPeerReward(const wod::peer::Reward& _reward);
     PlayerInfo ReadBalance(const std::string& _id);
     void ApplyReward(const std::string& _operation, const std::string& _id, int _token);
     std::wstring JournalNamespace();

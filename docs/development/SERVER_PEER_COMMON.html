@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>서버 간 연결 공통화와 장애 복구</title>
+  <style>
+    :root{color-scheme:light;--bg:#f1f5f8;--surface:#fff;--ink:#102034;--muted:#40566b;--line:#c6d4df;--accent:#005f58;--accent-bg:#e2f2ed;--warn:#994100}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+    main{max-width:1100px;margin:auto;padding:40px 24px 60px}header{padding-bottom:24px;border-bottom:1px solid var(--line)}
+    h1{font-size:clamp(1.9rem,4.6vw,3.3rem);letter-spacing:-.05em;line-height:1.2;margin:0}h2{font-size:1.4rem;margin:28px 0 12px}h3{font-size:1.03rem;margin:0 0 6px}p{margin:8px 0 12px}a{color:var(--accent);text-underline-offset:.19em}
+    .subtitle,small,figcaption,.note{color:var(--muted)}.metrics,.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+    .metric,.rule,.block,figure,table{background:var(--surface);border:1px solid var(--line);border-radius:10px}
+    .metric,.rule,.block,figure{padding:14px 16px}.metric strong{display:block;color:var(--accent);font-size:1.9rem;line-height:1.25}.rule p,.block p{margin:4px 0 0}
+    figure{margin:12px 0}.topology{display:grid;grid-template-columns:minmax(0,1fr) minmax(130px,.52fr) minmax(0,1fr);gap:12px;align-items:stretch;margin-bottom:12px}
+    .link{display:grid;align-content:center;text-align:center;padding:8px;background:var(--accent-bg);border-radius:8px;color:var(--accent)}.link small{display:block}
+    .timeline{display:grid;gap:8px}.timing{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;border-bottom:1px solid var(--line);padding:8px 0}
+    .timing:last-child{border-bottom:0}.timing strong{white-space:nowrap;font-variant-numeric:tabular-nums}
+    table{width:100%;border-collapse:separate;border-spacing:0;overflow:hidden}th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}td{white-space:nowrap}thead th{background:var(--accent-bg)}tr:last-child>*{border-bottom:0}
+    .code{display:grid;grid-template-columns:1fr 1fr;gap:12px}.code pre{background:var(--bg);border-radius:6px;margin:10px 0 0;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+    code{font: .91em Consolas,monospace}li+li{margin-top:4px}.scope{border-left:4px solid var(--warn);padding-left:14px}
+    @media(max-width:720px){main{padding:28px 16px}.metrics,.rules,.topology,.code{grid-template-columns:1fr}.link{justify-items:start;text-align:left}}
+    @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#111c27;--surface:#182838;--ink:#edf5fb;--muted:#adbfce;--line:#3b5064;--accent:#90e6cc;--accent-bg:#193c3b;--warn:#ffc17b}}
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>서버 간 연결 공통화와 장애 복구</h1>
+    <p class="subtitle">로비는 게임 서버의 최신 준비 상태와 여유 슬롯을 확인한 뒤 매치를 배정한다. 연결이 복구되면 같은 업무 ID로 인계와 보상을 이어간다.</p>
+    <div class="metrics">
+      <div class="metric"><strong>16/16</strong><small>루프백 실제 서버 회귀</small></div>
+      <div class="metric"><strong>11/11</strong><small>비루프백 TLS·인증·입장 토큰</small></div>
+      <div class="metric"><strong>2×2</strong><small>로비 2대·게임 2대에서 링크 4개</small></div>
+    </div>
+  </header>
+  <section>
+    <h2>분리한 경계</h2>
+    <div class="rules">
+      <article class="rule"><h3>연결과 준비</h3><p>이전 연결은 <code>HELLO</code> 이후 배정 대상이 됐다. 이제 별도 <code>STATUS</code>가 준비, 종료 예정, 여유 슬롯을 알린다.</p></article>
+      <article class="rule"><h3>주소와 신원</h3><p>내부 접속 주소, 역할·인스턴스 ID, 플레이어에게 안내하는 주소를 각각 설정한다. 인증서 지문을 허용된 역할·인스턴스에 연결한다.</p></article>
+      <article class="rule"><h3>예약과 재시도</h3><p>같은 ID로 기존 결과를 조회한다. 보안 매치의 입장 토큰은 새 예약마다 다시 발급된다.</p></article>
+    </div>
+  </section>
+  <section>
+    <h2>실행 구조와 처리 순서</h2>
+    <figure>
+      <div class="topology">
+        <article class="block"><h3>로비 서버</h3><p><code>CMatchMgr</code>가 새 배정과 재시도를 결정한다. <code>PeerManager</code>는 내부 리스너와 피어 상태를 소유한다.</p></article>
+        <div class="link"><strong>양방향 내부 연결</strong><small>Schannel · TLS 1.2</small><small>별도 피어 작업 스레드</small></div>
+        <article class="block"><h3>게임 서버</h3><p><code>PeerManager</code>가 재연결한다. <code>CObjectMgr</code>가 예약·입장·용량을 관리하고 보상 큐는 ACK를 기다린다.</p></article>
+      </div>
+      <figcaption>플레이어 패킷은 각 서버의 기존 IOCP에서 처리한다. 다른 서버 역할도 동일한 피어 협상과 상태 교환을 사용한다. <a href="../diagrams/server-peer/common-runtime.sequence.html">재연결 순서도</a> · <a href="../diagrams/server-peer/deployment-2x2.svg">2×2 배치도</a></figcaption>
+    </figure>
+    <div class="code">
+      <article class="block"><h3>로비의 배정 조건</h3><p><code>Ready</code>이고 여유 슬롯이 있으며 기존 인계가 끝난 게임을 선택한다. <a href="../../Server/Lobby_Server/CMatchMgr.cpp">CMatchMgr.cpp</a></p><pre><code>if (peer.m_status.state == wod::peer::ServiceState::Ready &amp;&amp; peer.m_status.freeSlots &amp;&amp;
+    !m_transfers.contains(id) &amp;&amp; (retry == m_retryAfter.end() || retry-&gt;second &lt;= now))
+    return &amp;peer.m_connection;</code></pre></article>
+      <article class="block"><h3>게임의 입장 조건</h3><p>보안 매치는 예약별 128비트 토큰을 검사한다. 동일 토큰은 해당 참가자 슬롯에 한 번만 사용할 수 있다. <a href="../../Server/Game_Server/CObjectMgr.cpp">CObjectMgr.cpp</a></p><pre><code>if ((m_requireAdmissionTickets || _ticket) &amp;&amp; (!_ticket || _ticket != data.m_ticket))
+    return {};</code></pre></article>
+    </div>
+    <p>업무 대기는 연결마다 256프레임 또는 256KiB에서 제한한다. 현재 전송이 끝나면 제어 프레임부터 보낸다. 두 연결을 동시에 열어 256개 짧은 프레임, 16개 최대 크기 프레임, 다른 연결의 전송 유지와 제어 메시지 우선순위를 확인했다. <a href="../../Server/ServerCore/src/PeerManager.cpp">PeerManager.cpp</a> · <a href="../../Server/ServerCore/tests/CoreTests.cpp">ServerCore 회귀</a></p>
+  </section>
+  <section>
+    <h2>장애 상황에서 측정한 시간</h2>
+    <div class="block timeline">
+      <div class="timing"><span><code>STATUS</code>만 차단하고 배정 후보가 만료되기까지</span><strong>5.994초</strong></div>
+      <div class="timing"><span><code>PONG</code>만 차단하고 링크가 끊기기까지</span><strong>5.989초</strong></div>
+      <div class="timing"><span>로비 재시작부터 비루프백 TLS 재인증과 준비 확인까지</span><strong>0.485초</strong></div>
+      <div class="timing"><span>명단 ACK를 유실한 뒤 연결 차단 해제부터 참가자 입장까지</span><strong>0.626초</strong></div>
+    </div>
+    <p class="note">각 시간은 Release x64, DB 미사용, 동일 Windows 호스트에서 수행한 단일 시나리오 실측이다.</p>
+    <ul>
+      <li>협상만 끝난 연결, 여유 슬롯 0, 종료 예정 상태에서 새 배정을 보류했다. 종료 예정 게임 대신 다른 인스턴스가 네 명을 받았다.</li>
+      <li>평문, 인증서 누락, 미등록 지문, 잘못된 역할·인스턴스, 중복 신원과 호환되지 않는 버전을 거부했다. 역할 3도 인증과 상태 응답을 확인했다.</li>
+      <li>로비 링크가 끊긴 상태에서도 영웅 승리와 보스 승리가 각각 판정됐다. 복구 뒤 첫 보상 ACK를 유실시켰고, 동일 결과 ID는 재전송되며 로비 영수증은 경기당 한 건이었다.</li>
+    </ul>
+    <p><a href="evidence/server-peer-common-20261202.json">검증 근거</a> · <a href="MATCH_LIFECYCLE.html">경기 종료와 슬롯 재사용</a></p>
+  </section>
+  <section>
+    <h2>4채널 × 100명 전후 비교</h2>
+    <p>기준 커밋 <code>79f2e4b9</code>와 변경된 Release 빌드를 5쌍 교대 실행했다. 두 빌드 모두 로비·게임 피어 한 쌍을 연결했다. 워밍업 5초 이후 20초 동안 250ms 주기로 입력했다.</p>
+    <table>
+      <thead><tr><th scope="col">p99 버킷 상한의 중앙값</th><th scope="col">기준</th><th scope="col">변경</th></tr></thead>
+      <tbody>
+        <tr data-metric="packet_job_wait_us"><th scope="row">입력 작업 대기</th><td>4.096ms</td><td>4.096ms</td></tr>
+        <tr data-metric="lobby_movement_gap_us"><th scope="row">로비 이동 처리 간격</th><td>32.768ms</td><td>32.768ms</td></tr>
+        <tr data-metric="send_wait_us"><th scope="row">송신 작업 대기</th><td>0.001ms</td><td>0.001ms</td></tr>
+      </tbody>
+    </table>
+    <p class="note">세 지표 모두 각 실행에서 같은 히스토그램 버킷에 들어갔다. 로비 CPU 중앙값은 코어 한 개를 100%로 볼 때 188.4%에서 190.0%였다. 10회 모두 채널별 100명, 이동·정지 검증 및 종료 자원 회수를 통과했다. 비교는 루프백 모드이며 TLS 전송 비용은 포함하지 않는다.</p>
+  </section>
+  <section class="scope">
+    <h2>검증 범위</h2>
+    <p>비루프백 TLS는 같은 호스트의 실제 IPv4 인터페이스에서 검사했다. DB 활성 로비·게임 Release 컴파일과 격리 SQL 6건을 통과했다. 서로 다른 물리 호스트, 배포용 인증서, 운영 DB·P2P, 보안 모드의 그래픽 클라이언트 조작은 별도 검증 범위다. <a href="SETUP.md#서버-간-피어-설정">실행 설정</a></p>
+  </section>
+</main>
+</body>
+</html>

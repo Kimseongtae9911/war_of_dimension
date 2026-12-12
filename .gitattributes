@@ -145,3 +145,7 @@ docs/diagrams/matchmaking-queue/queue.sequence.html -text whitespace=cr-at-eol
 docs/diagrams/matchmaking-queue/dispatch.workflow.json -text whitespace=cr-at-eol
 docs/diagrams/matchmaking-queue/dispatch.workflow.html -text whitespace=cr-at-eol
 docs/development/evidence/matchmaking-index-20261129/baseline.patch -text whitespace=-blank-at-eol,-blank-at-eof
+docs/diagrams/redis-game-session/register.sequence.json -text whitespace=cr-at-eol
+docs/diagrams/redis-game-session/register.sequence.html -text whitespace=cr-at-eol
+docs/diagrams/server-peer/game-crash.sequence.json -text whitespace=cr-at-eol
+docs/diagrams/server-peer/game-crash.sequence.html -text whitespace=cr-at-eol

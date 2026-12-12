@@ -12,7 +12,7 @@ $remaining = [Collections.Generic.List[object]]::new()
 foreach ($record in $records) {
     $process = Get-Process -Id $record.ProcessId -ErrorAction SilentlyContinue
     if (-not $process) {
-        if ($record.Module -in @('LobbyServer','GameServer')) {
+        if ($record.Module -in @('MatchServer','LobbyServer','GameServer')) {
             if ($record.PSObject.Properties.Name -contains 'StopRequested' -and $record.StopRequested) {
                 Write-Warning "$($record.Module): 이전 종료 요청 후 프로세스 종료 확인, 종료 코드는 로그에서 확인하세요."
             } else {
@@ -24,7 +24,7 @@ foreach ($record in $records) {
     $null = $process.Handle
     $expectedStart = if ($record.StartTimeUtc -is [DateTime]) { $record.StartTimeUtc.ToUniversalTime() } else { [DateTime]::Parse($record.StartTimeUtc, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime() }
     if ($process.Path -ne $record.Executable -or $process.StartTime.ToUniversalTime().Ticks -ne $expectedStart.Ticks) { throw "PID $($record.ProcessId)의 실행 파일 또는 시작 시간이 변경되어 중지하지 않습니다." }
-    if ($record.Module -in @('LobbyServer','GameServer')) {
+    if ($record.Module -in @('MatchServer','LobbyServer','GameServer')) {
         try {
             $signal = [Threading.EventWaitHandle]::OpenExisting("Local\Wod.Server.Stop.$($record.ProcessId)")
             try { $null = $signal.Set() } finally { $signal.Dispose() }

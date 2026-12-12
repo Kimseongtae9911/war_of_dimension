@@ -34,7 +34,7 @@ namespace wod_server {
 			UpdateBoundingBox();
 
 			if (npc->GetBoundingBox().Intersects(m_boundingBox)) {
-				network::GetInstance()->RegisterSkillEvent(SKILL_EVENT(m_id, TimeUtil::PassedTimeMSec(1000), EPlayerSkill::SwordManJudgementSword, {}, m_matchNum, 2, {}, static_cast<int>(m_type)));
+				network::GetInstance()->RegisterSkillEvent(m_matchNum, SKILL_EVENT(m_id, TimeUtil::PassedTimeMSec(1000), EPlayerSkill::SwordManJudgementSword, {}, m_matchNum, 2, {}, static_cast<int>(m_type)));
 				for (int id : CMatchMgr::GetInstance()->GetMatchPlayers(m_matchNum)) {
 					if (id == -1)
 						continue;
@@ -58,7 +58,7 @@ namespace wod_server {
 			UpdateBoundingBox();
 
 			if (client->GetBoundingBox().Intersects(m_boundingBox)) {
-				network::GetInstance()->RegisterSkillEvent(SKILL_EVENT(m_id, TimeUtil::PassedTimeMSec(1000), EPlayerSkill::SwordManJudgementSword, {}, m_matchNum, 2, {}, static_cast<int>(m_type)));
+				network::GetInstance()->RegisterSkillEvent(m_matchNum, SKILL_EVENT(m_id, TimeUtil::PassedTimeMSec(1000), EPlayerSkill::SwordManJudgementSword, {}, m_matchNum, 2, {}, static_cast<int>(m_type)));
 
 				client->Damage(m_power, m_critical, DAMAGE_TYPE::MAGIC, m_clientID);
 				m_active = false;

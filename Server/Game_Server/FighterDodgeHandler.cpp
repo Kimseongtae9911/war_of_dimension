@@ -16,7 +16,7 @@ namespace wod_server {
 
     void FighterDodgeHandler::Handle()
     {
-        network::GetInstance()->RegisterSkillEvent({ m_client->GetID(), SkillUseTime(), m_type, m_client->GetLook(), 0, 0, TimeUtil::CurTime() });
+        network::GetInstance()->RegisterSkillEvent(m_client->GetMatchNum(), { m_client->GetID(), SkillUseTime(), m_type, m_client->GetLook(), 0, 0, TimeUtil::CurTime() });
     }
 
 }

@@ -48,6 +48,14 @@ def main():
     for repeat in range(4):
         with socket.create_connection(('127.0.0.1',8910), timeout=5) as stream:
             stream.settimeout(5)
+            name = f'CORE{repeat}'.encode().ljust(10, b'\0')
+            stream.sendall(bytes([22, 1]) + name + bytes(10))
+            for _ in range(32):
+                response = frame(stream)
+                if response and response[0] == 1:
+                    break
+            else:
+                raise AssertionError('lobby login not delivered')
             stamp = time.time_ns()//100
             rtt = bytes([18,39]) + struct.pack('<qq',stamp,stamp)
             stream.sendall(rtt*12)  # 로비 5개 budget보다 많은 batch

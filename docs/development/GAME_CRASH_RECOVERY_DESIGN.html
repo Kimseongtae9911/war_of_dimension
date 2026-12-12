@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>게임 서버 크래시 후 경기 재접속 · War Of Dimension</title>
+  <style>
+    :root { color-scheme: light; --ink: #142e35; --sub: #37575f; --line: #b5c9c9; --teal: #006a60; --amber: #8a4018; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: #f3f6f4; font: 1rem/1.55 "Malgun Gothic", system-ui, sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+    main { max-width: 66rem; margin: 0 auto; padding: 2.75rem clamp(1rem, 4vw, 3rem); }
+    header { border-top: .3rem solid var(--teal); padding-top: 1rem; }
+    h1, h2, h3, figure, ul, ol { margin: 0; }
+    h1 { font-size: clamp(1.7rem, 3.7vw, 2.65rem); line-height: 1.2; letter-spacing: -.045em; margin: .3rem 0 .7rem; }
+    h2 { font-size: 1.32rem; letter-spacing: -.025em; margin-bottom: .7rem; }
+    ul { padding-left: 1.15rem; }
+    li + li { margin-top: .24rem; }
+    li::marker { color: var(--teal); }
+    .meta, figcaption { font-size: .88rem; font-weight: 650; color: var(--sub); }
+    .panel { background: #fff; border: 1px solid var(--line); border-radius: .65rem; padding: clamp(.9rem, 2vw, 1.45rem); }
+    .flow-panel, .pair { margin-top: 1.2rem; }
+    .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .flow { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.4rem; margin-bottom: .75rem; }
+    .flow li { margin: 0; position: relative; border-top: .22rem solid var(--teal); padding: .65rem .7rem; background: #eaf4f1; }
+    .flow b, .flow span { display: block; }
+    .flow span { font-size: .88rem; color: var(--sub); margin-top: .15rem; }
+    .flow li + li::before { content: ""; position: absolute; left: -.95rem; top: 50%; width: .42rem; height: .42rem; border-top: 2px solid var(--teal); border-right: 2px solid var(--teal); transform: translateY(-50%) rotate(45deg); }
+    a { color: #005d55; text-underline-offset: .18em; }
+    a:focus-visible { outline: .16rem solid var(--teal); outline-offset: .15rem; }
+    figure { margin: 0 0 .9rem; }
+    .axis, .track { display: grid; grid-template-columns: 2fr 1fr; }
+    .axis { font-size: .85rem; margin: .45rem 0 .15rem; }
+    .ticks { display: flex; justify-content: space-between; gap: .3rem; }
+    .ticks b:last-child { color: var(--amber); }
+    .track { line-height: 1.3; text-align: center; font-size: .85rem; font-weight: 700; }
+    .track span { padding: .4rem .25rem; }
+    .saved { background: #14685d; color: white; border-radius: .3rem 0 0 .3rem; }
+    .lost { border: 1px dashed var(--amber); border-radius: 0 .3rem .3rem 0; color: #662f11; background: repeating-linear-gradient(135deg, #fcf2e7 0 6px, #f9e4cd 6px 8px); }
+    .storage { margin-top: 1.2rem; }
+    .storage table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: .85rem 0; font-size: .94rem; }
+    .storage th, .storage td { padding: .45rem clamp(.25rem, 1vw, .65rem); text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+    .storage thead { background: #eaf4f1; }
+    .storage th:first-child { width: 23%; }
+    nav { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; border-top: 1px solid var(--line); padding-top: .7rem; margin-top: 1.2rem; font-size: .89rem; }
+    @media (max-width: 49rem) { .pair { grid-template-columns: 1fr; } }
+    @media (max-width: 40rem) {
+      main { padding-top: 1.3rem; }
+      .flow { grid-template-columns: 1fr; gap: .9rem; }
+      .flow li { border-top: 0; border-left: .22rem solid var(--teal); }
+      .flow li + li::before { left: 1rem; top: -.65rem; width: .35rem; height: .35rem; transform: rotate(135deg); }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="meta">War Of Dimension · 구현 전 설계</span>
+    <h1>게임 서버 크래시 후 경기 재접속</h1>
+    <ul>
+      <li>게임 서버가 종료되면 마지막으로 확정한 전투 상태에서 같은 4인 경기를 재개한다.</li>
+      <li>여러 로비를 교체하며 운영하려면 어느 로비에서든 경기 ID로 재접속할 수 있어야 한다. <a href="#storage">저장 방식 비교</a></li>
+    </ul>
+  </header>
+
+  <section class="panel flow-panel" aria-labelledby="match-service">
+    <h2 id="match-service">먼저 분리할 매칭 서버</h2>
+    <ul>
+      <li><b>로비</b> · 접속을 유지하고 신청·취소를 전달한다. 결과는 해당 플레이어에게 안내한다.</li>
+      <li><b>매칭 서버</b> · 여러 로비의 공통 대기열에서 영웅 3명·보스 1명을 뽑고 경기 ID를 발급한다.</li>
+      <li><b>게임 서버</b> · 빈 슬롯에 명단을 등록한다. 등록 응답 후 각 로비가 입장권을 전달한다.</li>
+      <li><b>첫 합격 기준</b> · 서로 다른 로비의 2명씩이 같은 경기에 입장하고, 늦은 취소가 재신청을 지우지 않는다.</li>
+      <li><b>후속 단계</b> · 매칭 서버가 Redis에 참가자와 경기 ID를 등록한 뒤 게임 서버의 전투 사본·재접속을 연결한다.</li>
+    </ul>
+    <a href="MATCH_SERVER_DESIGN.html">독립 매칭 서버 구현 설계</a> · <a href="../diagrams/matchmaking-queue/match-service.sequence.html">두 로비가 한 경기를 만드는 통신 순서도</a>
+  </section>
+
+  <section class="panel flow-panel" aria-labelledby="sequence">
+    <h2 id="sequence">원래 로비가 복구하는 경우</h2>
+    <ol class="flow">
+      <li><b>종료 확인</b><span>감시자가 기존 게임 프로세스의 종료를 확인</span></li>
+      <li><b>경기 복원</b><span>로비가 준비된 게임 서버 한 대에 확정 사본 전달</span></li>
+      <li><b>참가자 재입장</b><span>원래 로비에서 일회용 입장권을 받아 복귀</span></li>
+      <li><b>전투 재개</b><span>마지막 확정 틱의 참가자 전원이 동기화되면 입력 허용</span></li>
+    </ol>
+    <a href="../diagrams/server-peer/game-crash.sequence.html">서버·클라이언트 간 통신 순서도 보기</a>
+  </section>
+
+  <div class="pair">
+    <section class="panel" aria-labelledby="rollback">
+      <h2 id="rollback">어디까지 되감기는가?</h2>
+      <figure>
+        <figcaption>예시 · 2초 시점의 사본을 로비가 확정한 경우</figcaption>
+        <div class="axis"><b>0초</b><div class="ticks"><b>2초</b><b>3초</b></div></div>
+        <div class="track"><span class="saved">복원되는 진행</span><span class="lost">크래시 전 1초 손실</span></div>
+      </figure>
+      <ul>
+        <li>로비가 첫 사본의 수신을 확인(ACK)하면 전투를 시작한다.</li>
+        <li>이후 복제 주기는 2초를 제안한다.</li>
+        <li>전송이 늦으면 마지막 확정 시점까지 2초 넘게 되감길 수 있다.</li>
+      </ul>
+    </section>
+    <section class="panel" aria-labelledby="state">
+      <h2 id="state">경기별로 보관할 상태</h2>
+      <ul>
+        <li><b>경기</b> · 경기 ID, 소유 서버와 세대, 참가자 계정과 자리</li>
+        <li><b>플레이어</b> · 위치, 체력, 장비, 부활·스킬의 남은 시간</li>
+        <li><b>전장</b> · 넥서스, 타워, 몬스터, 투사체와 피격 이력</li>
+        <li><b>다음 틱</b> · 경기 시계, 예약 이벤트 순서와 난수 상태</li>
+      </ul>
+    </section>
+  </div>
+
+  <section class="panel storage" aria-labelledby="storage">
+    <h2 id="storage">경기 사본을 어디에 둘까?</h2>
+    <ul>
+      <li><b>로비 고정</b> · 로비마다 자기 경기를 맡으면 수평 확장은 가능하다. 원래 로비를 내리면 사본도 사라진다.</li>
+      <li><b>다중 로비 권장안</b> · 게임 서버가 확정할 사본을 공유 저장소에 직접 쓰고, 어느 로비에서든 재입장을 받는다.</li>
+    </ul>
+    <table aria-labelledby="storage">
+      <thead><tr><th scope="col">비교 기준</th><th scope="col">원래 로비 메모리</th><th scope="col">별도 호스트의 Redis</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">게임 서버 종료</th><td>로비의 확정 사본으로 복원</td><td>Redis의 확정 사본으로 복원</td></tr>
+        <tr><th scope="row">게임·로비 동시 종료</th><td>로비가 보관하던 사본 소실</td><td>Redis가 살아 있으면 사본 유지</td></tr>
+        <tr><th scope="row">다른 로비의 조회</th><td>원래 로비를 통해 조회</td><td>경기 ID로 직접 조회</td></tr>
+        <tr><th scope="row">저장 비용</th><td>기존 피어로 전송, 로비 RAM 사용</td><td>Redis로 전송, 별도 RAM·연결 관리</td></tr>
+        <tr><th scope="row">운영 부담</th><td>로비별 메모리 한도 관리</td><td>Redis 가용성·용량·복제 정책 관리</td></tr>
+      </tbody>
+    </table>
+    <ul>
+      <li>두 안 모두 전투 틱 밖에서 사본을 보내며, 마지막 확정 틱까지 되감긴다.</li>
+      <li>클라이언트는 공통 로비 주소로 재접속한다. 접속을 받은 로비가 계정과 경기 ID로 참가 자리를 확인한다.</li>
+      <li>기존 게임이 살아 있으면 그 서버로 안내한다. 종료가 확인되면 경기별로 한 번만 대체 서버를 배정한다.</li>
+      <li>로비들이 동시에 복구해도 배정이 겹치지 않도록 소유 세대를 조건부로 갱신하고 이전 세대의 결과를 거부한다.</li>
+      <li>Redis는 메모리만 써도 된다. 단일 Redis 재시작 후 보존하려면 디스크 저장이 필요하다. <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/">저장 옵션</a></li>
+      <li>기본 비동기 복제에서는 Redis 장애 전환 시 쓰기 성공한 사본도 유실될 수 있다. <a href="https://redis.io/docs/latest/operate/oss_and_stack/management/replication/">복제 보장 범위</a></li>
+    </ul>
+  </section>
+
+  <div class="pair">
+    <section class="panel" aria-labelledby="boundaries">
+      <h2 id="boundaries">재개·무효·보상의 판단 기준</h2>
+      <ul>
+        <li>종료 확인 전에는 새 서버에 경기 소유권을 넘기지 않는다.</li>
+        <li>장애 의심 후 60초를 복귀 대기 한도로 제안한다.</li>
+        <li>크래시 확정 후 참가자가 끝내 모이지 않으면 무효 처리한다.</li>
+        <li>종료 여부가 불명확하면 플레이어는 로비로, 경기는 격리 상태로 돌린다.</li>
+        <li>로비가 승패를 이미 인수했으면 보상 정산만 이어간다.</li>
+      </ul>
+    </section>
+    <section class="panel" aria-labelledby="verification">
+      <h2 id="verification">구현 후 검증할 항목</h2>
+      <ul>
+        <li>복원 직후와 한 틱 뒤의 전투 상태·이벤트 순서를 원본과 비교한다.</li>
+        <li>서버를 강제 종료하고 보스 1명·영웅 3명의 재입장을 확인한다.</li>
+        <li>로비 A를 내린 뒤 B와 C에 동시 재접속해 같은 경기·같은 서버로 안내되는지 확인한다.</li>
+        <li>단절·재크래시·ACK 유실 때 중복 실행·지급이 각각 0건인지 확인한다.</li>
+        <li>첫 입력까지의 복구 시간, 되감긴 틱 수, 복제 부하를 측정한다.</li>
+      </ul>
+    </section>
+  </div>
+  <nav aria-label="설계 근거">
+    <a href="../diagrams/server-peer/README.md">복구 규칙과 코드 근거</a>
+    <a href="MATCH_LIFECYCLE.html">현재 경기 수명</a>
+    <a href="SERVER_PEER_COMMON.html">현재 서버 간 연결</a>
+  </nav>
+</main>
+</body>
+</html>

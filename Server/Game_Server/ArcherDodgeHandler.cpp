@@ -15,7 +15,7 @@ namespace wod_server {
 
     void ArcherDodgeHandler::Handle()
     {
-        network::GetInstance()->RegisterSkillEvent({ m_client->GetID(), SkillUseTime(), m_type, m_client->GetLook(), 0, 0, SkillUseTime() });
+        network::GetInstance()->RegisterSkillEvent(m_client->GetMatchNum(), { m_client->GetID(), SkillUseTime(), m_type, m_client->GetLook(), 0, 0, SkillUseTime() });
     }
 
 }

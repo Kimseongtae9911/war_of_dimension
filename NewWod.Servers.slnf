@@ -2,6 +2,7 @@
   "solution": {
     "path": "NewWod.slnx",
     "projects": [
+      "Server/Match_Server/Match_Server.vcxproj",
       "Server/Lobby_Server/Lobby_Server.vcxproj",
       "Server/Game_Server/Game_Server.vcxproj",
       "Server/ServerCore/ServerCore.vcxproj",

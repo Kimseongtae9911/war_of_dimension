@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "CDataBase.h"
+#include <ServerCore/PeerManager.h>
 #include "PasswordHash.h"
 
 namespace wod_server
@@ -192,6 +193,51 @@ PlayerInfo CDataBase::ReadBalance(const std::string& _id)
         throw std::runtime_error("balance account missing");
 
     return balance;
+}
+
+PeerRewardCommit CDataBase::CommitPeerReward(const wod::peer::Reward& _reward)
+{
+    SQLHSTMT statement;
+    if (!AllocStatementHandle(statement))
+        return PeerRewardCommit::Failed;
+
+    SQLWCHAR query[] = L"{CALL dbo.ApplyPeerMatchReward(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)}";
+    const auto resultId = wod::core::PeerIdText(_reward.id);
+    std::array<std::string, 4> names;
+    std::array<int, 4> tokens{};
+    SQLINTEGER outcome = 0;
+    SQLLEN indicator = SQL_NULL_DATA;
+    bool valid = SQL_SUCCEEDED(SQLPrepare(statement, query, SQL_NTS)) && BindParameter(statement, 1, resultId);
+    for (size_t i = 0; valid && i < names.size(); ++i)
+    {
+        names[i] = _reward.players[i].name;
+        tokens[i] = _reward.players[i].token;
+        const int parameter = 2 + static_cast<int>(i) * 2;
+        valid = BindParameter(statement, parameter, names[i]) && BindParameter(statement, parameter + 1, tokens[i]);
+    }
+
+    valid = valid && SQL_SUCCEEDED(SQLBindParameter(statement, 10, SQL_PARAM_OUTPUT, SQL_C_LONG, SQL_INTEGER, 0, 0, &outcome, sizeof(outcome), &indicator));
+    if (valid)
+    {
+        auto result = SQLExecute(statement);
+        if (SQL_SUCCEEDED(result))
+        {
+            do
+            {
+                result = SQLMoreResults(statement);
+            } while (SQL_SUCCEEDED(result));
+        }
+
+        valid = result == SQL_NO_DATA && indicator != SQL_NULL_DATA && (outcome == 1 || outcome == 2);
+        if (!valid)
+            Show_Error(statement, SQL_HANDLE_STMT, result);
+    }
+
+    FreeStatementHandle(statement);
+    if (!valid)
+        return PeerRewardCommit::Failed;
+
+    return outcome == 2 ? PeerRewardCommit::Applied : PeerRewardCommit::Duplicate;
 }
 
 void CDataBase::ApplyReward(const std::string& _operation, const std::string& _id, int _token)
@@ -600,7 +646,8 @@ void CDataBase::ValidateSchema()
     for (const auto& entry : m_spMap)
         sql += L"IF OBJECT_ID('dbo." + entry.second + L"','P') IS NULL THROW 50002, 'Missing DB procedure', 1; ";
 
-    sql += L"IF OBJECT_ID('dbo.SettleExpiredAuctions','P') IS NULL OR OBJECT_ID('dbo.ApplyReward','P') IS NULL OR ISNULL(COL_LENGTH('dbo.user_data','BalanceVersion'),0) <> 8 "
+    sql += L"IF OBJECT_ID('dbo.ApplyPeerMatchReward','P') IS NULL OR OBJECT_ID('dbo.PeerMatchRewardReceipt','U') IS NULL THROW 50005,'Missing peer reward migration',1; "
+           L"IF OBJECT_ID('dbo.SettleExpiredAuctions','P') IS NULL OR OBJECT_ID('dbo.ApplyReward','P') IS NULL OR ISNULL(COL_LENGTH('dbo.user_data','BalanceVersion'),0) <> 8 "
            L"OR OBJECT_ID('dbo.reward_applied','U') IS NULL OR ISNULL(COL_LENGTH('dbo.user_data','Player_Password'),0)<118 THROW 50003,'Missing DB consistency migration',1; "
            L"IF OBJECT_ID('dbo.WodLocalSchema','U') IS NOT NULL AND NOT EXISTS(SELECT 1 FROM dbo.WodLocalSchema WHERE Version=3) THROW 50004,'Unsupported DB schema version',1;";
 

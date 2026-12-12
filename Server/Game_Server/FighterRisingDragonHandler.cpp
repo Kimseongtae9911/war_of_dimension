@@ -20,7 +20,7 @@ namespace wod_server {
     {
         auto skillCsv = SkillCsvMgr::GetInstance()->GetSkillCsv(m_type);
 
-        network::GetInstance()->RegisterSkillEvent(SKILL_EVENT(m_client->GetID(), SkillUseTime(), m_type, vec3(1.f, m_client->GetPos().m_y + skillCsv->m_posOffset, 0.f), SkillDamage(), 0, SkillUseTime()));
+        network::GetInstance()->RegisterSkillEvent(m_client->GetMatchNum(), SKILL_EVENT(m_client->GetID(), SkillUseTime(), m_type, vec3(1.f, m_client->GetPos().m_y + skillCsv->m_posOffset, 0.f), SkillDamage(), 0, SkillUseTime()));
     }
 
 }

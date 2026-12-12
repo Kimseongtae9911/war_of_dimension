@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NewWod 서버 간 ACK 구현 결과</title>
+  <style>
+    :root { color-scheme: light; --ink: #172c34; --muted: #435d64; --line: #ccdce0; --accent: #006455; --surface: #fff; --tint: #edf6f4; --retry: #8a461b; --retry-bg: #fff4e8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f7fafb; color: var(--ink); font: 16px/1.65 "Malgun Gothic", "맑은 고딕", system-ui, sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+    main { max-width: 970px; margin: auto; padding: clamp(22px, 6vw, 64px) clamp(16px, 5vw, 48px); }
+    header { border-bottom: 2px solid var(--accent); padding-bottom: 24px; }
+    h1, h2, p, figure { margin: 0; }
+    h1 { margin: 4px 0 10px; font-size: clamp(26px, 5vw, 38px); line-height: 1.25; letter-spacing: -.035em; }
+    h2 { margin-bottom: 12px; font-size: 21px; }
+    small, dt { color: var(--muted); }
+    a { color: var(--accent); text-underline-offset: 3px; }
+    code { font-size: .94em; overflow-wrap: anywhere; }
+    section { margin-top: 26px; }
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
+    .metrics div { display: flex; flex-direction: column; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+    .metrics dd { order: -1; color: var(--accent); font-size: clamp(18px, 4vw, 28px); font-weight: 700; line-height: 1.25; }
+    .metrics dt { margin-top: 4px; font-size: .84rem; }
+    .context { display: block; margin-top: 8px; }
+    .flow { display: grid; gap: 12px; }
+    .flow figure { padding: 14px 16px 16px; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; }
+    .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; padding: 0; margin: 10px 0; list-style: none; }
+    .steps li { position: relative; min-width: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: 5px; background: #f7fafb; font-size: .91rem; line-height: 1.4; }
+    .steps li + li::before { position: absolute; left: -18px; top: 50%; transform: translateY(-50%); width: 13px; height: 7px; background: var(--muted); clip-path: polygon(0 40%, 65% 40%, 65% 0, 100% 50%, 65% 100%, 65% 60%, 0 60%); content: ""; }
+    .steps .ack { border-color: var(--accent); background: var(--tint); }
+    .steps small { display: block; }
+    .retry { padding: 6px 9px; border-left: 3px solid var(--retry); background: var(--retry-bg); color: var(--retry); font-size: .9rem; }
+    .split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 10px 0 0; }
+    .split p { padding: 9px 12px; border-left: 3px solid var(--line); }
+    section > p + p { margin-top: 9px; }
+    .links { margin-top: 9px; }
+    dl { margin: 0; }
+    .facts > div { display: grid; grid-template-columns: minmax(155px, 1fr) 3fr; gap: 12px; border-top: 1px solid var(--line); padding: 8px 0; }
+    dt { font-weight: 700; }
+    dd { margin: 0; }
+    details { margin-top: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+    summary { color: var(--accent); font-weight: 700; cursor: pointer; }
+    .snippet { margin: 8px 0 10px; }
+    pre { margin: 4px 0 0; padding: 10px; border-radius: 5px; background: #f0f4f6; font-size: .87rem; white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; }
+    .limits { padding: 12px 16px 16px; border-left: 3px solid var(--accent); background: var(--tint); }
+    .limits h2 { margin-bottom: 4px; }
+    @media (max-width: 620px) {
+      .facts > div, .split, .steps { grid-template-columns: 1fr; }
+      .facts > div { gap: 1px; }
+      .steps { gap: 15px; }
+      .steps li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+      .steps li + li::before { left: 17px; top: -12px; transform: rotate(90deg); }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <small>2026-12-01 · Release x64</small>
+      <h1>서버 간 매치 등록과 보상 확인</h1>
+      <p>로비는 명단 등록 ACK를 받은 뒤에만 입장을 안내한다. 게임은 보상 반영 ACK까지 신규 결과를 메모리에 보관한다.</p>
+      <dl class="metrics" aria-label="주요 검증 수치">
+        <div><dt>서버 장애 주입</dt><dd>9/9건</dd></div>
+        <div><dt>격리 SQL 검증</dt><dd>6/6건</dd></div>
+        <div><dt>로비 2대 × 게임 2대</dt><dd>연결 4개</dd></div>
+      </dl>
+      <small class="context">동일 PC 루프백 기능 검증 · 처리량과 지연의 전후 비교는 미측정</small>
+    </header>
+
+    <section aria-labelledby="cause">
+      <h2 id="cause">기존 흐름에서 놓친 확인</h2>
+      <div class="split">
+        <p><strong>매치</strong>는 명단을 송신한 직후 이동을 안내해 게임 서버의 등록 여부를 확인할 수 없었다.</p>
+        <p><strong>보상</strong>은 로비 DB 큐에 지급을 요청했고, 게임에 반영 여부를 돌려주는 응답이 없었다.</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="flow">
+      <h2 id="flow">ACK가 확정하는 상태</h2>
+      <div class="flow">
+        <figure aria-labelledby="roster-flow">
+          <figcaption id="roster-flow"><strong>매치 인계</strong></figcaption>
+          <ol class="steps" role="list">
+            <li><small>로비 → 게임</small><strong><code>Roster</code> 전송</strong></li>
+            <li><small>게임</small><strong>슬롯·명단 등록</strong></li>
+            <li class="ack"><small>게임 → 로비</small><strong><code>RosterAck</code></strong></li>
+            <li><small>로비 → 클라이언트</small><strong>입장 안내</strong></li>
+          </ol>
+          <p class="retry"><strong>ACK 유실</strong> · 연결 복구 뒤 같은 인계 ID를 다시 보낸다. ACK 전에 취소가 처리되면 이동을 안내하지 않는다.</p>
+        </figure>
+        <figure aria-labelledby="reward-flow">
+          <figcaption id="reward-flow"><strong>보상 정산</strong></figcaption>
+          <ol class="steps" role="list">
+            <li><small>게임</small><strong>결과를 메모리 큐에 보관</strong></li>
+            <li><small>게임 → 로비</small><strong><code>Reward</code> 전송</strong></li>
+            <li><small>로비 / DB</small><strong>4인 보상·영수증 커밋</strong></li>
+            <li class="ack"><small>로비 → 게임</small><strong><code>RewardAck</code></strong></li>
+          </ol>
+          <p class="retry"><strong>ACK 유실</strong> · 게임 프로세스가 살아 있는 동안 같은 ID로 재전송한다. 이미 반영된 요청이면 로비가 ACK를 다시 보내고, 게임은 확인한 항목을 큐에서 제거한다.</p>
+        </figure>
+      </div>
+      <p class="links"><a href="../diagrams/server-peer/ack.sequence.html">ACK 유실과 재전송 순서도</a> · <a href="../../Shared/Protocol/Peer.h">내부 패킷 정의</a> · <a href="SETUP.md">실행 설정</a></p>
+    </section>
+
+    <section aria-labelledby="code">
+      <h2 id="code">변경 코드 요약</h2>
+      <dl class="facts">
+        <div><dt>공통 연결·패킷</dt><dd>전용 스레드에서 <code>Hello</code>로 역할과 버전, 인스턴스를 확인하고 <code>Ping</code>/<code>Pong</code>으로 단절을 감지한다. 게임이 로비 연결을 재시도하고, 이전 연결에서 온 응답은 연결 세대로 구분한다. <a href="../../Server/ServerCore/src/PeerManager.cpp">PeerManager.cpp</a> · <a href="../../Shared/Protocol/Peer.h">Peer.h</a></dd></div>
+        <div><dt>로비 · 매치 확정</dt><dd>선택한 참가자를 대기열에 유지한다. <code>PeerAck</code>가 현재 연결, 인계 ID, 신청 상태와 기한을 검증한 뒤 입장을 안내한다. <a href="../../Server/Lobby_Server/CMatchMgr.cpp">CMatchMgr.cpp · 260줄</a></dd></div>
+        <div><dt>게임 · 슬롯·명단</dt><dd><code>RegisterRoster</code>가 같은 잠금에서 슬롯과 전체 명단을 등록한다. 같은 인계 ID는 기존 결과를 반환하고, 취소·만료된 미입장 예약은 해제한다. <a href="../../Server/Game_Server/CObjectMgr.cpp">CObjectMgr.cpp · 111줄</a></dd></div>
+        <div><dt>게임 · 보상 보관</dt><dd>신규 보상은 <code>PeerRewardQueue</code>에 삽입하고, 같은 결과 ID로 재전송한다. 전송 순서를 순환하며 원래 로비의 ACK를 확인한 뒤 제거한다. 전환 전에 생성된 대기 파일도 읽어 ACK까지 처리한다. <a href="../../Server/ServerCore/src/PeerRewards.cpp">PeerRewards.cpp</a> · <a href="../../Server/Game_Server/CNetworkMgr.cpp">CNetworkMgr.cpp · 498줄</a></dd></div>
+        <div><dt>로비 · 보상 커밋</dt><dd>별도 보상 스레드가 DB에 4인 지급과 결과 ID를 한 트랜잭션으로 기록한다. 최초 커밋과 확인된 재전송에 ACK를 보내며, 내용 충돌과 부분 실패는 지급을 확정하지 않는다. <a href="../../Server/Lobby_Server/CNetworkMgr.cpp">CNetworkMgr.cpp · 365줄</a> · <a href="../../Server/Lobby_Server/sql/ApplyPeerMatchReward.sql">ApplyPeerMatchReward.sql</a></dd></div>
+      </dl>
+      <details>
+        <summary>실제 코드에서 확인하기</summary>
+        <figure class="snippet">
+          <figcaption>로비가 현재 연결과 인계 ID에 대한 ACK인지 검사한다. <a href="../../Server/Lobby_Server/CMatchMgr.cpp">CMatchMgr.cpp · 266줄</a></figcaption>
+          <pre><code>auto&amp; transfer = found-&gt;second;
+const auto game = m_games.find(_peer.m_instance);
+if (game == m_games.end() || game-&gt;second != _peer || transfer.m_peer != _peer || transfer.m_roster.id != _ack.id)
+    return;</code></pre>
+        </figure>
+        <figure class="snippet">
+          <figcaption>게임이 신규 결과를 메모리에 삽입하고 같은 ID의 내용이 달라지면 거부한다. <a href="../../Server/ServerCore/src/PeerRewards.cpp">PeerRewards.cpp · 164줄</a></figcaption>
+          <pre><code>if (!ValidReward(_reward))
+    return false;
+
+std::lock_guard lock(m_mutex);
+const auto [entry, inserted] = m_pending.try_emplace(_reward.id, PendingReward{_reward, false});
+
+return inserted || std::memcmp(&amp;entry-&gt;second.m_reward, &amp;_reward, sizeof(_reward)) == 0;</code></pre>
+        </figure>
+      </details>
+    </section>
+
+    <section aria-labelledby="verified">
+      <h2 id="verified">검증 결과</h2>
+      <dl class="facts">
+        <div><dt>연결과 배정</dt><dd>게임이 준비되기 전에도 신청을 받았다. 로비 2대·게임 2대 사이 링크 4개를 확인했고, 게임 한 대가 중단된 뒤 남은 게임에 새 매치 4명이 입장했다.</dd></div>
+        <div><dt>매치 ACK 유실</dt><dd>연결을 끊어 첫 ACK를 유실시켰다. 복구 뒤 같은 슬롯을 반환했고, 먼저 취소한 참가자는 이동하지 않았다. 미입장 예약 251회에서 같은 빈 슬롯을 재사용했다.</dd></div>
+        <div><dt>메모리 보상 큐</dt><dd>Core 테스트에서 송신 실패 후 동일한 ID와 내용으로 재전송하고, 다른 로비의 ACK는 무시하며, 정상 ACK 이후에는 재전송하지 않는 것을 확인했다. 신규 보상은 대기 파일을 생성하지 않았다.</dd></div>
+        <div><dt>기존 파일 호환</dt><dd>기존 대기 파일을 주입해 양쪽 서버를 각각 재시작했다. ACK가 반복돼도 영수증은 1건이었다. 한 로비의 ACK 32건을 차단한 동안에도 다른 로비의 보상이 처리됐다.</dd></div>
+        <div><dt>SQL Server</dt><dd>격리 DB와 테스트용 <code>SaveToken</code>으로 최초 반영, 재전송, 금액·이름 충돌, 부분 실패 롤백, 재시도 6건을 통과했다. 잔액 합계는 같은 요청을 다시 보낸 뒤에도 46이었다.</dd></div>
+        <div><dt>기존 경로</dt><dd>서버 빌드, 클라이언트 패킷 ABI 112종·상수 108개, 4인 로딩, 채널 매칭·취소, 타이틀에서의 직접 테스트 입장이 통과했다.</dd></div>
+      </dl>
+      <p class="links"><a href="../../scripts/Test-ServerPeer.py">단절·재접속 테스트</a> · <a href="../../scripts/Test-PeerRewardSql.ps1">SQL 테스트</a> · <a href="../../scripts/Test-ServerCoreIntegration.ps1">서버 통합 회귀 테스트</a></p>
+    </section>
+
+    <section class="limits" aria-labelledby="scope">
+      <h2 id="scope">적용 범위</h2>
+      <p><strong>게임 서버가 종료되면 ACK 대기 중인 신규 메모리 항목은 복원되지 않는다.</strong> 로비 연결 단절과 로비 재시작은 게임이 살아 있는 동안 같은 ID로 재시도한다. 로컬 DB 미사용 모드에서는 로비가 검증용 영수증 파일을 남긴다.</p>
+      <p>내부 연결은 동일 PC의 루프백에서 동작한다. 전원 입장을 확인하기 전에 중단된 슬롯은 회수한다. 다른 호스트 간 연결, 진행 경기 복원과 전원 입장 확인 이후의 슬롯 회수는 후속 범위다. <a href="SERVER_PARTIAL_ADMISSION.html">일부 입장 슬롯 회수</a></p>
+      <p>DB 모드를 쓰려면 보상 프로시저를 먼저 설치한다. ACK는 토큰 DB 반영을 확인한다. 실제 경기 종료부터 운영 DB와 P2P 반영까지는 별도 검증이 필요하다. <a href="../../Server/Lobby_Server/sql/ApplyPeerMatchReward.sql">보상 프로시저</a></p>
+    </section>
+  </main>
+</body>
+</html>

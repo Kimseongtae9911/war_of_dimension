@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NewWod 게임 슬롯 할당 효율 검토</title>
+  <style>
+    :root { --ink:#172c34; --muted:#455e64; --line:#ccdce0; --accent:#006455; --tint:#edf6f4; --scan:#254d68; --bitmap:#007762; --heap:#876129; }
+    * { box-sizing:border-box; }
+    body { margin:0; color:var(--ink); background:#f7fafb; font:16px/1.6 "Malgun Gothic", "맑은 고딕", system-ui, sans-serif; word-break:keep-all; overflow-wrap:anywhere; }
+    main { max-width:960px; margin:auto; padding:clamp(23px,6vw,62px) clamp(16px,5vw,44px); }
+    h1,h2,p,figure { margin:0; }
+    h1 { margin:4px 0 9px; font-size:clamp(26px,4.4vw,38px); line-height:1.25; letter-spacing:-.035em; }
+    h2 { margin-bottom:9px; font-size:21px; }
+    header { padding-bottom:16px; border-bottom:2px solid var(--accent); }
+    small { color:var(--muted); }
+    section { margin-top:24px; }
+    a { color:var(--accent); text-underline-offset:3px; }
+    figure { margin-top:10px; }
+    figcaption { margin-bottom:6px; font-weight:700; }
+    table { width:100%; table-layout:fixed; border-collapse:collapse; }
+    th,td { padding:7px 9px; border-bottom:1px solid var(--line); }
+    th[scope="row"] { text-align:left; font-weight:500; }
+    thead th:first-child { width:38%; text-align:left; }
+    thead th:not(:first-child), td { text-align:right; }
+    td { font-variant-numeric:tabular-nums; vertical-align:middle; }
+    tr.focus { background:var(--tint); }
+    .bar { display:block; height:5px; margin:3px 0 3px auto; background:var(--line); }
+    .bar i { display:block; width:var(--width); height:100%; }
+    .scan i { background:var(--scan); }
+    .bitmap i { background:var(--bitmap); }
+    .heap i { background:var(--heap); }
+    .expiry { display:grid; grid-template-columns:minmax(155px,1fr) 2fr 70px; gap:8px; align-items:center; }
+    .expiry span:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+    .expiry .bar { width:100%; }
+    .scope { padding:12px 16px; border-left:3px solid var(--accent); background:var(--tint); }
+    .links { margin-top:7px; font-size:.91rem; }
+    .measure { margin-top:10px; color:var(--muted); }
+    @media (max-width:600px) { th,td { padding:6px 5px; font-size:.83rem; } .expiry { grid-template-columns:minmax(110px,1fr) minmax(0,1fr) 52px; gap:5px; font-size:.85rem; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <small>2026-12-02 · MSVC x64 /O2 · 자료구조 단독 측정</small>
+      <h1>게임 빈 슬롯 할당 효율 검토</h1>
+      <p><strong>현재 250개 슬롯에서는 선형 검색을 유지할 만하다.</strong> 가장 뒤의 빈 슬롯에서 비트맵이 약 34배 빨랐고, 자료구조 단독으로 약 0.12µs를 줄였다. 운영 수용량을 높이는 데는 전원 입장 이후의 슬롯 회수가 먼저다.</p>
+    </header>
+
+    <section aria-labelledby="allocation">
+      <h2 id="allocation">어느 위치가 비어 있는지가 비용을 결정한다</h2>
+      <p><code>RegisterRoster</code>는 명단 잠금 안에서 <code>std::ranges::find_if</code>로 가장 낮은 빈 번호를 고른다. 검사할 예약은 최대 250개이고, 각 예약의 크기는 324B다. <a href="../../Server/Game_Server/CObjectMgr.cpp">CObjectMgr.cpp · RegisterRoster</a></p>
+      <figure>
+        <figcaption>슬롯 번호 선택과 반환 1회 · 중앙값 ns · 막대 0–140ns</figcaption>
+        <table aria-label="세 후보의 슬롯 선택과 반환 비용">
+          <thead><tr><th scope="col">배치</th><th scope="col">선형 검색</th><th scope="col">비트맵</th><th scope="col">최소 힙</th></tr></thead>
+          <tbody>
+            <tr data-case="empty"><th scope="row">비어 있음</th><td data-variant="scan">2.49<span class="bar scan" aria-hidden="true"><i style="--width:1.78%"></i></span></td><td data-variant="bitmap">3.42<span class="bar bitmap" aria-hidden="true"><i style="--width:2.44%"></i></span></td><td data-variant="heap">17.77<span class="bar heap" aria-hidden="true"><i style="--width:12.69%"></i></span></td></tr>
+            <tr data-case="occupied_125"><th scope="row">0–124번 사용</th><td data-variant="scan">65.29<span class="bar scan" aria-hidden="true"><i style="--width:46.64%"></i></span></td><td data-variant="bitmap">3.17<span class="bar bitmap" aria-hidden="true"><i style="--width:2.26%"></i></span></td><td data-variant="heap">15.86<span class="bar heap" aria-hidden="true"><i style="--width:11.33%"></i></span></td></tr>
+            <tr data-case="occupied_249_early"><th scope="row">1번만 비어 있음</th><td data-variant="scan">2.60<span class="bar scan" aria-hidden="true"><i style="--width:1.86%"></i></span></td><td data-variant="bitmap">3.39<span class="bar bitmap" aria-hidden="true"><i style="--width:2.42%"></i></span></td><td data-variant="heap">3.80<span class="bar heap" aria-hidden="true"><i style="--width:2.71%"></i></span></td></tr>
+            <tr class="focus" data-case="occupied_249_late"><th scope="row">249번만 비어 있음</th><td data-variant="scan">128.18<span class="bar scan" aria-hidden="true"><i style="--width:91.55%"></i></span></td><td data-variant="bitmap">3.72<span class="bar bitmap" aria-hidden="true"><i style="--width:2.66%"></i></span></td><td data-variant="heap">4.34<span class="bar heap" aria-hidden="true"><i style="--width:3.10%"></i></span></td></tr>
+            <tr data-case="full"><th scope="row">가득 참 · 실패 확인</th><td data-variant="scan">118.17<span class="bar scan" aria-hidden="true"><i style="--width:84.41%"></i></span></td><td data-variant="bitmap">1.25<span class="bar bitmap" aria-hidden="true"><i style="--width:0.89%"></i></span></td><td data-variant="heap">1.21<span class="bar heap" aria-hidden="true"><i style="--width:0.87%"></i></span></td></tr>
+          </tbody>
+        </table>
+      </figure>
+    </section>
+
+    <section aria-labelledby="expiry">
+      <h2 id="expiry">만료 검사는 별도 비용이다</h2>
+      <p>피어는 100ms 간격을 목표로 예약 250개와 <code>m_rosterResults</code>를 명단 잠금 안에서 순회한다. 비용은 기록 수에도 영향을 받는다. <a href="../../Server/ServerCore/src/PeerManager.cpp">PeerManager.cpp · Run</a> · <a href="../../Server/Game_Server/CObjectMgr.cpp">CObjectMgr.cpp · ExpireRosters</a></p>
+      <figure>
+        <figcaption>만료 후보 순회 1회 · 중앙값 µs · 막대 0–4µs</figcaption>
+        <div class="expiry" data-case="idle"><span>빈 서버 · 기록 0개</span><span class="bar scan" aria-hidden="true"><i style="--width:4.45%"></i></span><span data-value>0.18</span></div>
+        <div class="expiry" data-case="active_250"><span>활성 250개 · 기록 250개</span><span class="bar scan" aria-hidden="true"><i style="--width:26.52%"></i></span><span data-value>1.06</span></div>
+        <div class="expiry" data-case="active_250_recent_750"><span>활성 250개 · 기록 1,000개</span><span class="bar scan" aria-hidden="true"><i style="--width:90.13%"></i></span><span data-value>3.61</span></div>
+      </figure>
+      <p class="measure">Ryzen 5 7500F·Windows 11에서 서버 부하 없이 단일 스레드로 측정했다. 케이스당 7회 반복하고 순서를 교대했다. 1회 표본은 할당 35만 건 또는 만료 순회 4만 건의 평균이다. 만료 표본은 실제 삭제가 없는 조건이다. 명단 잠금 대기·네트워크·실제 매치 지연은 측정하지 않았다.</p>
+      <p class="links">세 방식은 혼합 할당·해제 60,000회에서 가장 낮은 빈 슬롯을 동일하게 선택했다. <a href="evidence/match-slot-allocation-20261202.json">표본 7회·환경·소스 해시</a></p>
+    </section>
+
+    <section class="scope" aria-labelledby="decision">
+      <h2 id="decision">변경 판단</h2>
+      <p>슬롯 상한이 커지거나 명단 등록에서 잠금 대기가 확인되면 <strong>32B 비트맵</strong>을 적용한다. 64비트 단어 네 개에서 가장 낮은 빈 번호를 찾을 수 있다. 예약 확정과 연결 정리 이후의 반환을 기존 잠금 안에서 갱신해 중복 배정을 막는다.</p>
+      <p class="links">최소 힙은 선택과 반환 때 각각 힙을 갱신한다. 빈 번호가 많았던 두 시험에서는 비트맵보다 5배가량 느렸다.</p>
+      <p class="links">현재 우선순위는 전원 입장 이후의 경기 슬롯 회수다. 앞선 변경은 입장 도중 중단된 슬롯의 회수까지 검증했다. <a href="SERVER_PARTIAL_ADMISSION.html">입장 중단 슬롯 회수 보고서</a></p>
+    </section>
+  </main>
+</body>
+</html>

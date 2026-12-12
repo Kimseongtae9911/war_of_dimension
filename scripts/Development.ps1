@@ -31,8 +31,22 @@ function Get-WodPython([string] $Python = '') {
     throw 'Python 3.12 이상이 필요합니다. -Python에 실제 python.exe 경로를 지정하세요.'
 }
 
+# The local launcher pins a separate user-store certificate for each server role.
+function Get-WodLocalPeerPin([string] $Module) {
+    $rootHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($script:RepoRoot))).Substring(0,16)
+    $subject = "CN=WodLocal-$rootHash-$Module"
+    $cert = Get-ChildItem Cert:\CurrentUser\My | Where-Object {
+        $_.Subject -eq $subject -and $_.HasPrivateKey -and $_.NotAfter -gt [DateTime]::Now.AddDays(1)
+    } | Sort-Object NotAfter -Descending | Select-Object -First 1
+    if (-not $cert) {
+        $cert = New-SelfSignedCertificate -Type Custom -Subject $subject -CertStoreLocation Cert:\CurrentUser\My -KeyAlgorithm RSA -KeyLength 2048 -KeyExportPolicy NonExportable -HashAlgorithm SHA256 -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.1,1.3.6.1.5.5.7.3.2') -KeyUsage DigitalSignature,KeyEncipherment -NotAfter ([DateTime]::Now.AddMonths(3))
+    }
+    return $cert.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)
+}
+
 function Get-WodModules {
     return @(
+        @{ Name = 'MatchServer'; Project = 'Match_Server'; Directory = 'Server/Match_Server' },
         @{ Name = 'LobbyServer'; Project = 'Lobby_Server'; Directory = 'Server/Lobby_Server' },
         @{ Name = 'GameServer'; Project = 'Game_Server'; Directory = 'Server/Game_Server' },
         @{ Name = 'Client'; Project = 'WarOfDimension'; Directory = 'Client/WarOfDimension' }

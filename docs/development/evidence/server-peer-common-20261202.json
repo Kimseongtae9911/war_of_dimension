@@ -1,0 +1,578 @@
+{
+  "database_compile_and_sql_fixture": {
+    "release_x64_compile_with_database": {
+      "Lobby_Server.exe": "007f2c5a97d5e80ca45354be00594bd1ca33f4b72ff58050a88a66d45e4e4d04",
+      "Game_Server.exe": "52eb810def8b99e5b5892a342af8d37cf8c22346f6da90248befa109aec339a9"
+    },
+    "isolated_sql_case_count": 6,
+    "isolated_sql_cases": [
+      "commit",
+      "replay",
+      "amount conflict",
+      "name conflict",
+      "rollback",
+      "retry"
+    ],
+    "live_database_and_p2p": false
+  },
+  "loopback": {
+    "ok": true,
+    "cases": [
+      {
+        "case": "game-starts-without-lobby",
+        "new_game_outbox_created": false
+      },
+      {
+        "case": "queue-remains-available-with-no-ready-game"
+      },
+      {
+        "case": "handshake-without-status-does-not-enable-matchmaking"
+      },
+      {
+        "case": "ready-server-with-zero-slots-does-not-receive-rosters"
+      },
+      {
+        "case": "lost-roster-ack-reconnect-is-idempotent",
+        "recovery_ms": 625.7
+      },
+      {
+        "case": "status-expires-while-ping-remains-healthy",
+        "observed_ms": 5993.5
+      },
+      {
+        "case": "missing-pong-disconnects-and-reauthenticates",
+        "observed_ms": 5988.6
+      },
+      {
+        "case": "cancel-before-roster-ack"
+      },
+      {
+        "case": "unused-slot-reused",
+        "reservations": 251
+      },
+      {
+        "case": "partial-admission-slot-reuse",
+        "slot": 2,
+        "disconnect_cycles": 251,
+        "remaining_clients_closed": 1,
+        "expiry_cases": 1,
+        "next_match_loaded": 4,
+        "disconnect_cycles_ms": 4620.7
+      },
+      {
+        "case": "fully-admitted-slot-reuse",
+        "slot": 2,
+        "fully_admitted_cycles": 251,
+        "active_survivors_notified": 2,
+        "forced_close_ms": 3059.4,
+        "fully_admitted_cycles_ms": 6461.1,
+        "new_generation_ready_ms": 1018.2
+      },
+      {
+        "case": "accept-socket-and-client-id-reuse",
+        "connections": 2100,
+        "fresh_roster_admitted": 4,
+        "elapsed_ms": 1620.7
+      },
+      {
+        "case": "two-lobbies-two-games",
+        "links": 4
+      },
+      {
+        "case": "legacy-reward-restart-and-ack-loss",
+        "receipts": 1,
+        "replayed_acks": 4
+      },
+      {
+        "case": "reward-backlog-does-not-starve-other-lobby",
+        "blocked_rewards": 32
+      },
+      {
+        "case": "new-match-routed-to-remaining-game-during-drain",
+        "players": 4
+      }
+    ]
+  },
+  "tls": {
+    "ok": true,
+    "tls": "TLS 1.2",
+    "separate_hosts": false,
+    "cases": [
+      {
+        "case": "plaintext-rejected-by-tls-listener"
+      },
+      {
+        "case": "missing-client-certificate-rejected"
+      },
+      {
+        "case": "unknown-leaf-pin-rejected"
+      },
+      {
+        "case": "certificate-is-bound-to-role-and-instance"
+      },
+      {
+        "case": "incompatible-version-rejected-after-tls"
+      },
+      {
+        "case": "additional-role-authenticated-and-status-received",
+        "role": 3,
+        "instance": 201
+      },
+      {
+        "case": "duplicate-role-and-instance-rejected"
+      },
+      {
+        "case": "non-loopback-mtls-with-independent-identity-and-client-port",
+        "players": 4
+      },
+      {
+        "case": "missing-incorrect-and-consumed-admission-tickets-rejected"
+      },
+      {
+        "case": "restart-reauthenticates-and-restores-allocation",
+        "recovery_ms": 484.5,
+        "players": 4
+      },
+      {
+        "case": "previous-reservation-tickets-rejected-for-four-reused-names",
+        "players": 4
+      }
+    ]
+  },
+  "outcomes": {
+    "ok": true,
+    "cases": [
+      {
+        "case": "hero-wins",
+        "clients_returned": 4,
+        "slot_reused": 0,
+        "tokens": [
+          20,
+          20,
+          20,
+          10
+        ],
+        "winner_determined_while_peer_down": true,
+        "reward_transmissions": 2,
+        "receipts": 1,
+        "ack_recovery_ms": 3280.6
+      },
+      {
+        "case": "boss-wins",
+        "clients_returned": 4,
+        "slot_reused": 0,
+        "tokens": [
+          10,
+          10,
+          10,
+          20
+        ],
+        "winner_determined_while_peer_down": true,
+        "reward_transmissions": 2,
+        "receipts": 1,
+        "ack_recovery_ms": 3275.1
+      }
+    ]
+  },
+  "core": {
+    "ok": true,
+    "checks": 232080
+  },
+  "abi": {
+    "structures": 112,
+    "constants": 108
+  },
+  "integration": {
+    "Ok": true,
+    "LocalTest": true,
+    "Cases": [
+      {
+        "Passed": true,
+        "NormalStop": true,
+        "Sockets": 0,
+        "Leased": 0,
+        "Case": "network",
+        "Pending": 0
+      },
+      {
+        "Passed": true,
+        "NormalStop": true,
+        "Sockets": 0,
+        "Leased": 0,
+        "Case": "boss4",
+        "Pending": 0
+      },
+      {
+        "Passed": true,
+        "NormalStop": true,
+        "Sockets": 0,
+        "Leased": 0,
+        "Case": "boss5",
+        "Pending": 0
+      },
+      {
+        "Passed": true,
+        "Sockets": 0,
+        "Leased": 0,
+        "Case": "LobbyServer-missing-resource",
+        "Pending": 0,
+        "ExpectedExitCode": 1
+      },
+      {
+        "Passed": true,
+        "Sockets": 0,
+        "Leased": 0,
+        "Case": "GameServer-missing-resource",
+        "Pending": 0,
+        "ExpectedExitCode": 1
+      },
+      {
+        "Passed": true,
+        "Sockets": 0,
+        "Leased": 0,
+        "Case": "LobbyServer-bind-conflict",
+        "Pending": 0,
+        "ExpectedExitCode": 1
+      },
+      {
+        "Passed": true,
+        "Sockets": 0,
+        "Leased": 0,
+        "Case": "LobbyServer-peer-bind-conflict",
+        "Pending": 0,
+        "ExpectedExitCode": 1
+      }
+    ],
+    "Database": false,
+    "Configuration": "Release"
+  },
+  "performance": {
+    "distribution": "4x100",
+    "pairs": 5,
+    "paired_runs": [
+      {
+        "stage": "before",
+        "pair": 1,
+        "seed": 1,
+        "channel_population": {
+          "0": 100,
+          "1": 100,
+          "2": 100,
+          "3": 100
+        },
+        "p99_upper_us": {
+          "packet_job_wait_us": 4096,
+          "lobby_movement_gap_us": 32768,
+          "send_wait_us": 1
+        },
+        "sample_counts": {
+          "packet_job_wait_us": 29200,
+          "lobby_movement_gap_us": 262993,
+          "send_wait_us": 2000054
+        },
+        "lobby_cpu_core_percent": 198.9074727212609,
+        "generator_p99_ms": 62.000000005355105,
+        "nearby_stop_checks": 39600,
+        "shutdown_ok": true,
+        "recorded_measurement_ms": 20006,
+        "native_move_decoder": true
+      },
+      {
+        "stage": "after",
+        "pair": 1,
+        "seed": 1,
+        "channel_population": {
+          "0": 100,
+          "1": 100,
+          "2": 100,
+          "3": 100
+        },
+        "p99_upper_us": {
+          "packet_job_wait_us": 4096,
+          "lobby_movement_gap_us": 32768,
+          "send_wait_us": 1
+        },
+        "sample_counts": {
+          "packet_job_wait_us": 30400,
+          "lobby_movement_gap_us": 263349,
+          "send_wait_us": 2017885
+        },
+        "lobby_cpu_core_percent": 189.97208307242747,
+        "generator_p99_ms": 110.00000001513399,
+        "nearby_stop_checks": 39600,
+        "shutdown_ok": true,
+        "recorded_measurement_ms": 20001,
+        "native_move_decoder": true
+      },
+      {
+        "stage": "after",
+        "pair": 2,
+        "seed": 2,
+        "channel_population": {
+          "0": 100,
+          "1": 100,
+          "2": 100,
+          "3": 100
+        },
+        "p99_upper_us": {
+          "packet_job_wait_us": 4096,
+          "lobby_movement_gap_us": 32768,
+          "send_wait_us": 1
+        },
+        "sample_counts": {
+          "packet_job_wait_us": 28800,
+          "lobby_movement_gap_us": 253895,
+          "send_wait_us": 2009000
+        },
+        "lobby_cpu_core_percent": 192.56859126218941,
+        "generator_p99_ms": 30.999999988125637,
+        "nearby_stop_checks": 39600,
+        "shutdown_ok": true,
+        "recorded_measurement_ms": 20014,
+        "native_move_decoder": true
+      },
+      {
+        "stage": "before",
+        "pair": 2,
+        "seed": 2,
+        "channel_population": {
+          "0": 100,
+          "1": 100,
+          "2": 100,
+          "3": 100
+        },
+        "p99_upper_us": {
+          "packet_job_wait_us": 4096,
+          "lobby_movement_gap_us": 32768,
+          "send_wait_us": 1
+        },
+        "sample_counts": {
+          "packet_job_wait_us": 30400,
+          "lobby_movement_gap_us": 273478,
+          "send_wait_us": 2188159
+        },
+        "lobby_cpu_core_percent": 188.43565802514215,
+        "generator_p99_ms": 31.000000017229468,
+        "nearby_stop_checks": 39600,
+        "shutdown_ok": true,
+        "recorded_measurement_ms": 19996,
+        "native_move_decoder": true
+      },
+      {
+        "stage": "before",
+        "pair": 3,
+        "seed": 3,
+        "channel_population": {
+          "0": 100,
+          "1": 100,
+          "2": 100,
+          "3": 100
+        },
+        "p99_upper_us": {
+          "packet_job_wait_us": 4096,
+          "lobby_movement_gap_us": 32768,
+          "send_wait_us": 1
+        },
+        "sample_counts": {
+          "packet_job_wait_us": 30800,
+          "lobby_movement_gap_us": 265573,
+          "send_wait_us": 2124662
+        },
+        "lobby_cpu_core_percent": 178.98984639416818,
+        "generator_p99_ms": 30.999999988125637,
+        "nearby_stop_checks": 39600,
+        "shutdown_ok": true,
+        "recorded_measurement_ms": 20011,
+        "native_move_decoder": true
+      },
+      {
+        "stage": "after",
+        "pair": 3,
+        "seed": 3,
+        "channel_population": {
+          "0": 100,
+          "1": 100,
+          "2": 100,
+          "3": 100
+        },
+        "p99_upper_us": {
+          "packet_job_wait_us": 4096,
+          "lobby_movement_gap_us": 32768,
+          "send_wait_us": 1
+        },
+        "sample_counts": {
+          "packet_job_wait_us": 30800,
+          "lobby_movement_gap_us": 270756,
+          "send_wait_us": 2149466
+        },
+        "lobby_cpu_core_percent": 200.5190672439877,
+        "generator_p99_ms": 46.999999991385266,
+        "nearby_stop_checks": 39600,
+        "shutdown_ok": true,
+        "recorded_measurement_ms": 20006,
+        "native_move_decoder": true
+      },
+      {
+        "stage": "after",
+        "pair": 4,
+        "seed": 4,
+        "channel_population": {
+          "0": 100,
+          "1": 100,
+          "2": 100,
+          "3": 100
+        },
+        "p99_upper_us": {
+          "packet_job_wait_us": 4096,
+          "lobby_movement_gap_us": 32768,
+          "send_wait_us": 1
+        },
+        "sample_counts": {
+          "packet_job_wait_us": 30800,
+          "lobby_movement_gap_us": 266248,
+          "send_wait_us": 2128500
+        },
+        "lobby_cpu_core_percent": 184.30281065860146,
+        "generator_p99_ms": 30.999999988125637,
+        "nearby_stop_checks": 39600,
+        "shutdown_ok": true,
+        "recorded_measurement_ms": 20012,
+        "native_move_decoder": true
+      },
+      {
+        "stage": "before",
+        "pair": 4,
+        "seed": 4,
+        "channel_population": {
+          "0": 100,
+          "1": 100,
+          "2": 100,
+          "3": 100
+        },
+        "p99_upper_us": {
+          "packet_job_wait_us": 4096,
+          "lobby_movement_gap_us": 32768,
+          "send_wait_us": 1
+        },
+        "sample_counts": {
+          "packet_job_wait_us": 30400,
+          "lobby_movement_gap_us": 269995,
+          "send_wait_us": 2174927
+        },
+        "lobby_cpu_core_percent": 194.65021649538318,
+        "generator_p99_ms": 30.999999988125637,
+        "nearby_stop_checks": 39600,
+        "shutdown_ok": true,
+        "recorded_measurement_ms": 20022,
+        "native_move_decoder": true
+      },
+      {
+        "stage": "before",
+        "pair": 5,
+        "seed": 5,
+        "channel_population": {
+          "0": 100,
+          "1": 100,
+          "2": 100,
+          "3": 100
+        },
+        "p99_upper_us": {
+          "packet_job_wait_us": 4096,
+          "lobby_movement_gap_us": 32768,
+          "send_wait_us": 1
+        },
+        "sample_counts": {
+          "packet_job_wait_us": 30400,
+          "lobby_movement_gap_us": 270721,
+          "send_wait_us": 2182201
+        },
+        "lobby_cpu_core_percent": 188.31194240100172,
+        "generator_p99_ms": 31.000000017229468,
+        "nearby_stop_checks": 39600,
+        "shutdown_ok": true,
+        "recorded_measurement_ms": 20004,
+        "native_move_decoder": true
+      },
+      {
+        "stage": "after",
+        "pair": 5,
+        "seed": 5,
+        "channel_population": {
+          "0": 100,
+          "1": 100,
+          "2": 100,
+          "3": 100
+        },
+        "p99_upper_us": {
+          "packet_job_wait_us": 4096,
+          "lobby_movement_gap_us": 32768,
+          "send_wait_us": 1
+        },
+        "sample_counts": {
+          "packet_job_wait_us": 30800,
+          "lobby_movement_gap_us": 249246,
+          "send_wait_us": 1960244
+        },
+        "lobby_cpu_core_percent": 171.41934894882363,
+        "generator_p99_ms": 15.999999974155799,
+        "nearby_stop_checks": 39600,
+        "shutdown_ok": true,
+        "recorded_measurement_ms": 20008,
+        "native_move_decoder": true
+      }
+    ],
+    "setup": {
+      "warmup_s": 5,
+      "measure_s": 20,
+      "input_interval_ms": 250,
+      "lobby_workers": 4,
+      "peer_profile": "loopback",
+      "cpu": "AMD Ryzen 5 7500F",
+      "logical_processors": 12,
+      "platform": "Windows-11-10.0.26300-SP0"
+    },
+    "before_commit": "79f2e4b9a5d47746341ceed2a6df74101f40d10f",
+    "after_sources_sha256": "9c3e7dbe4ad4763d05e0e225152aacbdbfce24a726b8ee00e4eea5d0c9cebbf1",
+    "assets_sha256": "8168fef314b63d636e1e4227bec0968e7df7da1b297aefe5e0f8c54ec297eca5",
+    "executables": {
+      "before": {
+        "Game_Server.exe": "f7f40d8466972c2b9f65121a950d5208b262aea0242a9cd815bb09d8d7dcff12",
+        "Lobby_Server.exe": "62c897b5cb68a2246ed01551d797e6b8524d6959fc797c9d8e3e83d8b4d0e679"
+      },
+      "after": {
+        "Lobby_Server.exe": "61352cdff8c01337ecb36f61df94d205c69cf9117df899df9c66dea8619e4d26",
+        "Game_Server.exe": "7c352acc7f6d8ffca2920645238b428552c7103cb0ce22104c6c356ceb2712b6"
+      }
+    },
+    "median_of_run_p99_upper_us": {
+      "packet_job_wait_us": {
+        "before": 4096,
+        "after": 4096
+      },
+      "lobby_movement_gap_us": {
+        "before": 32768,
+        "after": 32768
+      },
+      "send_wait_us": {
+        "before": 1,
+        "after": 1
+      }
+    },
+    "median_lobby_cpu_core_percent": {
+      "before": 188.43565802514215,
+      "after": 189.97208307242747
+    },
+    "current_code_alignment": {
+      "Lobby_Server.exe": {
+        "same_text_section": true,
+        "measured_sha256": "40fc94e6cb43833ab52bd7209fea14668e03c77fd9348807060ca881ea1abc94",
+        "current_sha256": "40fc94e6cb43833ab52bd7209fea14668e03c77fd9348807060ca881ea1abc94"
+      },
+      "Game_Server.exe": {
+        "same_text_section": true,
+        "measured_sha256": "a41ff60cda35051d48ca6d51a87f1a74b1a9771c14cc5a5e0a158eabdb3852ce",
+        "current_sha256": "a41ff60cda35051d48ca6d51a87f1a74b1a9771c14cc5a5e0a158eabdb3852ce"
+      }
+    }
+  }
+}

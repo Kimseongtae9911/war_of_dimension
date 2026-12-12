@@ -31,6 +31,7 @@ try {
         $migration = $connection.BeginTransaction()
         $command.Transaction = $migration
         $schema = Get-Content -LiteralPath (Join-Path $script:RepoRoot 'database/local-schema.sql') -Raw -Encoding utf8
+        $schema += "`nGO`n" + (Get-Content -LiteralPath (Join-Path $script:RepoRoot 'Server/Lobby_Server/sql/ApplyPeerMatchReward.sql') -Raw -Encoding utf8)
         foreach ($batch in [regex]::Split($schema, '(?im)^GO\s*$')) {
             if ([string]::IsNullOrWhiteSpace($batch)) { continue }
             $command.CommandText = $batch
@@ -71,6 +72,8 @@ try {
         $migration = $null
         $command.Transaction = $null
     }
+    $command.CommandText = "IF OBJECT_ID('dbo.ApplyPeerMatchReward','P') IS NULL OR OBJECT_ID('dbo.PeerMatchRewardReceipt','U') IS NULL THROW 50005,'Missing peer reward migration',1;"
+    [void]$command.ExecuteNonQuery()
     $command.CommandText = 'SELECT COUNT(*) FROM sys.procedures WHERE schema_id=SCHEMA_ID(''dbo'');'
     $count = [int]$command.ExecuteScalar()
     if ($count -lt 18) { throw '필수 저장 프로시저가 부족합니다.' }

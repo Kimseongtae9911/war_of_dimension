@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NewWod 입장 중단 슬롯 회수</title>
+  <style>
+    :root { color-scheme: light; --ink: #172c34; --muted: #435d64; --line: #ccdce0; --accent: #006455; --tint: #edf6f4; }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: #f7fafb; font: 16px/1.65 "Malgun Gothic", "맑은 고딕", system-ui, sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
+    main { max-width: 970px; margin: auto; padding: clamp(24px, 6vw, 60px) clamp(16px, 5vw, 46px); }
+    h1, h2, p, ol, dl, figure { margin: 0; }
+    h1 { margin: 4px 0 10px; font-size: clamp(26px, 4.2vw, 38px); line-height: 1.25; letter-spacing: -.035em; }
+    h2 { margin-bottom: 9px; font-size: 21px; }
+    header { padding-bottom: 19px; border-bottom: 2px solid var(--accent); }
+    small, dt { color: var(--muted); }
+    a { color: var(--accent); text-underline-offset: 3px; }
+    section { margin-top: 23px; }
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 15px 0 6px; }
+    .metrics div { display: flex; flex-direction: column; padding: 9px 12px; border: 1px solid var(--line); border-radius: 7px; background: #fff; }
+    .metrics dd { order: -1; color: var(--accent); font-size: clamp(18px, 4vw, 27px); font-weight: 700; line-height: 1.25; }
+    .metrics dt { font-size: .86rem; }
+    figure { padding: 13px 15px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+    .steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 17px; padding: 0; margin: 0 0 9px; list-style: none; }
+    .steps li { position: relative; min-width: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: 5px; background: #f7fafb; font-size: .94rem; line-height: 1.45; }
+    .steps li + li::before { position: absolute; left: -16px; top: 50%; transform: translateY(-50%); width: 13px; height: 7px; background: var(--muted); clip-path: polygon(0 40%, 65% 40%, 65% 0, 100% 50%, 65% 100%, 65% 60%, 0 60%); content: ""; }
+    .steps li:last-child { border-color: var(--accent); background: var(--tint); }
+    .steps small { display: block; }
+    figcaption, .links { font-size: .92rem; }
+    .links { margin-top: 9px; }
+    .facts > div { display: grid; grid-template-columns: minmax(145px, 1fr) 3fr; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+    dt { font-weight: 700; }
+    dd { margin: 0; }
+    details { margin-top: 10px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+    summary { font-weight: 700; color: var(--accent); cursor: pointer; }
+    pre { margin: 8px 0 3px; padding: 9px; border-radius: 5px; background: #f0f4f6; font-size: .85rem; white-space: pre-wrap; word-break: normal; overflow-wrap: anywhere; }
+    .limits { padding: 11px 15px 14px; border-left: 3px solid var(--accent); background: var(--tint); }
+    .limits h2 { margin-bottom: 4px; }
+    @media (max-width: 620px) {
+      .steps, .facts > div { grid-template-columns: 1fr; }
+      .steps { gap: 14px; }
+      .steps li + li::before { left: 17px; top: -12px; transform: rotate(90deg); }
+      .facts > div { gap: 1px; }
+      .metrics div { padding: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <small>2026-12-02 · Release x64 · LOCAL_TEST</small>
+      <h1>입장 도중 중단된 경기 슬롯 회수</h1>
+      <p>일부만 입장한 매치가 중단되면, 게임 서버가 기존 연결과 대기 작업을 정리한 뒤 같은 슬롯을 다시 배정한다.</p>
+      <dl class="metrics" aria-label="주요 검증 결과">
+        <div><dt>같은 슬롯 재사용</dt><dd>251/251회</dd></div>
+        <div><dt>이탈·만료 경계 사례</dt><dd>2/2건</dd></div>
+        <div><dt>재배정 후 로딩 완료</dt><dd>4/4명</dd></div>
+      </dl>
+      <small>같은 PC의 실제 게임 서버와 TCP 연결로 수행한 기능 검사다.</small>
+    </header>
+
+    <section aria-labelledby="cause">
+      <h2 id="cause">슬롯이 소진된 이유</h2>
+      <p>이전에는 한 명이라도 입장한 예약이 만료되면 <code>m_retired</code>를 설정했다. 이후 명단 등록이 그 슬롯을 계속 건너뛰어, 이런 실패가 누적되면 신규 배정 용량이 줄어들었다.</p>
+    </section>
+
+    <section aria-labelledby="flow">
+      <h2 id="flow">회수와 재배정 흐름</h2>
+      <figure>
+        <ol class="steps" role="list">
+          <li><small>종료 결정</small><strong>입장 중 이탈·만료</strong></li>
+          <li><small>이전 예약 차단</small><strong>새 입장 중단</strong></li>
+          <li><small>소유권 종료</small><strong>연결 종료 완료 대기</strong></li>
+          <li><small>다음 배정</small><strong>참가자·작업 큐 초기화</strong></li>
+        </ol>
+        <figcaption>게임 서버는 마지막 연결의 IOCP 종료 완료를 받은 뒤 슬롯을 비운다. 이전 연결이 대기 작업을 추가할 수 있는 동안 슬롯을 예약 상태로 유지한다.</figcaption>
+      </figure>
+      <p class="links"><a href="../diagrams/server-peer/partial-admission.sequence.html">연결 종료와 슬롯 재배정 순서도</a></p>
+    </section>
+
+    <section aria-labelledby="code">
+      <h2 id="code">변경 코드 요약</h2>
+      <dl class="facts">
+        <div><dt>입장 중단</dt><dd>명단 이름을 제거하고 이전 인계 결과를 <code>Cancelled</code>로 바꾼다. 남아 있는 연결의 종료는 명단 잠금을 해제한 뒤 요청한다. <a href="../../Server/Game_Server/CObjectMgr.cpp">CObjectMgr.cpp · BeginAdmissionClose</a></dd></div>
+        <div><dt>종료와 반환</dt><dd>서버가 중단한 TCP 연결은 직접 닫고, ServerCore의 종료 완료에서 참가자별 종료 비트를 기록한다. 입장 비트와 종료 비트가 같아진 뒤 <code>ResetAdmission</code>이 참가자 ID와 대기 작업을 초기화한다. <a href="../../Server/Game_Server/CObjectMgr.cpp">CObjectMgr.cpp · ReleaseClosedAdmission</a> · <a href="../../Server/Game_Server/CMatch.cpp">CMatch.cpp · ResetAdmission</a></dd></div>
+        <div><dt>소켓과 시험 경로</dt><dd>소켓과 클라이언트 ID를 연결한 뒤 첫 수신을 등록한다. 종료한 매핑을 한 번만 제거하고, 제목 화면의 단독 입장 시험은 확인된 1인 예약에서 처리한다. <a href="../../Server/Game_Server/CNetworkMgr.cpp">CNetworkMgr.cpp</a> · <a href="../../Server/Game_Server/CPacketMgr.cpp">CPacketMgr.cpp</a></dd></div>
+      </dl>
+      <details>
+        <summary>실제 코드에서 슬롯 반환 조건 보기</summary>
+        <pre><code>if (_slot.m_disconnected != _slot.m_admitted)
+    return;
+
+const auto index = static_cast&lt;int&gt;(&amp;_slot - m_reservations.data());
+if (_slot.m_admitted)
+    CMatchMgr::GetInstance()-&gt;GetMatch(index).ResetAdmission();
+
+_slot = {};</code></pre>
+        <a href="../../Server/Game_Server/CObjectMgr.cpp">CObjectMgr.cpp · 308줄</a>
+      </details>
+    </section>
+
+    <section aria-labelledby="verified">
+      <h2 id="verified">검증 결과</h2>
+      <dl class="facts">
+        <div><dt>반복 입장·이탈</dt><dd>테스트 피어로 4인 명단을 등록한 뒤 실제 게임 연결 한 개를 로그인하고 종료했다. 251회 모두 같은 슬롯 번호를 돌려받았다.</dd></div>
+        <div><dt>이탈·만료</dt><dd>두 명이 입장한 뒤 한 명이 이탈하자 게임 서버가 나머지 연결을 닫았다. 별도 시험에서는 일부 입장한 상태로 기한이 지나 같은 슬롯을 반환했다.</dd></div>
+        <div><dt>재배정과 회귀</dt><dd>회수한 슬롯에서 새 네 명이 직업 응답과 경기 시작을 확인하고 로딩을 마쳤다. 기존 서버 연결·보상 회귀, 패킷 ABI, 4인 로딩, 타이틀 직접 입장도 검사했다.</dd></div>
+      </dl>
+      <p class="links"><a href="../../scripts/Test-ServerPeer.py">장애 주입과 재배정 테스트</a> · <a href="../../scripts/Test-ServerCoreIntegration.ps1">서버 통합 회귀</a> · <a href="https://learn.microsoft.com/en-us/windows/win32/api/mswsock/nc-mswsock-lpfn_disconnectex">Windows DisconnectEx 동작</a></p>
+    </section>
+
+    <section class="limits" aria-labelledby="scope">
+      <h2 id="scope">적용 범위</h2>
+      <p>일반 4인 매치의 입장 확인이 끝나기 전 중단된 예약에 적용한다. 전원 입장 확인 이후에는 게임 상태와 타이머를 함께 정리해야 한다. 게임의 클라이언트 ID와 accept 소켓 풀 재사용도 후속 범위다. 처리량과 지연은 비교 측정 범위에 포함하지 않았다.</p>
+    </section>
+  </main>
+</body>
+</html>

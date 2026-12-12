@@ -2,6 +2,24 @@
 
 [통신 순서도](queue.sequence.html) · [Archify JSON](queue.sequence.json)
 
+## 독립 매칭 서버
+
+[구현과 검증](../../development/MATCH_SERVER_DESIGN.html#validation) · [로비 두 곳의 통신 순서도](match-service.sequence.html) · [Archify 원본](match-service.sequence.json)
+
+- 각 로비가 로그인 세션과 신청 ID를 연결하고, 매칭 서버가 계정별 중복 신청을 검사해 역할별 대기열에서 네 명을 선발한다. [대기열](../../../Server/Match_Server/MatchQueue.h)
+- 게임 서버가 같은 경기 ID로 명단 등록과 배정 확정을 확인한 뒤 매칭 서버가 소속 로비마다 입장권을 전달한다. 재연결 시 확정 기록으로 같은 안내를 재전송한다. [매칭 서비스](../../../Server/Match_Server/MatchService.cpp)
+- 게임은 네 자리의 복귀 주소를 각각 보관한다. 첫 영웅의 로비 한 곳이 보상을 정산하고 매칭 서버는 종료 통지에 ACK한 뒤 계정 점유를 해제한다. [게임 예약](../../../Server/Game_Server/CObjectMgr.cpp)
+- 로비 A·B가 2명씩 맡는 실제 프로세스 회귀는 [Test-CrossLobbyMatch.py](../../../scripts/Test-CrossLobbyMatch.py)로 실행한다. 아래 단일 로비 자료는 분리 전 구현과 격리 프로필의 기록이다.
+
+### 입장 안내가 만료된 경우
+
+- 게임의 종료가 확정되면 [매칭 서버](../../../Server/Match_Server/MatchService.cpp)는 입장 안내 확인이 없는 자리의 로비에 해당 신청 ID·수정 번호로 대기 해제를 보낸다. 송신 큐에 넣지 못하면 기존 정리 작업에서 재시도한다.
+- [로비](../../../Server/Lobby_Server/CMatchMgr.cpp)는 이미 안내한 자리와 오래된 응답을 무시한다. 아직 대기 중인 클라이언트에는 `SC_MATCH_QUEUE(waiting=0)`을 보낸다. 취소가 엇갈리면 같은 해제 응답을 중복 전송하지 않는다.
+- [클라이언트](../../../Client/WarOfDimension/NetworkManager.cpp)는 대기 중에도 해제를 받아 재신청할 수 있다. 패킷 크기와 값은 유지하지만 기존 클라이언트에는 이 상태 처리가 없어 함께 업데이트해야 한다.
+- 로비 두 곳의 회귀 시험에서 네 명 모두의 안내를 차단하고 경기 종료 후 각자 첫 신청으로 다시 대기하는지 확인한다.
+
+Archify 2.16의 아래 명령에서 이름을 `match-service.sequence`로 바꿔 재생성한다. 저장소의 LF 기준 JSON SHA-256은 `9c80db4d95e4d61c307ce4ca6cf00346206341d0b0865189fc0251370790460f`, HTML은 `e9779216b33b3802850e5130dd98ffbd6790effd53a8b6ccf41725250d74c539`이다. Showcase 검사 9/9와 데스크톱 크기 4종의 자동 레이아웃 검사를 통과했다.
+
 ## 사용자 동작
 
 역할을 고르고 매칭 버튼을 누르면 신청 확인을 기다린다. 로비가 대기 상태를 확인하면 같은 버튼으로 취소할 수 있다. 취소 확인을 받은 뒤 역할 선택과 재신청이 가능하다. 응답을 기다리는 동안에는 신청·취소가 중복 전송되지 않는다. 먼저 매치가 확정되면 서버가 보낸 `SC_MATCH_PLAYER`에 따라 게임 서버로 이동한다. [로비 UI](../../../Client/WarOfDimension/UILayer.cpp#L98) · [클라이언트 상태 처리](../../../Client/WarOfDimension/NetworkManager.cpp#L909)

@@ -148,7 +148,7 @@ class IoContext
 };
 
 // 서버별 OP_TYPE 값은 유지하고 공통 native 연산 매핑과 cookie를 공유한다.
-template <class Operation> class TaggedIoContext final : public IoContext
+template <class Operation> class TaggedIoContext : public IoContext
 {
   public:
     template <class Packet> void Intialize(Packet *_packet)
@@ -332,6 +332,8 @@ class IocpService
     bool Disconnect(SOCKET _socket, IoContext& _context);
     bool Post(ULONG_PTR _key, IoContext& _context);
     void Close(SOCKET _socket);
+    // Call after the final completion, when the caller has retired the socket owner.
+    void CloseDrained(SOCKET _socket);
     bool Poll(Completion& _completion);
     void RequestStop(size_t _workers);
     void Drain();

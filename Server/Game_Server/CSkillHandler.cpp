@@ -25,7 +25,7 @@ namespace wod_server {
 
 	void CAttackSkillHandler::Handle()
 	{
-		network::GetInstance()->RegisterSkillEvent(SKILL_EVENT(m_client->GetID(), SkillUseTime(), m_type, SkillStartPos(), SkillDamage(), 0, {}));
+		network::GetInstance()->RegisterSkillEvent(m_client->GetMatchNum(), SKILL_EVENT(m_client->GetID(), SkillUseTime(), m_type, SkillStartPos(), SkillDamage(), 0, {}));
 	}
 
 }
