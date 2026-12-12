@@ -40,6 +40,9 @@ class RedisProxy:
         self.port = port
         self.blocked = True
         self.drop = None
+        self.loading = {b"load", b"create", b"commit", b"admit", b"close"}
+        self.retried = set()
+        self.injected = set()
         self.dropped = asyncio.Event()
         self.sockets = set()
 
@@ -58,6 +61,14 @@ class RedisProxy:
             self.sockets.add(upstream)
             while True:
                 request, operation = await redis_request(reader)
+                if operation in self.loading:
+                    self.loading.remove(operation)
+                    self.injected.add(operation)
+                    writer.write(b"-LOADING Redis is loading the dataset in memory\r\n")
+                    await writer.drain()
+                    return
+                if operation in self.injected:
+                    self.retried.add(operation)
                 upstream.write(request)
                 await upstream.drain()
                 header = await response.readuntil(b"\r\n")
@@ -81,7 +92,7 @@ class RedisProxy:
                 upstream.close()
 
 
-async def verify(configuration, work, container, redis_port):
+async def verify(configuration, work, container, redis_port, measure=False):
     lobby_a, lobby_b, peer_a, peer_b, match_port, game_port, proxy_port, match_internal = peer["next_ports"](8)
     prefix = "wod:{redis-regression}:"
     redis = lambda *args: docker("exec", container, "redis-cli", "--raw", *args)
@@ -138,6 +149,8 @@ async def verify(configuration, work, container, redis_port):
         proxy.drop = b"create"
         await request(group[3], 1, 1, 1)
         await asyncio.wait_for(proxy.dropped.wait(), 15)
+        assert proxy.retried == {b"load", b"create"}
+        assert not servers[0].contains("requires reconciliation")
         game_id = redis("HKEYS", prefix + "matches")
         assert re.fullmatch(r"[0-9a-f]{32}", game_id), game_id
         assert redis("HLEN", prefix + "accounts") == "4"
@@ -180,16 +193,18 @@ async def verify(configuration, work, container, redis_port):
         assert redis("HLEN", prefix + "accounts") == "0"
         assert redis("HLEN", prefix + "matches") == "0"
         assert redis("EXISTS", prefix + "closed:" + game_id) == "1"
+        assert proxy.retried == {b"load", b"create", b"commit", b"admit", b"close"}
         await request(duplicate, 1, 0, 1)
         await request(duplicate, 0, 0, 0)
 
         crew = [await login(lobby_a if i < 2 else lobby_b, f"Crash{i}") for i in range(4)]
         for client in crew[:3]:
             await request(client, 1, 0, 1)
-        started = time.perf_counter()
+        if measure:
+            started = time.perf_counter()
         await request(crew[3], 1, 1, 1)
         second = await peer["admitted_group"](crew, game_port, clients)
-        admission_ms = round((time.perf_counter() - started) * 1000, 1)
+        timing = {"join_to_fourth_game_login_single_sample_ms": round((time.perf_counter() - started) * 1000, 1)} if measure else {}
         await peer["load_match"](second)
         crashed_id = redis("HKEYS", prefix + "matches")
         assert crashed_id != game_id and re.fullmatch(r"[0-9a-f]{32}", crashed_id)
@@ -212,12 +227,26 @@ async def verify(configuration, work, container, redis_port):
         await peer["no_transfer"](blocked)
         assert len(match_wire.selected("lobby", 50)) == reservations
         assert redis("HLEN", prefix + "accounts") == "4"
+        # Keep both hash sizes intact but change just one owner. Startup must fail before Ready.
+        servers[0].stop()
+        assert redis("RENAME", prefix + "matches-fixture", prefix + "matches") == "OK"
+        assert redis("HGET", prefix + "accounts", "crash3") == crashed_id
+        wrong = "0" * 32
+        assert redis("HSET", prefix + "accounts", "crash3", wrong) == "0"
+        assert redis("HLEN", prefix + "accounts") == "4"
+        servers[0] = start(0, "-wrong-owner")
+        await peer["wait_until"](lambda: servers[0].contains("Redis match ledger requires reconciliation"), 10)
+        assert not servers[0].contains("Redis match ledger loaded")
+        assert redis("HGET", prefix + "accounts", "crash3") == wrong
+        assert redis("HKEYS", prefix + "matches") == crashed_id
+        assert len(match_wire.selected("lobby", 50)) == reservations
         return {
             "players_by_lobby": [2, 2], "players_loaded": 4, "same_match": game_id,
             "lost_create_reply_retried": True, "lost_admit_reply_held_tickets": True,
             "matcher_restart_recovered_tickets_from_game": True, "redis_restart_kept_claims": True,
             "closure_waited_for_redis": True, "account_requeued_after_close": True,
-            "new_game_boot_did_not_take_over": True, "join_to_fourth_game_login_single_sample_ms": admission_ms,
+            "new_game_boot_did_not_take_over": True, **timing,
+            "loading_retried_all_operations": True, "wrong_owner_rejected_on_load": True,
             "invalid_ledger_blocked_new_reservation": True,
         }
     finally:
@@ -237,6 +266,7 @@ async def verify(configuration, work, container, redis_port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--configuration", default="Release", choices=("Debug", "Release"))
+    parser.add_argument("--measure", action="store_true", help="Include the optional admission timing sample")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -247,7 +277,7 @@ def main():
                "redis-server", "--appendonly", "yes", "--appendfsync", "always", "--maxmemory-policy", "noeviction")
         cleanup.callback(docker, "rm", "-fv", container)
         port = int(docker("port", container, "6379/tcp").rsplit(":", 1)[1])
-        result = asyncio.run(verify(args.configuration, work, container, port))
+        result = asyncio.run(verify(args.configuration, work, container, port, args.measure))
     result_json = json.dumps(result, indent=2)
     args.output.write_text(result_json + "\n", encoding="utf-8")
     print(result_json)

@@ -167,7 +167,26 @@ async def verify(configuration, work, pins, outcome_game=None):
         await peer["wait_until"](lambda: servers[0].contains("Match closed id="+seats[0][0]), 20)
         await request(duplicate, 1, 0, 1)
         await request(duplicate, 0, 0, 0)
-        return {"reserved_restart": True if spare_port else None, "full_and_draining_game_skipped": True if spare_port else None, "reservation_cancelled_before_commit": True if proxy else None, "lost_registration_ack_retried": True if drops else None, "close_released_account": True, "profile": "mTLS" if pins else "loopback", "lobby_players": [2,2], "match_id": seats[0][0],
+        if spare_port:
+            # Suppress Assignment until the actual game closes the unclaimed reservation.
+            proxy.drop = lambda direction, kind, body: "drop" if direction == "lobby" and kind == 51 else drop_ack(direction, kind, body)
+            previous = len(proxy.selected("lobby", 51))
+            expired = [await login(lobby_a if i < 2 else lobby_b, f"Expire{i}") for i in range(4)]
+            for i, client in enumerate(expired):
+                await request(client, 1, int(i == 3), 1)
+            await peer["wait_until"](lambda: len(proxy.selected("lobby", 51)) >= previous + 4)
+            expired_id = proxy.selected("lobby", 51)[previous][16:32]
+            await peer["wait_until"](lambda: servers[0].contains("Match closed id=" + expired_id.hex()), 45)
+            assert not any(body[16:32] == expired_id for body in proxy.selected("game", 52))
+            for _, reader, _ in expired:
+                assert await peer["expect_client"](reader, 61) == bytes([0])
+            proxy.drop = drop_ack
+            # The first join must succeed, even if an old cancel crossed the release.
+            expired[1][2].write(bytes([4, 43, 0, 0]))
+            for client in expired:
+                await request(client, 1, 0, 1)
+                await request(client, 0, 0, 0)
+        return {"expired_assignment_rejoin": True if spare_port else None, "reserved_restart": True if spare_port else None, "full_and_draining_game_skipped": True if spare_port else None, "reservation_cancelled_before_commit": True if proxy else None, "lost_registration_ack_retried": True if drops else None, "close_released_account": True, "profile": "mTLS" if pins else "loopback", "lobby_players": [2,2], "match_id": seats[0][0],
                 "game_slot": int(seats[0][1]), "admissions": len(seats), "unique_tickets": len(tickets),
                 "all_players_loaded": True, "invalid_tickets_rejected": True, "cancel_rejoin": True, "duplicate_rejected": True,
                 "queued_restart": True, "active_restart": True}

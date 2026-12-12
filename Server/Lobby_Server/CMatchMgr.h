@@ -35,6 +35,7 @@ class CMatchMgr : public TSingleton<CMatchMgr>
         wod::peer::QueueRequest m_request{};
         int m_socket = -1;
         bool m_reply = false;
+        bool m_notifyRelease = false;
         wod::peer::Id m_delivered{};
         uint64_t m_nextSend = 0;
     };
@@ -56,6 +57,7 @@ class CMatchMgr : public TSingleton<CMatchMgr>
     std::unordered_map<int, wod::peer::Id> m_bySocket;
     std::optional<wod::core::PeerConnection> m_matchPeer;
     std::set<wod::peer::Id> m_pending;
+    std::unordered_set<int> m_releasedSockets;
 
     struct Entry
     {

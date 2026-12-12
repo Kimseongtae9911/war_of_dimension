@@ -28,6 +28,7 @@ struct Entry
     peer::Id m_match{};
     std::optional<std::list<Entry*>::iterator> m_position;
     uint64_t m_forget = 0;
+    bool m_releasePending = false;
 };
 
 // Entries live in the service's request index through the retry window. Rehashing preserves their addresses.

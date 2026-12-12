@@ -6,6 +6,7 @@
 #include <atomic>
 #include <charconv>
 #include <condition_variable>
+#include <cstddef>
 #include <deque>
 #include <mutex>
 #include <thread>
@@ -36,6 +37,19 @@ if op == 'load' then
     local count = redis.call('HLEN', KEYS[2])
     if count > tonumber(limit) or redis.call('HLEN', KEYS[3]) ~= count * 4 then return 'I' end
     local rows = redis.call('HGETALL', KEYS[2])
+    -- The caller supplies the packed record layout. Check the same snapshot returned to the worker.
+    local width, first, stride, size = tonumber(ARGV[8]), tonumber(ARGV[9]), tonumber(ARGV[10]), tonumber(ARGV[11])
+    for i = 1, #rows, 2 do
+        local match, record = rows[i], rows[i + 1]
+        if #match ~= 32 or #record ~= width then return 'I' end
+        for seat = 0, 3 do
+            local pos = first + seat * stride
+            local name = string.match(string.sub(record, pos, pos + size - 1), '^([^%z]+)%z')
+            if not name then return 'I' end
+            local account = string.gsub(name, '[A-Z]', string.lower)
+            if redis.call('HGET', KEYS[3], account) ~= match then return 'I' end
+        end
+    end
     return 'A' .. table.concat(rows)
 end
 if not valid(KEYS[4], 'string') then return 'I' end
@@ -190,7 +204,22 @@ class RedisConnection
         Receive(&first, 1);
         if (first == '-')
         {
+            // Read only the error code. Closing the connection discards the remaining text.
+            std::string code;
+            while (code.size() < 32)
+            {
+                char ch = 0;
+                Receive(&ch, 1);
+                if (ch == ' ' || ch == '\r')
+                    break;
+
+                code.push_back(ch);
+            }
+
             Disconnect();
+            if (code == "LOADING" || code == "TRYAGAIN" || code == "BUSY" || code == "CLUSTERDOWN" || code == "MASTERDOWN")
+                throw std::runtime_error("Temporary Redis error");
+
             return "I";
         }
 
@@ -371,7 +400,13 @@ struct RedisMatchStore::Worker
         const std::string_view identity = std::string_view(row).substr(3);
         std::array<std::string, 4> keys;
         std::vector<std::string_view> args{"EVAL", Ledger, "4", marker, matches, accounts, closed, operation, m_epoch, id, row, old, identity, limit};
-        if (_job && result.m_operation != RedisOperation::Load)
+        if (_job && result.m_operation == RedisOperation::Load)
+        {
+            constexpr size_t firstName = RecordSize - sizeof(peer::RoutedRoster) + offsetof(peer::RoutedRoster, roster) + offsetof(peer::Roster, players) + offsetof(peer::Participant, name);
+            keys = {std::to_string(RecordSize), std::to_string(firstName + 1), std::to_string(sizeof(peer::Participant)), std::to_string(NAME_SIZE)};
+            args.insert(args.end(), keys.begin(), keys.end());
+        }
+        else if (_job)
         {
             for (size_t i = 0; i < keys.size(); ++i)
             {

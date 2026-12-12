@@ -943,10 +943,19 @@ void NetworkManager::MatchQueuePacket(int id, BASE_PACKET* packet)
     if (response->waiting > 1)
         return;
 
-    auto pending = response->waiting ? MatchQueueState::Requesting : MatchQueueState::Cancelling;
-    if (!m_matchQueueState.compare_exchange_strong(pending, response->waiting ? MatchQueueState::Waiting : MatchQueueState::Idle) &&
-        !response->waiting && pending == MatchQueueState::Requesting)
-        m_matchQueueState.compare_exchange_strong(pending, MatchQueueState::Idle);
+    if (response->waiting)
+    {
+        auto pending = MatchQueueState::Requesting;
+        m_matchQueueState.compare_exchange_strong(pending, MatchQueueState::Waiting);
+        return;
+    }
+
+    auto state = m_matchQueueState.load();
+    while (state == MatchQueueState::Waiting || state == MatchQueueState::Requesting || state == MatchQueueState::Cancelling)
+    {
+        if (m_matchQueueState.compare_exchange_weak(state, MatchQueueState::Idle))
+            break;
+    }
 }
 
 void NetworkManager::MatchEndPacket(int id, BASE_PACKET* packet)

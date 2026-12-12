@@ -23,6 +23,7 @@ bool CMatchMgr::Release()
     m_relays.clear();
     m_commands.clear();
     m_pending.clear();
+    m_releasedSockets.clear();
     m_bySocket.clear();
     m_matchPeer.reset();
     m_replaying = false;
@@ -41,6 +42,7 @@ bool CMatchMgr::Release()
 void CMatchMgr::Cancel(int _id)
 {
     m_commands.erase(_id);
+    m_releasedSockets.erase(_id);
     if (const auto it = m_bySocket.find(_id); it != m_bySocket.end())
     {
         auto& relay = m_relays.at(it->second);
@@ -383,6 +385,10 @@ void CMatchMgr::RelayRequest(CClient* _client, unsigned char _role, bool _join, 
     auto existing = m_bySocket.find(socket);
     if (existing == m_bySocket.end())
     {
+        // An unsolicited release also completes a cancel already in transit from this client.
+        if (m_releasedSockets.erase(socket) && !_join)
+            return;
+
         if (!_join || !m_matchPeer || !network::GetInstance()->AcceptsNewMatches() || _role > 1 || _client->GetName()[0] == '\0')
         {
             if (_reply)
@@ -418,6 +424,7 @@ void CMatchMgr::RelayRequest(CClient* _client, unsigned char _role, bool _join, 
     }
 
     relay.m_reply = _reply;
+    relay.m_notifyRelease = _reply;
     ++relay.m_request.revision;
     relay.m_request.join = _join;
     if (_join)
@@ -433,7 +440,11 @@ void CMatchMgr::QueueReply(const wod::core::PeerConnection& _peer, const QueueRe
         return;
 
     auto& relay = it->second;
-    if (relay.m_delivered || !m_pending.erase(_result.request))
+    if (relay.m_delivered)
+        return;
+
+    const bool pending = m_pending.erase(_result.request) != 0;
+    if (_result.waiting && !pending)
         return;
 
     relay.m_request.order = _result.order;
@@ -442,7 +453,11 @@ void CMatchMgr::QueueReply(const wod::core::PeerConnection& _peer, const QueueRe
     if (client)
     {
         client->SetState(_result.waiting ? CL_STATE::ST_MATCHING : CL_STATE::ST_LOBBY);
-        if (reply)
+        const bool released = !_result.waiting && !reply && relay.m_notifyRelease;
+        if (released)
+            m_releasedSockets.insert(relay.m_socket);
+
+        if (reply || released)
             client->GetPacketSender()->SendMatchQueuePacket(_result.waiting != 0);
     }
 

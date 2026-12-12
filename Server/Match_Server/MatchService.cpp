@@ -288,9 +288,9 @@ class MatchService
         it->second.m_status = *_status;
     }
 
-    void Result(const PeerConnection& _peer, const QueueRequest& _req, bool _waiting, uint64_t _order)
+    bool Result(const PeerConnection& _peer, const QueueRequest& _req, bool _waiting, uint64_t _order)
     {
-        m_peers.Send(_peer, Encode(QueueResult{_req.request, _req.revision, static_cast<uint8_t>(_waiting), _order}));
+        return m_peers.Send(_peer, Encode(QueueResult{_req.request, _req.revision, static_cast<uint8_t>(_waiting), _order}));
     }
 
     bool Request(const Link& _link, const QueueRequest& _req)
@@ -371,7 +371,9 @@ class MatchService
         if (!entry.m_forget && !entry.m_position)
             m_queue.Enqueue(entry, restoreOrder ? _req.order : 0);
 
-        Result(peer, _req, !entry.m_forget, entry.m_request.order);
+        if (Result(peer, _req, !entry.m_forget, entry.m_request.order))
+            entry.m_releasePending = false;
+
         Allocate();
 
         return true;
@@ -429,11 +431,13 @@ class MatchService
     void Release(const Id& _id)
     {
         const auto it = m_matches.find(_id);
-        for (const auto& origin : it->second.m_packet.origins)
+        const auto& allocation = it->second;
+        for (size_t i = 0; i < allocation.m_packet.origins.size(); ++i)
         {
+            const auto& origin = allocation.m_packet.origins[i];
             auto& entry = m_entries.at(origin.request);
             entry.m_match = {};
-            if (!it->second.m_confirmed && !entry.m_request.revision)
+            if (!allocation.m_confirmed && !entry.m_request.revision)
             {
                 m_queue.Retire(entry, GetTickCount64());
                 m_entries.erase(origin.request);
@@ -442,12 +446,12 @@ class MatchService
 
             const auto source = m_links.find({Role::Lobby, origin.lobby});
             const bool rebooted = source != m_links.end() && source->second.m_peer.m_boot != origin.boot;
-            if (it->second.m_confirmed || !entry.m_request.join || !entry.m_position || rebooted)
+            if (allocation.m_confirmed || !entry.m_request.join || !entry.m_position || rebooted)
             {
                 m_queue.Retire(entry, GetTickCount64());
-                const auto lobby = m_links.find({Role::Lobby, origin.lobby});
-                if (!entry.m_request.join && lobby != m_links.end() && lobby->second.m_peer.m_boot == origin.boot)
-                    Result(lobby->second.m_peer, entry.m_request, false, 0);
+                const bool missed = allocation.m_confirmed && !allocation.m_delivered[i];
+                if ((!entry.m_request.join || missed) && source != m_links.end() && !rebooted)
+                    entry.m_releasePending = !Result(source->second.m_peer, entry.m_request, false, 0);
             }
         }
 
@@ -811,7 +815,27 @@ class MatchService
 
         if (now >= m_nextCleanup)
         {
-            std::erase_if(m_entries, [now](const auto& _pair) { return _pair.second.m_forget && _pair.second.m_forget <= now && !_pair.second.m_match; });
+            for (auto it = m_entries.begin(); it != m_entries.end();)
+            {
+                auto& entry = it->second;
+                if (entry.m_releasePending)
+                {
+                    const auto lobby = m_links.find({Role::Lobby, entry.m_origin.lobby});
+                    // A disconnected lobby replays its own requests on reconnect.
+                    if (lobby == m_links.end() || lobby->second.m_peer.m_boot != entry.m_origin.boot || Result(lobby->second.m_peer, entry.m_request, false, 0))
+                        entry.m_releasePending = false;
+                }
+
+                if (entry.m_forget && entry.m_forget <= now && !entry.m_match && !entry.m_releasePending)
+                {
+                    it = m_entries.erase(it);
+                }
+                else
+                {
+                    ++it;
+                }
+            }
+
             m_nextCleanup = now + 1000;
         }
     }
